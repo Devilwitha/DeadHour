@@ -3,6 +3,8 @@
 #include "DHCharacter.h"
 #include "DHInventoryComponent.h"
 #include "DHPlayerController.h"
+#include "DHAssetSettings.h"
+#include "Engine/StaticMesh.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
@@ -18,6 +20,13 @@ ADHLootContainer::ADHLootContainer()
 	RootComponent = Mesh;
 	Mesh->SetCollisionProfileName(TEXT("BlockAll"));
 	Mesh->SetMobility(EComponentMobility::Movable);
+
+	Visual = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Visual"));
+	Visual->SetupAttachment(Mesh);
+	Visual->SetUsingAbsoluteLocation(true);
+	Visual->SetUsingAbsoluteRotation(true);
+	Visual->SetUsingAbsoluteScale(true);
+	Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
 
 void ADHLootContainer::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -67,6 +76,23 @@ void ADHLootContainer::ApplyVisuals()
 	}
 	Mesh->SetWorldScale3D(Scale);
 	DHAssets::Setup(Mesh, Shape, Color);
+
+	const TSoftObjectPtr<UStaticMesh>* Custom = UDHAssetSettings::Get()->ContainerMeshes.Find(Kind);
+	UStaticMesh* Model = Custom ? DHAssets::Load(*Custom) : nullptr;
+	Mesh->SetHiddenInGame(Model != nullptr);
+	Visual->SetStaticMesh(Model);
+	Visual->SetVisibility(Model != nullptr);
+	if (Model)
+	{
+		const FVector Size = Scale * 100.f;
+		const FTransform Base(GetActorRotation(), GetActorLocation() - FVector(0.f, 0.f, Size.Z * 0.5f));
+		Visual->SetWorldTransform(DHAssets::FitMesh(Model, FVector(Size.X, Size.Y, 100000.f), true) * Base);
+		// searched containers sink slightly so you can tell them apart
+		if (bEmpty)
+		{
+			Visual->AddWorldOffset(FVector(0.f, 0.f, -Size.Z * 0.3f));
+		}
+	}
 }
 
 void ADHLootContainer::Roll(EDHItem Item, float Chance, int32 Min, int32 Max)

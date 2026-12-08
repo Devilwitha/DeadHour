@@ -76,6 +76,31 @@ Auf Linux/macOS: `Scripts/build.sh /pfad/zur/Engine Android`.
 ### GitHub Actions
 `.github/workflows/build.yml` baut die EXE und die APK auf einem **self-hosted Windows-Runner** mit dem Label `unreal`. GitHub-eigene Runner haben keine Unreal Engine. Setze die Repo-Variable `UE_ROOT`. Bei einem Tag `v*` landen beide Builds automatisch in einem GitHub-Release.
 
+## Eigene 3D-Modelle (Fab / Epic-Account) einbinden
+
+Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
+
+1. **Assets ins Projekt holen:** Öffne das Projekt im Editor und dann *Fenster → Fab* (früher Marketplace / Epic Launcher → Bibliothek → „Zum Projekt hinzufügen“). Die Assets landen in `Content/`.
+2. **Zuweisen:** *Bearbeiten → Projekteinstellungen → Game → **Dead Hour Assets***:
+
+| Bereich | Feld | Was du auswählst |
+|---|---|---|
+| Player | `Player Mesh`, `Player Anim Class` | Skeletal Mesh und Animation Blueprint deines Charakters (z. B. Mannequin `ABP_Manny`) |
+| Player | `Player Mesh Transform` | Standard Z −92 und Yaw −90 passen für Mannequin-Skelette |
+| Player | `Hand Socket`, `Head Bone` | Knochen für die Waffe (`hand_r`) und für die Kopf-Hitbox (`head`) |
+| Weapons | `Weapons` → Eintrag pro Waffe (Rifle, SMG, …) | Static oder Skeletal Mesh, Position in der Hand, `Muzzle Socket`, Schuss- und Nachlade-Sound |
+| Weapons | `Hit Marker Sound`, `Kill Confirm Sound` | Hitmarker-„Tick“ und Kill-Sound |
+| Zombies | `Zombie Meshes` (mehrere möglich), `Zombie Anim Class` | Zombie-Modelle und ihr Animation Blueprint, jeder Zombie bekommt zufällig eines davon |
+| Zombies | `Zombie Attack Montage`, `Zombie Growls`, `Zombie Attack Sound`, `Horde Start Sound` | Angriffsanimation und Sounds |
+| World | `Building Meshes`, `Car Meshes` | Gebäude und Autowracks, sie werden automatisch auf die Grundstücke der Stadt skaliert |
+| World | `Container Meshes`, `Build Piece Meshes` | Modelle für Kisten, Müllcontainer usw. und für Barrikaden, Wände, Spikes und Sandsäcke |
+
+Was leer bleibt, wird weiter als Platzhalter-Form gezeigt. Die Hitboxen bleiben unsichtbar erhalten, damit Headshots weiter funktionieren. Hat ein Modell ein Physics Asset, fällt es beim Tod als Ragdoll um.
+
+Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committen kannst. Beim Packen wird der ganze `Content/`-Ordner mitgekocht. Lösch deshalb Asset-Packs, die du nicht nutzt, sonst wird die APK unnötig groß.
+
+> ⚠️ **Lizenz:** Fab-/Marketplace-Assets dürfen im fertigen Spiel enthalten sein, aber **nicht roh in einem öffentlichen Repo** liegen. Deshalb steht `Content/` in `.gitignore`. Wenn du die Assets mitversionieren willst, stell das Repo auf **privat** und entferne die Zeile (große Dateien laufen dann über Git LFS).
+
 ## Code-Übersicht (`Source/DeadHour`)
 
 | Datei | Inhalt |
@@ -92,11 +117,12 @@ Auf Linux/macOS: `Scripts/build.sh /pfad/zur/Engine Android`.
 | `DHCityGenerator` | Prozedurale Stadt aus instanzierten Meshes |
 | `DHEnvironment` | Sonne und Mond, Himmel, Nebel (bei der Horde rot) |
 | `DHHUD` | Canvas-HUD und Touch-Buttons |
+| `DHAssetSettings` | Projekteinstellung „Dead Hour Assets“ für eigene Modelle, Animationen und Sounds |
 
 Die Waffenwerte änderst du in `Source/DeadHour/Private/DHTypes.cpp` (`GWeapons`).
 
 ## Nächste Schritte
-- Charakter- und Zombie-Modelle mit Animationen (z. B. Mixamo, Marketplace) statt Primitiven
-- Sounds (Schüsse, Hitmarker, Horden-Geschrei) und Partikel (Mündungsfeuer, Blut)
+- Partikel (Mündungsfeuer, Blut, Einschläge)
+- First-Person-Arme mit Nachlade-Animationen
 - Betretbare Gebäude (Modular-Kit), Fahrzeuge, Crafting
 - Dedizierter Server und Matchmaking (EOS)

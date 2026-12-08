@@ -2,6 +2,8 @@
 
 #include "DHZombie.h"
 #include "DHCharacter.h"
+#include "DHAssetSettings.h"
+#include "Engine/StaticMesh.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
@@ -19,6 +21,13 @@ ADHBuildable::ADHBuildable()
 	RootComponent = Mesh;
 	Mesh->SetMobility(EComponentMobility::Movable);
 	Mesh->SetCollisionObjectType(ECC_WorldDynamic);
+
+	Visual = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Visual"));
+	Visual->SetupAttachment(Mesh);
+	Visual->SetUsingAbsoluteLocation(true);
+	Visual->SetUsingAbsoluteRotation(true);
+	Visual->SetUsingAbsoluteScale(true);
+	Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
 
 void ADHBuildable::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -60,6 +69,17 @@ void ADHBuildable::ApplyVisuals()
 	FLinearColor Col = Def.Color * FMath::Lerp(0.35f, 1.f, Pct);
 	Col.A = 1.f;
 	DHAssets::Setup(Mesh, EDHShape::Cube, Col);
+
+	const TSoftObjectPtr<UStaticMesh>* Custom = UDHAssetSettings::Get()->BuildPieceMeshes.Find(Piece);
+	UStaticMesh* Model = Custom ? DHAssets::Load(*Custom) : nullptr;
+	Mesh->SetHiddenInGame(Model != nullptr); // the box stays as collision
+	Visual->SetStaticMesh(Model);
+	Visual->SetVisibility(Model != nullptr);
+	if (Model)
+	{
+		const FTransform Base(GetActorRotation(), GetActorLocation() - FVector(0.f, 0.f, Def.Size.Z * 0.5f));
+		Visual->SetWorldTransform(DHAssets::FitMesh(Model, Def.Size, false) * Base);
+	}
 
 	if (Def.bBlocksPath)
 	{

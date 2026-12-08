@@ -3,6 +3,8 @@
 #include "DHEnvironment.h"
 #include "DHLootContainer.h"
 #include "DHTypes.h"
+#include "DHAssetSettings.h"
+#include "Engine/StaticMesh.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/World.h"
@@ -74,6 +76,30 @@ void ADHCityGenerator::AddBox(UInstancedStaticMeshComponent* ISM, const FVector&
 	ISM->AddInstance(FTransform(FRotator(0.f, Yaw, 0.f), Center, Size / 100.f), true);
 }
 
+UInstancedStaticMeshComponent* ADHCityGenerator::GetCustomISM(UStaticMesh* Mesh)
+{
+	if (UInstancedStaticMeshComponent** Found = CustomISMLookup.Find(Mesh))
+	{
+		return *Found;
+	}
+	UInstancedStaticMeshComponent* ISM = NewObject<UInstancedStaticMeshComponent>(this);
+	ISM->SetMobility(EComponentMobility::Movable);
+	ISM->SetStaticMesh(Mesh);
+	ISM->SetCollisionProfileName(TEXT("BlockAll"));
+	ISM->SetupAttachment(RootComponent);
+	ISM->RegisterComponent();
+	CustomISMs.Add(ISM);
+	CustomISMLookup.Add(Mesh, ISM);
+	return ISM;
+}
+
+void ADHCityGenerator::AddFitted(UStaticMesh* Mesh, const FVector& BottomCenter, const FVector& Footprint, float Yaw)
+{
+	const FTransform Fit = DHAssets::FitMesh(Mesh, FVector(Footprint.X, Footprint.Y, 1000000.f), true);
+	const FTransform Place(FRotator(0.f, Yaw, 0.f), BottomCenter);
+	GetCustomISM(Mesh)->AddInstance(Fit * Place, true);
+}
+
 void ADHCityGenerator::BuildGeometry()
 {
 	if (bGenerated || Seed == 0)
@@ -107,7 +133,31 @@ void ADHCityGenerator::BuildGeometry()
 	DHAssets::Tint(DebrisISM,     FLinearColor(0.45f, 0.45f, 0.42f));
 	DHAssets::Tint(MilitaryISM,   FLinearColor(0.40f, 0.36f, 0.24f));
 
+	// Custom models from Project Settings > Dead Hour Assets (optional)
+	BuildingModels.Reset();
+	CarModels.Reset();
+	for (const TSoftObjectPtr<UStaticMesh>& M : UDHAssetSettings::Get()->BuildingMeshes)
+	{
+		if (UStaticMesh* Loaded = DHAssets::Load(M)) BuildingModels.Add(Loaded);
+	}
+	for (const TSoftObjectPtr<UStaticMesh>& M : UDHAssetSettings::Get()->CarMeshes)
+	{
+		if (UStaticMesh* Loaded = DHAssets::Load(M)) CarModels.Add(Loaded);
+	}
+
 	FRandomStream Rng(Seed);
+	auto AddCar = [this, &Rng](const FVector& Center, float Yaw)
+	{
+		if (CarModels.Num() > 0)
+		{
+			UStaticMesh* Model = CarModels[Rng.RandRange(0, CarModels.Num() - 1)];
+			AddFitted(Model, Center - FVector(0.f, 0.f, 70.f), FVector(450.f, 190.f, 0.f), Yaw);
+		}
+		else
+		{
+			AddBox(CarISM, Center, FVector(450.f, 190.f, 140.f), Yaw);
+		}
+	};
 	LootSpots.Reset();
 	PlayerSpawnSpots.Reset();
 
@@ -194,7 +244,7 @@ void ADHCityGenerator::BuildGeometry()
 						for (int32 c = 0; c < 3; ++c)
 						{
 							const FVector P = LotCenter + FVector(Rng.FRandRange(-600.f, 600.f), Rng.FRandRange(-600.f, 600.f), 70.f);
-							AddBox(CarISM, P, FVector(450.f, 190.f, 140.f), Rng.FRandRange(0.f, 360.f));
+							AddCar(P, Rng.FRandRange(0.f, 360.f));
 						}
 						LootSpots.Add({ FTransform(FRotator(0.f, Rng.FRandRange(0.f, 360.f), 0.f), LotCenter + FVector(0.f, 0.f, 60.f)), (uint8)EDHContainer::Dumpster });
 						continue;
@@ -204,7 +254,16 @@ void ADHCityGenerator::BuildGeometry()
 					const float Margin = Rng.FRandRange(180.f, 380.f);
 					const FVector Size(LotSize - Margin * 2.f, LotSize - Margin * 2.f, Rng.FRandRange(700.f, 1800.f) + (1.f - DistFromCenter) * Rng.FRandRange(0.f, 3500.f));
 					UInstancedStaticMeshComponent* Target = Roll < 0.45f ? BuildingISM_A : (Roll < 0.75f ? BuildingISM_B : BuildingISM_C);
-					AddBox(Target, LotCenter + FVector(0.f, 0.f, Size.Z * 0.5f), Size);
+					const bool bCustomBuilding = BuildingModels.Num() > 0;
+					if (bCustomBuilding)
+					{
+						UStaticMesh* Model = BuildingModels[Rng.RandRange(0, BuildingModels.Num() - 1)];
+						AddFitted(Model, LotCenter, Size, Rng.RandRange(0, 3) * 90.f);
+					}
+					else
+					{
+						AddBox(Target, LotCenter + FVector(0.f, 0.f, Size.Z * 0.5f), Size);
+					}
 
 					// Collapsed corner / rubble pile on some buildings
 					if (Rng.FRand() < 0.25f)
@@ -213,7 +272,7 @@ void ADHCityGenerator::BuildGeometry()
 					}
 
 					// Window bands (visual only) on the street-facing sides
-					const int32 Floors = FMath::Clamp(FMath::FloorToInt(Size.Z / 350.f), 1, 14);
+					const int32 Floors = bCustomBuilding ? 0 : FMath::Clamp(FMath::FloorToInt(Size.Z / 350.f), 1, 14);
 					for (int32 f = 0; f < Floors; ++f)
 					{
 						const float Z = LotCenter.Z + 200.f + f * 350.f;
@@ -253,7 +312,7 @@ void ADHCityGenerator::BuildGeometry()
 			const float Yaw = (bAlongY ? 90.f : 0.f) + Rng.FRandRange(-35.f, 35.f);
 			if (Rng.FRand() < 0.8f)
 			{
-				AddBox(CarISM, P, FVector(450.f, 190.f, 140.f), Yaw);
+				AddCar(P, Yaw);
 				if (Rng.FRand() < 0.35f)
 				{
 					const FVector Back = FRotator(0.f, Yaw, 0.f).Vector() * -275.f;

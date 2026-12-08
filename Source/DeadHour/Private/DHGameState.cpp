@@ -1,6 +1,9 @@
 #include "DHGameState.h"
 
 #include "DHPlayerController.h"
+#include "DHAssetSettings.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
 
@@ -30,6 +33,18 @@ void ADHGameState::Tick(float DeltaSeconds)
 		// smooth the sun between net updates
 		TimeOfDay = FMath::Fmod(TimeOfDay + HoursPerSecond * DeltaSeconds, 24.f);
 		PhaseTimeRemaining = FMath::Max(0.f, PhaseTimeRemaining - DeltaSeconds);
+	}
+}
+
+void ADHGameState::MulticastHordeStart_Implementation()
+{
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	if (USoundBase* Sound = DHAssets::Load(UDHAssetSettings::Get()->HordeStartSound))
+	{
+		UGameplayStatics::PlaySound2D(this, Sound);
 	}
 }
 

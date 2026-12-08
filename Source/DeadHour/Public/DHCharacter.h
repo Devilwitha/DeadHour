@@ -7,6 +7,7 @@
 
 class UCameraComponent;
 class UStaticMeshComponent;
+class USkeletalMeshComponent;
 class UPointLightComponent;
 class USpotLightComponent;
 class UDHSurvivalComponent;
@@ -46,6 +47,11 @@ public:
 	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* HeadMesh;
 	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* ThirdPersonGun;
 	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* BuildGhost;
+	// Optional art from Project Settings > Dead Hour Assets
+	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* FPWeaponStatic;
+	UPROPERTY(VisibleAnywhere, Category = "DH") USkeletalMeshComponent* FPWeaponSkeletal;
+	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* TPWeaponStatic;
+	UPROPERTY(VisibleAnywhere, Category = "DH") USkeletalMeshComponent* TPWeaponSkeletal;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "DH") UDHSurvivalComponent* Survival;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "DH") UDHInventoryComponent* Inventory;
 
@@ -143,6 +149,9 @@ protected:
 	void ApplyWeaponVisuals();
 	void FinishReload();
 	void SpawnTracer(const FVector& Start, const FVector& End) const;
+	void ApplyCharacterArt();
+	FVector GetMuzzleLocation(bool bFirstPerson) const;
+	void PlayWeaponSound(bool bReload) const;
 
 	UFUNCTION() void OnRep_Weapons();
 	UFUNCTION() void OnRep_Flashlight();
@@ -193,4 +202,6 @@ private:
 
 	UPROPERTY() ADHLootContainer* FocusedLoot = nullptr;
 	FTimerHandle ReloadTimer;
+	bool bHasCustomBody = false;
+	bool bHasCustomWeapon = false;
 };

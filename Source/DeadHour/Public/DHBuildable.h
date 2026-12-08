@@ -22,6 +22,7 @@ public:
 	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 
 	UPROPERTY(VisibleAnywhere) UStaticMeshComponent* Mesh;
+	UPROPERTY(VisibleAnywhere) UStaticMeshComponent* Visual;
 
 	UPROPERTY(ReplicatedUsing = OnRep_Piece, BlueprintReadOnly) EDHBuildPiece Piece = EDHBuildPiece::WoodWall;
 	UPROPERTY(ReplicatedUsing = OnRep_Health, BlueprintReadOnly) float Health = 100.f;

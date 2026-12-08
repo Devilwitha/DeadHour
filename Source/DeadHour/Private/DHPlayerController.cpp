@@ -2,6 +2,8 @@
 
 #include "DHCharacter.h"
 #include "DHHUD.h"
+#include "DHAssetSettings.h"
+#include "Sound/SoundBase.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/World.h"
 #include "Misc/CommandLine.h"
@@ -101,6 +103,11 @@ void ADHPlayerController::ClientHitMarker_Implementation(bool bKill, bool bHead)
 	HitMarkerTime = GetWorld()->GetTimeSeconds();
 	bHitKill = bKill;
 	bHitHead = bHead;
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	if (USoundBase* Sound = DHAssets::Load(bKill && !Art->KillConfirmSound.IsNull() ? Art->KillConfirmSound : Art->HitMarkerSound))
+	{
+		UGameplayStatics::PlaySound2D(this, Sound);
+	}
 }
 
 void ADHPlayerController::ClientDamaged_Implementation(float Amount)

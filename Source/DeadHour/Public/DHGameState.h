@@ -31,4 +31,7 @@ public:
 	/** Kill feed / phase announcements to everyone. */
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastAnnounce(const FString& Text, FLinearColor Color);
+
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastHordeStart();
 };

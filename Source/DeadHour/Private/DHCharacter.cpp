@@ -10,11 +10,16 @@
 #include "DHPlayerController.h"
 #include "DHHordeDirector.h"
 #include "DHTracer.h"
+#include "DHAssetSettings.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
+#include "Sound/SoundBase.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -130,6 +135,35 @@ ADHCharacter::ADHCharacter()
 	BuildGhost->SetHiddenInGame(true);
 	DHAssets::MakeVisualOnly(BuildGhost);
 
+	// Optional real art (Project Settings > Dead Hour Assets)
+	GetMesh()->SetOwnerNoSee(true);
+	GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	FPWeaponStatic = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FPWeaponStatic"));
+	FPWeaponStatic->SetupAttachment(WeaponRoot);
+	FPWeaponStatic->SetOnlyOwnerSee(true);
+	DHAssets::MakeVisualOnly(FPWeaponStatic);
+	FPWeaponStatic->SetVisibility(false);
+
+	FPWeaponSkeletal = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("FPWeaponSkeletal"));
+	FPWeaponSkeletal->SetupAttachment(WeaponRoot);
+	FPWeaponSkeletal->SetOnlyOwnerSee(true);
+	FPWeaponSkeletal->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	FPWeaponSkeletal->SetCastShadow(false);
+	FPWeaponSkeletal->SetVisibility(false);
+
+	TPWeaponStatic = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("TPWeaponStatic"));
+	TPWeaponStatic->SetupAttachment(GetMesh());
+	TPWeaponStatic->SetOwnerNoSee(true);
+	DHAssets::MakeVisualOnly(TPWeaponStatic);
+	TPWeaponStatic->SetVisibility(false);
+
+	TPWeaponSkeletal = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("TPWeaponSkeletal"));
+	TPWeaponSkeletal->SetupAttachment(GetMesh());
+	TPWeaponSkeletal->SetOwnerNoSee(true);
+	TPWeaponSkeletal->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	TPWeaponSkeletal->SetVisibility(false);
+
 	Survival = CreateDefaultSubobject<UDHSurvivalComponent>(TEXT("Survival"));
 	Inventory = CreateDefaultSubobject<UDHInventoryComponent>(TEXT("Inventory"));
 
@@ -151,6 +185,7 @@ void ADHCharacter::PostInitializeComponents()
 	DHAssets::Setup(GunMag, EDHShape::Cube, FLinearColor(0.08f, 0.08f, 0.08f));
 	DHAssets::Setup(GunSight, EDHShape::Cube, FLinearColor(0.02f, 0.02f, 0.02f));
 	DHAssets::Setup(BuildGhost, EDHShape::Cube, FLinearColor(0.f, 1.f, 0.f));
+	ApplyCharacterArt();
 	ApplyWeaponVisuals();
 }
 
@@ -582,7 +617,8 @@ void ADHCharacter::FireOnce()
 	{
 		End = Hit.ImpactPoint;
 	}
-	SpawnTracer(MuzzleLight->GetComponentLocation(), End);
+	SpawnTracer(GetMuzzleLocation(true), End);
+	PlayWeaponSound(false);
 
 	ServerFire(Start, Dir, Spread, Seed);
 }
@@ -660,7 +696,7 @@ void ADHCharacter::ServerFire_Implementation(FVector_NetQuantize Start, FVector_
 		Director->ReportNoise(GetActorLocation(), W.NoiseRadius);
 	}
 
-	MulticastFireFX(MuzzleLight->GetComponentLocation(), FirstEnd);
+	MulticastFireFX(GetMuzzleLocation(false), FirstEnd);
 }
 
 void ADHCharacter::MulticastFireFX_Implementation(FVector_NetQuantize Start, FVector_NetQuantize End)
@@ -670,7 +706,8 @@ void ADHCharacter::MulticastFireFX_Implementation(FVector_NetQuantize Start, FVe
 		return; // owner already did local FX
 	}
 	MuzzleFlashTimer = 0.04f;
-	SpawnTracer(ThirdPersonGun->GetComponentLocation() + GetActorForwardVector() * 40.f, End);
+	SpawnTracer(Start, End);
+	PlayWeaponSound(false);
 }
 
 void ADHCharacter::SpawnTracer(const FVector& Start, const FVector& End) const
@@ -770,16 +807,100 @@ void ADHCharacter::TickWeaponVisual(float DeltaSeconds)
 	WeaponRoot->SetRelativeRotation(Rot);
 }
 
+void ADHCharacter::ApplyCharacterArt()
+{
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	USkeletalMesh* Body = DHAssets::Load(Art->PlayerMesh);
+	bHasCustomBody = Body != nullptr;
+	if (!bHasCustomBody)
+	{
+		return;
+	}
+	GetMesh()->SetSkeletalMeshAsset(Body);
+	GetMesh()->SetRelativeTransform(Art->PlayerMeshTransform);
+	if (UClass* Anim = DHAssets::LoadClass(Art->PlayerAnimClass))
+	{
+		GetMesh()->SetAnimInstanceClass(Anim);
+	}
+	// bones must update on the server too, the head hitbox follows them
+	GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+
+	// keep the primitive hitboxes for hit detection, just hide them
+	BodyMesh->SetHiddenInGame(true);
+	HeadMesh->SetHiddenInGame(true);
+	ThirdPersonGun->SetHiddenInGame(true);
+	if (GetMesh()->DoesSocketExist(Art->HeadBone))
+	{
+		HeadMesh->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, Art->HeadBone);
+		HeadMesh->SetRelativeLocation(FVector(8.f, 0.f, 0.f));
+	}
+	if (GetMesh()->DoesSocketExist(Art->HandSocket))
+	{
+		TPWeaponStatic->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, Art->HandSocket);
+		TPWeaponSkeletal->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, Art->HandSocket);
+	}
+}
+
+FVector ADHCharacter::GetMuzzleLocation(bool bFirstPerson) const
+{
+	if (bHasCustomWeapon)
+	{
+		if (const FDHWeaponVisual* V = UDHAssetSettings::Get()->FindWeapon(CurrentWeapon().Id))
+		{
+			const UPrimitiveComponent* Comp = nullptr;
+			if (bFirstPerson) Comp = FPWeaponSkeletal->IsVisible() ? (const UPrimitiveComponent*)FPWeaponSkeletal : (const UPrimitiveComponent*)FPWeaponStatic;
+			else              Comp = TPWeaponSkeletal->IsVisible() ? (const UPrimitiveComponent*)TPWeaponSkeletal : (const UPrimitiveComponent*)TPWeaponStatic;
+			if (Comp && Comp->DoesSocketExist(V->MuzzleSocket))
+			{
+				return Comp->GetSocketLocation(V->MuzzleSocket);
+			}
+		}
+	}
+	return bFirstPerson ? MuzzleLight->GetComponentLocation() : ThirdPersonGun->GetComponentLocation() + GetActorForwardVector() * 40.f;
+}
+
+void ADHCharacter::PlayWeaponSound(bool bReload) const
+{
+	if (const FDHWeaponVisual* V = UDHAssetSettings::Get()->FindWeapon(CurrentWeapon().Id))
+	{
+		USoundBase* Sound = DHAssets::Load(bReload ? V->ReloadSound : V->FireSound);
+		DHAssets::PlaySound3D(this, Sound, GetActorLocation(), bReload ? 1500.f : CurrentWeapon().NoiseRadius);
+	}
+}
+
 void ADHCharacter::ApplyWeaponVisuals()
 {
 	const FDHWeaponDef& W = CurrentWeapon();
 	const bool bHasWeapon = W.Id != EDHWeaponId::None && !bDead;
-	GunBody->SetVisibility(bHasWeapon);
-	GunBarrel->SetVisibility(bHasWeapon);
-	GunMag->SetVisibility(bHasWeapon);
-	GunSight->SetVisibility(bHasWeapon);
-	ThirdPersonGun->SetVisibility(bHasWeapon);
-	if (!bHasWeapon)
+
+	// Custom weapon model?
+	const FDHWeaponVisual* Visual = bHasWeapon ? UDHAssetSettings::Get()->FindWeapon(W.Id) : nullptr;
+	UStaticMesh* SM = Visual ? DHAssets::Load(Visual->StaticMesh) : nullptr;
+	USkeletalMesh* SK = (Visual && !SM) ? DHAssets::Load(Visual->SkeletalMesh) : nullptr;
+	bHasCustomWeapon = SM || SK;
+	FPWeaponStatic->SetStaticMesh(SM);
+	TPWeaponStatic->SetStaticMesh(SM);
+	FPWeaponSkeletal->SetSkeletalMeshAsset(SK);
+	TPWeaponSkeletal->SetSkeletalMeshAsset(SK);
+	FPWeaponStatic->SetVisibility(SM != nullptr);
+	TPWeaponStatic->SetVisibility(SM != nullptr && bHasCustomBody);
+	FPWeaponSkeletal->SetVisibility(SK != nullptr);
+	TPWeaponSkeletal->SetVisibility(SK != nullptr && bHasCustomBody);
+	if (Visual)
+	{
+		FPWeaponStatic->SetRelativeTransform(Visual->FirstPersonTransform);
+		FPWeaponSkeletal->SetRelativeTransform(Visual->FirstPersonTransform);
+		TPWeaponStatic->SetRelativeTransform(Visual->ThirdPersonTransform);
+		TPWeaponSkeletal->SetRelativeTransform(Visual->ThirdPersonTransform);
+	}
+
+	const bool bPrimitiveGun = bHasWeapon && !bHasCustomWeapon;
+	GunBody->SetVisibility(bPrimitiveGun);
+	GunBarrel->SetVisibility(bPrimitiveGun);
+	GunMag->SetVisibility(bPrimitiveGun);
+	GunSight->SetVisibility(bPrimitiveGun);
+	ThirdPersonGun->SetVisibility(bHasWeapon && !(bHasCustomWeapon && bHasCustomBody));
+	if (!bPrimitiveGun)
 	{
 		return;
 	}
@@ -846,6 +967,7 @@ void ADHCharacter::ReloadPressed()
 	}
 	ReloadStartTime = GetWorld()->GetTimeSeconds();
 	bTriggerHeld = false;
+	PlayWeaponSound(true);
 	ServerReload();
 }
 
@@ -1285,10 +1407,19 @@ void ADHCharacter::OnRep_Dead()
 	GetCharacterMovement()->DisableMovement();
 	BodyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	HeadMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (bHasCustomBody && GetMesh()->GetPhysicsAsset())
+	{
+		GetMesh()->SetCollisionProfileName(TEXT("Ragdoll"));
+		GetMesh()->SetSimulatePhysics(true);
+	}
 	BodyMesh->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -75.f), FRotator(90.f, 0.f, 0.f));
 	HeadMesh->SetRelativeLocation(FVector(95.f, 0.f, -75.f));
 	BuildGhost->SetHiddenInGame(true);
 	Flashlight->SetIntensity(0.f);
 	MuzzleLight->SetIntensity(0.f);
 	ApplyWeaponVisuals();
+	if (bHasCustomBody)
+	{
+		HeadMesh->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+	}
 }

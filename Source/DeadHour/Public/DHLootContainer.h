@@ -21,6 +21,8 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	UPROPERTY(VisibleAnywhere) UStaticMeshComponent* Mesh;
+	/** Custom model from Dead Hour Assets (Mesh stays as invisible collision box). */
+	UPROPERTY(VisibleAnywhere) UStaticMeshComponent* Visual;
 
 	UPROPERTY(ReplicatedUsing = OnRep_State, EditAnywhere, BlueprintReadOnly) EDHContainer Kind = EDHContainer::Crate;
 	UPROPERTY(ReplicatedUsing = OnRep_State, BlueprintReadOnly) bool bEmpty = false;

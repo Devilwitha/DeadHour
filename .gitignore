@@ -20,3 +20,7 @@ Build/
 *.pak
 *.ucas
 *.utoc
+
+# Fab / Marketplace assets: their licence forbids publishing them in a PUBLIC repo.
+# Remove this line only if the repository is private (then use Git LFS, see .gitattributes).
+Content/

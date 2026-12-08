@@ -35,6 +35,10 @@ protected:
 	void SpawnGameplayActors();
 	UInstancedStaticMeshComponent* MakeISM(const TCHAR* Name, bool bCollision);
 	void AddBox(UInstancedStaticMeshComponent* ISM, const FVector& Center, const FVector& Size, float Yaw = 0.f);
+	/** Instanced component for a custom model, created on demand. */
+	UInstancedStaticMeshComponent* GetCustomISM(UStaticMesh* Mesh);
+	/** Places a custom model fitted (uniformly) into a footprint, bottom at BottomCenter. */
+	void AddFitted(UStaticMesh* Mesh, const FVector& BottomCenter, const FVector& Footprint, float Yaw);
 
 	UPROPERTY(ReplicatedUsing = OnRep_Seed) int32 Seed = 0;
 
@@ -51,6 +55,11 @@ protected:
 	UPROPERTY(VisibleAnywhere) UInstancedStaticMeshComponent* MilitaryISM;
 
 	bool bGenerated = false;
+
+	UPROPERTY() TArray<UInstancedStaticMeshComponent*> CustomISMs;
+	TMap<UStaticMesh*, UInstancedStaticMeshComponent*> CustomISMLookup;
+	TArray<UStaticMesh*> BuildingModels;
+	TArray<UStaticMesh*> CarModels;
 
 	// Filled by BuildGeometry (deterministic), consumed by the server for gameplay actors
 	struct FLootSpot { FTransform Xform; uint8 Kind; };

@@ -6,6 +6,12 @@
 #include "DHHordeDirector.h"
 #include "DHInventoryComponent.h"
 #include "DHSurvivalComponent.h"
+#include "DHAssetSettings.h"
+
+#include "Animation/AnimMontage.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Sound/SoundBase.h"
 
 #include "AIController.h"
 #include "Components/CapsuleComponent.h"
@@ -57,6 +63,10 @@ ADHZombie::ADHZombie()
 	ArmR = MakePart(TEXT("ArmR"), false);
 	ArmR->SetRelativeLocation(FVector(35.f, 24.f, 35.f));
 	ArmR->SetRelativeScale3D(FVector(0.6f, 0.1f, 0.1f));
+
+	GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	// hundreds of zombies: only animate what someone can see
+	GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
 }
 
 void ADHZombie::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -64,6 +74,7 @@ void ADHZombie::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetim
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ADHZombie, Type);
 	DOREPLIFETIME(ADHZombie, bDead);
+	DOREPLIFETIME(ADHZombie, MeshIndex);
 }
 
 void ADHZombie::PostInitializeComponents()
@@ -91,6 +102,8 @@ void ADHZombie::Init(EDHZombieType InType, bool bInHorde)
 {
 	Type = InType;
 	bHorde = bInHorde;
+	const int32 NumMeshes = UDHAssetSettings::Get()->ZombieMeshes.Num();
+	MeshIndex = NumMeshes > 0 ? FMath::RandRange(0, NumMeshes - 1) : -1;
 	switch (Type)
 	{
 	case EDHZombieType::Shambler: Health = 100.f; Damage = 15.f; MoveSpeed = FMath::FRandRange(170.f, 260.f); break;
@@ -118,6 +131,28 @@ void ADHZombie::ApplyVisuals()
 	case EDHZombieType::Brute:    Skin = FLinearColor(0.30f, 0.30f, 0.25f); Clothes = FLinearColor(0.15f, 0.20f, 0.25f); Size = 1.35f; break;
 	}
 	SetActorScale3D(FVector(Size));
+
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	USkeletalMesh* Model = Art->ZombieMeshes.IsValidIndex(MeshIndex) ? DHAssets::Load(Art->ZombieMeshes[MeshIndex]) : nullptr;
+	bHasCustomMesh = Model != nullptr;
+	if (bHasCustomMesh)
+	{
+		if (GetMesh()->GetSkeletalMeshAsset() != Model)
+		{
+			GetMesh()->SetSkeletalMeshAsset(Model);
+			GetMesh()->SetRelativeTransform(Art->ZombieMeshTransform);
+			if (UClass* Anim = DHAssets::LoadClass(Art->ZombieAnimClass))
+			{
+				GetMesh()->SetAnimInstanceClass(Anim);
+			}
+		}
+		// primitive hitboxes stay for hit detection but are invisible
+		BodyMesh->SetHiddenInGame(true);
+		HeadMesh->SetHiddenInGame(true);
+		ArmL->SetHiddenInGame(true);
+		ArmR->SetHiddenInGame(true);
+		return;
+	}
 	DHAssets::Setup(BodyMesh, EDHShape::Cylinder, Clothes);
 	DHAssets::Setup(HeadMesh, EDHShape::Sphere, Skin);
 	DHAssets::Setup(ArmL, EDHShape::Cube, Skin);
@@ -132,12 +167,28 @@ void ADHZombie::Tick(float DeltaSeconds)
 		return;
 	}
 
-	// cheap procedural "animation" on every machine: arm swing + body sway
-	AnimTime += DeltaSeconds * (GetVelocity().Size2D() / 120.f + 1.f);
-	const float Swing = FMath::Sin(AnimTime * 2.f) * 12.f;
-	ArmL->SetRelativeRotation(FRotator(Swing - 10.f, 0.f, 0.f));
-	ArmR->SetRelativeRotation(FRotator(-Swing - 10.f, 0.f, 0.f));
-	BodyMesh->SetRelativeRotation(FRotator(0.f, 0.f, FMath::Sin(AnimTime) * 6.f));
+	// growls (client side, only near the local player)
+	if (GetNetMode() != NM_DedicatedServer && GetWorld()->GetTimeSeconds() > NextGrowlTime)
+	{
+		NextGrowlTime = GetWorld()->GetTimeSeconds() + FMath::FRandRange(4.f, 12.f);
+		const TArray<TSoftObjectPtr<USoundBase>>& Growls = UDHAssetSettings::Get()->ZombieGrowls;
+		APlayerController* LocalPC = GetWorld()->GetFirstPlayerController();
+		APawn* LocalPawn = LocalPC ? LocalPC->GetPawn() : nullptr;
+		if (Growls.Num() > 0 && LocalPawn && FVector::DistSquared(LocalPawn->GetActorLocation(), GetActorLocation()) < FMath::Square(2500.f))
+		{
+			DHAssets::PlaySound3D(this, DHAssets::Load(Growls[FMath::RandRange(0, Growls.Num() - 1)]), GetActorLocation(), 2500.f, 0.8f);
+		}
+	}
+
+	// cheap procedural "animation" for the placeholder shapes: arm swing + body sway
+	if (!bHasCustomMesh)
+	{
+		AnimTime += DeltaSeconds * (GetVelocity().Size2D() / 120.f + 1.f);
+		const float Swing = FMath::Sin(AnimTime * 2.f) * 12.f;
+		ArmL->SetRelativeRotation(FRotator(Swing - 10.f, 0.f, 0.f));
+		ArmR->SetRelativeRotation(FRotator(-Swing - 10.f, 0.f, 0.f));
+		BodyMesh->SetRelativeRotation(FRotator(0.f, 0.f, FMath::Sin(AnimTime) * 6.f));
+	}
 
 	if (!HasAuthority())
 	{
@@ -166,6 +217,7 @@ void ADHZombie::Tick(float DeltaSeconds)
 			{
 				NextAttackTime = Now + (Type == EDHZombieType::Runner ? 0.9f : 1.3f);
 				UGameplayStatics::ApplyDamage(T, Damage, GetController(), this, UDamageType::StaticClass());
+				MulticastAttackFX();
 				if (!T->bDead)
 				{
 					if (FMath::FRand() < 0.25f) T->Survival->bBleeding = true;
@@ -181,6 +233,7 @@ void ADHZombie::Tick(float DeltaSeconds)
 				NextAttackTime = Now + 1.2f;
 				const float StructureDamage = Damage * (Type == EDHZombieType::Brute ? 3.f : 1.f);
 				UGameplayStatics::ApplyDamage(Smash, StructureDamage, GetController(), this, UDamageType::StaticClass());
+				MulticastAttackFX();
 			}
 		}
 	}
@@ -328,6 +381,23 @@ void ADHZombie::Think()
 	LastPos = MyLoc;
 }
 
+void ADHZombie::MulticastAttackFX_Implementation()
+{
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	if (bHasCustomMesh)
+	{
+		if (UAnimMontage* Montage = DHAssets::Load(Art->ZombieAttackMontage))
+		{
+			PlayAnimMontage(Montage);
+		}
+	}
+	DHAssets::PlaySound3D(this, DHAssets::Load(Art->ZombieAttackSound), GetActorLocation(), 2000.f);
+}
+
 void ADHZombie::HearNoise(const FVector& Location)
 {
 	if (!Target.IsValid())
@@ -417,6 +487,12 @@ void ADHZombie::OnRep_Dead()
 	GetCharacterMovement()->DisableMovement();
 	BodyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	HeadMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (bHasCustomMesh && GetMesh()->GetPhysicsAsset())
+	{
+		GetMesh()->SetCollisionProfileName(TEXT("Ragdoll"));
+		GetMesh()->SetSimulatePhysics(true);
+		return;
+	}
 	// topple over
 	BodyMesh->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -72.f), FRotator(90.f, 0.f, 0.f));
 	HeadMesh->SetRelativeLocation(FVector(90.f, 0.f, -72.f));

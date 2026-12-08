@@ -150,6 +150,7 @@ void ADHGameMode::EnterPhase(EDHPhase NewPhase)
 			Director->BeginHorde(GS->DayNumber);
 		}
 		Announce(TEXT("MIDNIGHT - THE HORDE IS COMING"), FLinearColor(1.f, 0.15f, 0.1f));
+		GS->MulticastHordeStart();
 		break;
 
 	case EDHPhase::Dawn:

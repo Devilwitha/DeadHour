@@ -45,10 +45,16 @@ public:
 
 	bool IsHorde() const { return bHorde; }
 
+	/** Index into UDHAssetSettings::ZombieMeshes, -1 = placeholder shapes. Replicated so every client shows the same model. */
+	UPROPERTY(ReplicatedUsing = OnRep_Type) int32 MeshIndex = -1;
+
 protected:
 	UFUNCTION() void OnRep_Type();
 	UFUNCTION() void OnRep_Dead();
 	void ApplyVisuals();
+	UFUNCTION(NetMulticast, Unreliable) void MulticastAttackFX();
+	bool bHasCustomMesh = false;
+	float NextGrowlTime = 0.f;
 	void Think();
 	void Die(AController* Killer);
 	bool IsBlocked(const FVector& Dir, AActor*& OutBlocker) const;
