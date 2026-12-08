@@ -1,0 +1,196 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "DHTypes.h"
+#include "DHCharacter.generated.h"
+
+class UCameraComponent;
+class UStaticMeshComponent;
+class UPointLightComponent;
+class USpotLightComponent;
+class UDHSurvivalComponent;
+class UDHInventoryComponent;
+class ADHLootContainer;
+
+/**
+ * First person survivor.
+ * Gunplay: fast ADS, hip-fire bloom, vertical recoil with partial recovery, sprint-out delay,
+ * slide, hit markers, headshots - the "CoD feel".
+ * Survival: vitals, inventory, looting, base building.
+ */
+UCLASS()
+class DEADHOUR_API ADHCharacter : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	ADHCharacter();
+
+	virtual void PostInitializeComponents() override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
+
+	// ---------------- Components ----------------
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "DH") UCameraComponent* Camera;
+	UPROPERTY(VisibleAnywhere, Category = "DH") USceneComponent* WeaponRoot;
+	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* GunBody;
+	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* GunBarrel;
+	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* GunMag;
+	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* GunSight;
+	UPROPERTY(VisibleAnywhere, Category = "DH") UPointLightComponent* MuzzleLight;
+	UPROPERTY(VisibleAnywhere, Category = "DH") USpotLightComponent* Flashlight;
+	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* BodyMesh;
+	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* HeadMesh;
+	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* ThirdPersonGun;
+	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* BuildGhost;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "DH") UDHSurvivalComponent* Survival;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "DH") UDHInventoryComponent* Inventory;
+
+	// ---------------- Replicated state ----------------
+	UPROPERTY(ReplicatedUsing = OnRep_Weapons) EDHWeaponId Slots[2];
+	UPROPERTY(Replicated) int32 MagAmmo[2];
+	UPROPERTY(ReplicatedUsing = OnRep_Weapons) uint8 ActiveSlot = 0;
+	UPROPERTY(Replicated) bool bReloading = false;
+	UPROPERTY(Replicated) bool bSprinting = false;
+	UPROPERTY(Replicated) bool bAiming = false;
+	UPROPERTY(ReplicatedUsing = OnRep_Flashlight) bool bFlashlightOn = false;
+	UPROPERTY(ReplicatedUsing = OnRep_Dead) bool bDead = false;
+
+	// ---------------- Tuning ----------------
+	UPROPERTY(EditAnywhere, Category = "DH|Movement") float WalkSpeed = 430.f;
+	UPROPERTY(EditAnywhere, Category = "DH|Movement") float SprintSpeed = 650.f;
+	UPROPERTY(EditAnywhere, Category = "DH|Movement") float AimWalkSpeed = 270.f;
+	UPROPERTY(EditAnywhere, Category = "DH|Input")    float MouseSensitivity = 1.0f;
+	UPROPERTY(EditAnywhere, Category = "DH|Input")    float GamepadLookRate = 160.f;
+	UPROPERTY(EditAnywhere, Category = "DH|Camera")   float HipFov = 90.f;
+
+	// ---------------- Public API (used by HUD / touch controls / game mode) ----------------
+	const FDHWeaponDef& CurrentWeapon() const;
+	int32 CurrentMag() const { return MagAmmo[ActiveSlot]; }
+	int32 ReserveAmmo() const;
+	float CurrentSpread() const;
+	float GetAdsAlpha() const { return AdsAlpha; }
+	float GetReloadProgress() const;
+	bool IsBuildMode() const { return bBuildMode; }
+	EDHBuildPiece GetBuildPiece() const { return BuildPiece; }
+	bool IsBuildPlacementValid() const { return bGhostValid; }
+	ADHLootContainer* GetFocusedLoot() const { return FocusedLoot; }
+
+	void GiveStarterKit();
+	/** Server: picking up a weapon from loot. */
+	void ReceiveWeapon(EDHWeaponId Id);
+	/** Server: called by survival component / damage when health hits zero. */
+	void Die(AController* Killer);
+
+	// Input actions (also called by the mobile touch HUD)
+	void FirePressed();
+	void FireReleased();
+	void AimPressed();
+	void AimReleased();
+	void ToggleAim();
+	void ReloadPressed();
+	void InteractPressed();
+	void JumpPressed();
+	void JumpReleased();
+	void SprintPressed();
+	void SprintReleased();
+	void CrouchPressed();
+	void MeleePressed();
+	void SelectSlot0() { SelectSlot(0); }
+	void SelectSlot1() { SelectSlot(1); }
+	void SwapWeapon()  { SelectSlot(ActiveSlot == 0 ? 1 : 0); }
+	void CycleSpareWeapon();
+	void ToggleBuildMode();
+	void NextBuildPiece();
+	void RotateBuildPiece();
+	void ToggleFlashlight();
+	void UseFood()     { RequestUseItem(EDHItem::Food); }
+	void UseWater()    { RequestUseItem(EDHItem::Water); }
+	void UseBandage()  { RequestUseItem(EDHItem::Bandage); }
+	void UseMedkit()   { RequestUseItem(EDHItem::Medkit); }
+	void UseAntibiotics() { RequestUseItem(EDHItem::Antibiotics); }
+	void UseBestHeal();
+
+protected:
+	// Axes
+	void MoveForward(float Value);
+	void MoveRight(float Value);
+	void TurnMouse(float Value);
+	void LookUpMouse(float Value);
+	void TurnRate(float Value);
+	void LookUpRate(float Value);
+	void AddLook(float YawDelta, float PitchDelta);
+
+	void SelectSlot(uint8 Slot);
+	void RequestUseItem(EDHItem Item);
+	void UpdateMoveSpeed();
+	void FireOnce();
+	void StopSprintInternal();
+
+	void TickAim(float DeltaSeconds);
+	void TickFire(float DeltaSeconds);
+	void TickWeaponVisual(float DeltaSeconds);
+	void TickBuildGhost();
+	void TickInteractTrace();
+	void TickSlide();
+
+	bool ComputeBuildTransform(FVector& OutLocation, float& OutYaw) const;
+	bool CanAffordPiece(EDHBuildPiece Piece) const;
+
+	void ApplyWeaponVisuals();
+	void FinishReload();
+	void SpawnTracer(const FVector& Start, const FVector& End) const;
+
+	UFUNCTION() void OnRep_Weapons();
+	UFUNCTION() void OnRep_Flashlight();
+	UFUNCTION() void OnRep_Dead();
+
+	// ---------------- RPCs ----------------
+	UFUNCTION(Server, Reliable) void ServerFire(FVector_NetQuantize Start, FVector_NetQuantizeNormal Dir, float Spread, int32 Seed);
+	UFUNCTION(NetMulticast, Unreliable) void MulticastFireFX(FVector_NetQuantize Start, FVector_NetQuantize End);
+	UFUNCTION(Server, Reliable) void ServerReload();
+	UFUNCTION(Server, Reliable) void ServerSelectSlot(uint8 Slot);
+	UFUNCTION(Server, Reliable) void ServerSetSprint(bool bNew);
+	UFUNCTION(Server, Reliable) void ServerSetAim(bool bNew);
+	UFUNCTION(Server, Reliable) void ServerSlide();
+	UFUNCTION(Server, Reliable) void ServerMelee(FVector_NetQuantize Start, FVector_NetQuantizeNormal Dir);
+	UFUNCTION(Server, Reliable) void ServerInteract(ADHLootContainer* Container);
+	UFUNCTION(Server, Reliable) void ServerUseItem(EDHItem Item);
+	UFUNCTION(Server, Reliable) void ServerBuild(EDHBuildPiece Piece, FVector_NetQuantize Location, float Yaw);
+	UFUNCTION(Server, Reliable) void ServerSetFlashlight(bool bOn);
+	UFUNCTION(Server, Reliable) void ServerCycleSpare();
+
+private:
+	// local-only gunplay state
+	bool bTriggerHeld = false;
+	bool bAimToggled = false;
+	float LastFireTime = -100.f;
+	float ServerLastFireTime = -100.f;
+	float LastMeleeTime = -100.f;
+	float SprintEndTime = -100.f;
+	float Bloom = 0.f;
+	float AdsAlpha = 0.f;
+	float RecoilDebt = 0.f;
+	float KickBack = 0.f;
+	float MuzzleFlashTimer = 0.f;
+	float ReloadStartTime = 0.f;
+	float ForwardInput = 0.f;
+	float RightInput = 0.f;
+	FVector2D LookDelta = FVector2D::ZeroVector;
+	FVector2D Sway = FVector2D::ZeroVector;
+	float BobTime = 0.f;
+	bool bSliding = false;
+	float SlideEndTime = 0.f;
+
+	// build mode (local)
+	bool bBuildMode = false;
+	EDHBuildPiece BuildPiece = EDHBuildPiece::WoodWall;
+	float BuildYawOffset = 0.f;
+	bool bGhostValid = false;
+
+	UPROPERTY() ADHLootContainer* FocusedLoot = nullptr;
+	FTimerHandle ReloadTimer;
+};

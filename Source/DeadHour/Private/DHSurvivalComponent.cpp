@@ -1,0 +1,113 @@
+#include "DHSurvivalComponent.h"
+
+#include "DHCharacter.h"
+#include "GameFramework/Controller.h"
+#include "Net/UnrealNetwork.h"
+
+UDHSurvivalComponent::UDHSurvivalComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.TickInterval = 0.1f;
+	SetIsReplicatedByDefault(true);
+}
+
+void UDHSurvivalComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(UDHSurvivalComponent, Health);
+	DOREPLIFETIME_CONDITION(UDHSurvivalComponent, Hunger, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(UDHSurvivalComponent, Thirst, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(UDHSurvivalComponent, Stamina, COND_OwnerOnly);
+	DOREPLIFETIME(UDHSurvivalComponent, bBleeding);
+	DOREPLIFETIME_CONDITION(UDHSurvivalComponent, bInfected, COND_OwnerOnly);
+}
+
+void UDHSurvivalComponent::ResetVitals()
+{
+	Health = MaxHealth;
+	Hunger = 100.f;
+	Thirst = 100.f;
+	Stamina = 100.f;
+	bBleeding = false;
+	bInfected = false;
+}
+
+void UDHSurvivalComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	AActor* Owner = GetOwner();
+	if (!Owner || !Owner->HasAuthority() || IsDead())
+	{
+		return;
+	}
+
+	const float HungerMult = bInfected ? 1.6f : 1.f;
+	Hunger = FMath::Max(0.f, Hunger - (100.f / HungerDuration) * HungerMult * DeltaTime);
+	Thirst = FMath::Max(0.f, Thirst - (100.f / ThirstDuration) * (bDrainStamina ? 1.5f : 1.f) * DeltaTime);
+
+	// Stamina: drains while sprinting, regenerates after a short delay. Low thirst slows regen.
+	if (bDrainStamina)
+	{
+		Stamina = FMath::Max(0.f, Stamina - 16.f * DeltaTime);
+		StaminaRegenDelay = 1.0f;
+	}
+	else if (StaminaRegenDelay > 0.f)
+	{
+		StaminaRegenDelay -= DeltaTime;
+	}
+	else
+	{
+		const float Regen = Thirst > 20.f ? 15.f : 6.f;
+		Stamina = FMath::Min(100.f, Stamina + Regen * DeltaTime);
+	}
+
+	float HealthDelta = 0.f;
+	if (Hunger <= 0.f) HealthDelta -= 1.0f;
+	if (Thirst <= 0.f) HealthDelta -= 1.5f;
+	if (bBleeding)     HealthDelta -= 1.2f;
+	if (bInfected)     HealthDelta -= 0.35f;
+	if (HealthDelta == 0.f && Hunger > 60.f && Thirst > 60.f)
+	{
+		HealthDelta += 0.6f; // well fed -> slow regen
+	}
+
+	if (HealthDelta < 0.f)
+	{
+		ApplyDamage(-HealthDelta * DeltaTime, LastInstigator.Get());
+	}
+	else if (HealthDelta > 0.f)
+	{
+		Heal(HealthDelta * DeltaTime);
+	}
+}
+
+bool UDHSurvivalComponent::ApplyDamage(float Amount, AController* InstigatedBy)
+{
+	if (IsDead() || Amount <= 0.f)
+	{
+		return false;
+	}
+	if (InstigatedBy)
+	{
+		LastInstigator = InstigatedBy;
+	}
+	Health = FMath::Max(0.f, Health - Amount);
+	if (IsDead())
+	{
+		if (ADHCharacter* Char = Cast<ADHCharacter>(GetOwner()))
+		{
+			Char->Die(LastInstigator.Get());
+		}
+		return true;
+	}
+	return false;
+}
+
+void UDHSurvivalComponent::Heal(float Amount)
+{
+	if (!IsDead())
+	{
+		Health = FMath::Min(MaxHealth, Health + Amount);
+	}
+}

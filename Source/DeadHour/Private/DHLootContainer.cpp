@@ -1,0 +1,214 @@
+#include "DHLootContainer.h"
+
+#include "DHCharacter.h"
+#include "DHInventoryComponent.h"
+#include "DHPlayerController.h"
+
+#include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
+#include "Net/UnrealNetwork.h"
+
+ADHLootContainer::ADHLootContainer()
+{
+	bReplicates = true;
+	PrimaryActorTick.bCanEverTick = false;
+	NetCullDistanceSquared = FMath::Square(15000.f);
+
+	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
+	RootComponent = Mesh;
+	Mesh->SetCollisionProfileName(TEXT("BlockAll"));
+	Mesh->SetMobility(EComponentMobility::Movable);
+}
+
+void ADHLootContainer::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ADHLootContainer, Kind);
+	DOREPLIFETIME(ADHLootContainer, bEmpty);
+}
+
+void ADHLootContainer::BeginPlay()
+{
+	Super::BeginPlay();
+	if (HasAuthority() && Kind != EDHContainer::Bag && Contents.Num() == 0)
+	{
+		Refill();
+	}
+	ApplyVisuals();
+}
+
+void ADHLootContainer::OnRep_State()
+{
+	ApplyVisuals();
+}
+
+void ADHLootContainer::ApplyVisuals()
+{
+	FVector Scale(1.f);
+	FLinearColor Color(0.4f, 0.28f, 0.15f);
+	EDHShape Shape = EDHShape::Cube;
+	switch (Kind)
+	{
+	case EDHContainer::Crate:    Scale = FVector(0.9f, 0.7f, 0.6f);  Color = FLinearColor(0.45f, 0.30f, 0.15f); break;
+	case EDHContainer::Dumpster: Scale = FVector(1.8f, 1.1f, 1.2f);  Color = FLinearColor(0.10f, 0.30f, 0.15f); break;
+	case EDHContainer::CarTrunk: Scale = FVector(0.6f, 1.5f, 0.5f);  Color = FLinearColor(0.20f, 0.20f, 0.22f); break;
+	case EDHContainer::Medical:  Scale = FVector(0.8f, 0.5f, 0.5f);  Color = FLinearColor(0.85f, 0.85f, 0.85f); break;
+	case EDHContainer::Military: Scale = FVector(1.4f, 0.6f, 0.55f); Color = FLinearColor(0.22f, 0.27f, 0.12f); break;
+	case EDHContainer::Bag:      Scale = FVector(0.6f, 0.6f, 0.35f); Color = FLinearColor(0.15f, 0.12f, 0.08f); Shape = EDHShape::Sphere; break;
+	}
+	if (Kind == EDHContainer::Medical && !bEmpty)
+	{
+		Color = FLinearColor(0.9f, 0.9f, 0.9f);
+	}
+	if (bEmpty)
+	{
+		Color *= 0.35f; // searched containers look dull
+		Color.A = 1.f;
+	}
+	Mesh->SetWorldScale3D(Scale);
+	DHAssets::Setup(Mesh, Shape, Color);
+}
+
+void ADHLootContainer::Roll(EDHItem Item, float Chance, int32 Min, int32 Max)
+{
+	if (FMath::FRand() < Chance)
+	{
+		Contents.Add(FDHItemStack(Item, FMath::RandRange(Min, Max)));
+	}
+}
+
+void ADHLootContainer::Refill()
+{
+	Contents.Reset();
+	switch (Kind)
+	{
+	case EDHContainer::Crate:
+		Roll(EDHItem::Food, 0.45f, 1, 2);
+		Roll(EDHItem::Water, 0.45f, 1, 2);
+		Roll(EDHItem::Bandage, 0.25f, 1, 2);
+		Roll(EDHItem::Wood, 0.55f, 2, 4);
+		Roll(EDHItem::Scrap, 0.40f, 1, 3);
+		Roll(EDHItem::AmmoPistol, 0.30f, 8, 16);
+		Roll(EDHItem::AmmoSMG, 0.15f, 20, 40);
+		Roll(EDHItem::WeaponPistol, 0.05f, 1, 1);
+		Roll(EDHItem::WeaponSMG, 0.04f, 1, 1);
+		break;
+	case EDHContainer::Dumpster:
+		Roll(EDHItem::Scrap, 0.75f, 2, 4);
+		Roll(EDHItem::Wood, 0.65f, 2, 5);
+		Roll(EDHItem::Food, 0.20f, 1, 1);
+		Roll(EDHItem::Water, 0.15f, 1, 1);
+		Roll(EDHItem::AmmoShotgun, 0.12f, 4, 8);
+		break;
+	case EDHContainer::CarTrunk:
+		Roll(EDHItem::Scrap, 0.55f, 1, 3);
+		Roll(EDHItem::Water, 0.30f, 1, 2);
+		Roll(EDHItem::Bandage, 0.20f, 1, 1);
+		Roll(EDHItem::AmmoShotgun, 0.25f, 4, 10);
+		Roll(EDHItem::AmmoSMG, 0.15f, 20, 40);
+		Roll(EDHItem::WeaponShotgun, 0.07f, 1, 1);
+		Roll(EDHItem::WeaponSMG, 0.05f, 1, 1);
+		break;
+	case EDHContainer::Medical:
+		Roll(EDHItem::Bandage, 0.75f, 1, 3);
+		Roll(EDHItem::Medkit, 0.45f, 1, 1);
+		Roll(EDHItem::Antibiotics, 0.40f, 1, 2);
+		Roll(EDHItem::Water, 0.30f, 1, 1);
+		break;
+	case EDHContainer::Military:
+		Roll(EDHItem::AmmoRifle, 0.75f, 30, 60);
+		Roll(EDHItem::AmmoSniper, 0.30f, 5, 10);
+		Roll(EDHItem::WeaponRifle, 0.28f, 1, 1);
+		Roll(EDHItem::WeaponSniper, 0.10f, 1, 1);
+		Roll(EDHItem::WeaponSMG, 0.12f, 1, 1);
+		Roll(EDHItem::Medkit, 0.30f, 1, 1);
+		Roll(EDHItem::Scrap, 0.55f, 3, 6);
+		break;
+	case EDHContainer::Bag:
+		break;
+	}
+	// never completely empty, there is always some junk to build with
+	if (Contents.Num() == 0 && Kind != EDHContainer::Bag)
+	{
+		Contents.Add(FDHItemStack(FMath::RandBool() ? EDHItem::Scrap : EDHItem::Wood, 1));
+	}
+	bEmpty = false;
+	ApplyVisuals();
+}
+
+void ADHLootContainer::LootBy(ADHCharacter* Looter)
+{
+	if (!HasAuthority() || !Looter || bEmpty)
+	{
+		return;
+	}
+	TArray<FString> Parts;
+	for (const FDHItemStack& Stack : Contents)
+	{
+		const EDHWeaponId WeaponId = DHData::WeaponFromItem(Stack.Item);
+		if (WeaponId != EDHWeaponId::None)
+		{
+			for (int32 i = 0; i < Stack.Count; ++i)
+			{
+				Looter->ReceiveWeapon(WeaponId);
+			}
+		}
+		else
+		{
+			Looter->Inventory->Add(Stack.Item, Stack.Count);
+		}
+		Parts.Add(Stack.Count > 1 ? FString::Printf(TEXT("%dx %s"), Stack.Count, *DHData::ItemName(Stack.Item)) : DHData::ItemName(Stack.Item));
+	}
+	Contents.Reset();
+	bEmpty = true;
+	ApplyVisuals();
+
+	if (ADHPlayerController* PC = Cast<ADHPlayerController>(Looter->GetController()))
+	{
+		PC->ClientNotify(Parts.Num() ? TEXT("Found: ") + FString::Join(Parts, TEXT(", ")) : TEXT("Nothing useful"), FLinearColor(1.f, 0.9f, 0.5f));
+	}
+	if (Kind == EDHContainer::Bag)
+	{
+		Destroy();
+	}
+}
+
+FString ADHLootContainer::GetLabel() const
+{
+	switch (Kind)
+	{
+	case EDHContainer::Crate:    return TEXT("Crate");
+	case EDHContainer::Dumpster: return TEXT("Dumpster");
+	case EDHContainer::CarTrunk: return TEXT("Car Trunk");
+	case EDHContainer::Medical:  return TEXT("Medical Box");
+	case EDHContainer::Military: return TEXT("Military Crate");
+	case EDHContainer::Bag:      return TEXT("Backpack");
+	default:                     return TEXT("Container");
+	}
+}
+
+ADHLootContainer* ADHLootContainer::SpawnContainer(UWorld* World, EDHContainer InKind, const FTransform& Xform)
+{
+	if (!World)
+	{
+		return nullptr;
+	}
+	ADHLootContainer* C = World->SpawnActorDeferred<ADHLootContainer>(ADHLootContainer::StaticClass(), Xform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (C)
+	{
+		C->Kind = InKind;
+		C->FinishSpawning(Xform);
+	}
+	return C;
+}
+
+ADHLootContainer* ADHLootContainer::SpawnBag(UWorld* World, const FVector& Location, const TArray<FDHItemStack>& Items)
+{
+	ADHLootContainer* Bag = SpawnContainer(World, EDHContainer::Bag, FTransform(Location + FVector(0.f, 0.f, 20.f)));
+	if (Bag)
+	{
+		Bag->Contents = Items;
+		Bag->SetLifeSpan(900.f);
+	}
+	return Bag;
+}

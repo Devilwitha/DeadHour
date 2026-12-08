@@ -1,0 +1,1294 @@
+#include "DHCharacter.h"
+
+#include "DHSurvivalComponent.h"
+#include "DHInventoryComponent.h"
+#include "DHLootContainer.h"
+#include "DHBuildable.h"
+#include "DHZombie.h"
+#include "DHGameMode.h"
+#include "DHGameState.h"
+#include "DHPlayerController.h"
+#include "DHHordeDirector.h"
+#include "DHTracer.h"
+
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/InputComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Engine/World.h"
+#include "Engine/DamageEvents.h"
+#include "Kismet/GameplayStatics.h"
+#include "Net/UnrealNetwork.h"
+#include "TimerManager.h"
+
+namespace
+{
+	bool IsActorDead(AActor* Actor)
+	{
+		if (const ADHCharacter* C = Cast<ADHCharacter>(Actor)) return C->bDead;
+		if (const ADHZombie* Z = Cast<ADHZombie>(Actor))       return Z->bDead;
+		return false;
+	}
+
+	const FVector HipOffset(28.f, 14.f, -16.f);
+	const FVector AdsOffset(22.f, 0.f, -7.5f);
+}
+
+ADHCharacter::ADHCharacter()
+{
+	PrimaryActorTick.bCanEverTick = true;
+
+	GetCapsuleComponent()->InitCapsuleSize(38.f, 92.f);
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+
+	bUseControllerRotationYaw = true;
+	bUseControllerRotationPitch = false;
+	bUseControllerRotationRoll = false;
+
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	Move->MaxWalkSpeed = WalkSpeed;
+	Move->MaxWalkSpeedCrouched = 230.f;
+	Move->NavAgentProps.bCanCrouch = true;
+	Move->JumpZVelocity = 470.f;
+	Move->AirControl = 0.35f;
+	Move->GroundFriction = 8.f;
+	Move->BrakingDecelerationWalking = 2400.f;
+	Move->MaxStepHeight = 50.f;
+
+	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+	Camera->SetupAttachment(GetCapsuleComponent());
+	Camera->SetRelativeLocation(FVector(0.f, 0.f, 66.f));
+	Camera->bUsePawnControlRotation = true;
+	Camera->SetFieldOfView(HipFov);
+
+	WeaponRoot = CreateDefaultSubobject<USceneComponent>(TEXT("WeaponRoot"));
+	WeaponRoot->SetupAttachment(Camera);
+	WeaponRoot->SetRelativeLocation(HipOffset);
+
+	auto MakeGunPart = [this](const TCHAR* Name) -> UStaticMeshComponent*
+	{
+		UStaticMeshComponent* C = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+		C->SetupAttachment(WeaponRoot);
+		C->SetOnlyOwnerSee(true);
+		DHAssets::MakeVisualOnly(C);
+		return C;
+	};
+	GunBody = MakeGunPart(TEXT("GunBody"));
+	GunBarrel = MakeGunPart(TEXT("GunBarrel"));
+	GunMag = MakeGunPart(TEXT("GunMag"));
+	GunSight = MakeGunPart(TEXT("GunSight"));
+
+	MuzzleLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("MuzzleLight"));
+	MuzzleLight->SetupAttachment(WeaponRoot);
+	MuzzleLight->SetRelativeLocation(FVector(60.f, 0.f, 0.f));
+	MuzzleLight->SetIntensity(0.f);
+	MuzzleLight->SetAttenuationRadius(700.f);
+	MuzzleLight->SetLightColor(FLinearColor(1.f, 0.7f, 0.35f));
+	MuzzleLight->SetCastShadows(false);
+
+	Flashlight = CreateDefaultSubobject<USpotLightComponent>(TEXT("Flashlight"));
+	Flashlight->SetupAttachment(Camera);
+	Flashlight->SetRelativeLocation(FVector(10.f, 18.f, -10.f));
+	Flashlight->SetIntensity(0.f);
+	Flashlight->SetInnerConeAngle(12.f);
+	Flashlight->SetOuterConeAngle(30.f);
+	Flashlight->SetAttenuationRadius(3500.f);
+	Flashlight->SetLightColor(FLinearColor(1.f, 0.95f, 0.85f));
+	Flashlight->SetCastShadows(false);
+
+	BodyMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BodyMesh"));
+	BodyMesh->SetupAttachment(GetCapsuleComponent());
+	BodyMesh->SetRelativeLocation(FVector(0.f, 0.f, -17.f));
+	BodyMesh->SetRelativeScale3D(FVector(0.62f, 0.62f, 1.5f));
+	BodyMesh->SetOwnerNoSee(true);
+	DHAssets::MakeHitbox(BodyMesh);
+
+	HeadMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("HeadMesh"));
+	HeadMesh->SetupAttachment(GetCapsuleComponent());
+	HeadMesh->SetRelativeLocation(FVector(0.f, 0.f, 74.f));
+	HeadMesh->SetRelativeScale3D(FVector(0.34f));
+	HeadMesh->SetOwnerNoSee(true);
+	HeadMesh->ComponentTags.Add(TEXT("Head"));
+	DHAssets::MakeHitbox(HeadMesh);
+
+	ThirdPersonGun = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ThirdPersonGun"));
+	ThirdPersonGun->SetupAttachment(GetCapsuleComponent());
+	ThirdPersonGun->SetRelativeLocation(FVector(40.f, 22.f, 30.f));
+	ThirdPersonGun->SetRelativeScale3D(FVector(0.7f, 0.08f, 0.12f));
+	ThirdPersonGun->SetOwnerNoSee(true);
+	DHAssets::MakeVisualOnly(ThirdPersonGun);
+
+	BuildGhost = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BuildGhost"));
+	BuildGhost->SetupAttachment(GetCapsuleComponent());
+	BuildGhost->SetUsingAbsoluteLocation(true);
+	BuildGhost->SetUsingAbsoluteRotation(true);
+	BuildGhost->SetUsingAbsoluteScale(true);
+	BuildGhost->SetOnlyOwnerSee(true);
+	BuildGhost->SetHiddenInGame(true);
+	DHAssets::MakeVisualOnly(BuildGhost);
+
+	Survival = CreateDefaultSubobject<UDHSurvivalComponent>(TEXT("Survival"));
+	Inventory = CreateDefaultSubobject<UDHInventoryComponent>(TEXT("Inventory"));
+
+	Slots[0] = EDHWeaponId::None;
+	Slots[1] = EDHWeaponId::None;
+	MagAmmo[0] = 0;
+	MagAmmo[1] = 0;
+}
+
+void ADHCharacter::PostInitializeComponents()
+{
+	Super::PostInitializeComponents();
+
+	DHAssets::Setup(BodyMesh, EDHShape::Cylinder, FLinearColor(0.18f, 0.22f, 0.14f));
+	DHAssets::Setup(HeadMesh, EDHShape::Sphere, FLinearColor(0.75f, 0.58f, 0.45f));
+	DHAssets::Setup(ThirdPersonGun, EDHShape::Cube, FLinearColor(0.05f, 0.05f, 0.05f));
+	DHAssets::Setup(GunBody, EDHShape::Cube, FLinearColor::Black);
+	DHAssets::Setup(GunBarrel, EDHShape::Cylinder, FLinearColor(0.03f, 0.03f, 0.03f));
+	DHAssets::Setup(GunMag, EDHShape::Cube, FLinearColor(0.08f, 0.08f, 0.08f));
+	DHAssets::Setup(GunSight, EDHShape::Cube, FLinearColor(0.02f, 0.02f, 0.02f));
+	DHAssets::Setup(BuildGhost, EDHShape::Cube, FLinearColor(0.f, 1.f, 0.f));
+	ApplyWeaponVisuals();
+}
+
+void ADHCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ADHCharacter, Slots);
+	DOREPLIFETIME_CONDITION(ADHCharacter, MagAmmo, COND_OwnerOnly);
+	DOREPLIFETIME(ADHCharacter, ActiveSlot);
+	DOREPLIFETIME(ADHCharacter, bReloading);
+	DOREPLIFETIME_CONDITION(ADHCharacter, bSprinting, COND_SkipOwner);
+	DOREPLIFETIME_CONDITION(ADHCharacter, bAiming, COND_SkipOwner);
+	DOREPLIFETIME(ADHCharacter, bFlashlightOn);
+	DOREPLIFETIME(ADHCharacter, bDead);
+}
+
+// ============================================================================
+// Input
+// ============================================================================
+
+void ADHCharacter::SetupPlayerInputComponent(UInputComponent* PIC)
+{
+	Super::SetupPlayerInputComponent(PIC);
+
+	PIC->BindAxis(TEXT("MoveForward"), this, &ADHCharacter::MoveForward);
+	PIC->BindAxis(TEXT("MoveRight"), this, &ADHCharacter::MoveRight);
+	PIC->BindAxis(TEXT("TurnMouse"), this, &ADHCharacter::TurnMouse);
+	PIC->BindAxis(TEXT("LookUpMouse"), this, &ADHCharacter::LookUpMouse);
+	PIC->BindAxis(TEXT("TurnRate"), this, &ADHCharacter::TurnRate);
+	PIC->BindAxis(TEXT("LookUpRate"), this, &ADHCharacter::LookUpRate);
+
+	PIC->BindAction(TEXT("Jump"), IE_Pressed, this, &ADHCharacter::JumpPressed);
+	PIC->BindAction(TEXT("Jump"), IE_Released, this, &ADHCharacter::JumpReleased);
+	PIC->BindAction(TEXT("Sprint"), IE_Pressed, this, &ADHCharacter::SprintPressed);
+	PIC->BindAction(TEXT("Sprint"), IE_Released, this, &ADHCharacter::SprintReleased);
+	PIC->BindAction(TEXT("Crouch"), IE_Pressed, this, &ADHCharacter::CrouchPressed);
+	PIC->BindAction(TEXT("Fire"), IE_Pressed, this, &ADHCharacter::FirePressed);
+	PIC->BindAction(TEXT("Fire"), IE_Released, this, &ADHCharacter::FireReleased);
+	PIC->BindAction(TEXT("Aim"), IE_Pressed, this, &ADHCharacter::AimPressed);
+	PIC->BindAction(TEXT("Aim"), IE_Released, this, &ADHCharacter::AimReleased);
+	PIC->BindAction(TEXT("Reload"), IE_Pressed, this, &ADHCharacter::ReloadPressed);
+	PIC->BindAction(TEXT("Interact"), IE_Pressed, this, &ADHCharacter::InteractPressed);
+	PIC->BindAction(TEXT("Melee"), IE_Pressed, this, &ADHCharacter::MeleePressed);
+	PIC->BindAction(TEXT("Weapon1"), IE_Pressed, this, &ADHCharacter::SelectSlot0);
+	PIC->BindAction(TEXT("Weapon2"), IE_Pressed, this, &ADHCharacter::SelectSlot1);
+	PIC->BindAction(TEXT("SwapWeapon"), IE_Pressed, this, &ADHCharacter::SwapWeapon);
+	PIC->BindAction(TEXT("CycleSpare"), IE_Pressed, this, &ADHCharacter::CycleSpareWeapon);
+	PIC->BindAction(TEXT("BuildMode"), IE_Pressed, this, &ADHCharacter::ToggleBuildMode);
+	PIC->BindAction(TEXT("BuildNext"), IE_Pressed, this, &ADHCharacter::NextBuildPiece);
+	PIC->BindAction(TEXT("BuildRotate"), IE_Pressed, this, &ADHCharacter::RotateBuildPiece);
+	PIC->BindAction(TEXT("Flashlight"), IE_Pressed, this, &ADHCharacter::ToggleFlashlight);
+	PIC->BindAction(TEXT("Eat"), IE_Pressed, this, &ADHCharacter::UseFood);
+	PIC->BindAction(TEXT("Drink"), IE_Pressed, this, &ADHCharacter::UseWater);
+	PIC->BindAction(TEXT("Bandage"), IE_Pressed, this, &ADHCharacter::UseBandage);
+	PIC->BindAction(TEXT("Medkit"), IE_Pressed, this, &ADHCharacter::UseMedkit);
+	PIC->BindAction(TEXT("Antibiotics"), IE_Pressed, this, &ADHCharacter::UseAntibiotics);
+}
+
+void ADHCharacter::MoveForward(float Value)
+{
+	ForwardInput = Value;
+	if (Value != 0.f && !bDead)
+	{
+		AddMovementInput(GetActorForwardVector(), Value);
+	}
+}
+
+void ADHCharacter::MoveRight(float Value)
+{
+	RightInput = Value;
+	if (Value != 0.f && !bDead)
+	{
+		AddMovementInput(GetActorRightVector(), Value);
+	}
+}
+
+void ADHCharacter::TurnMouse(float Value)
+{
+	const float Sens = MouseSensitivity * FMath::Lerp(1.f, CurrentWeapon().AdsFov / HipFov, AdsAlpha);
+	AddLook(Value * Sens, 0.f);
+}
+
+void ADHCharacter::LookUpMouse(float Value)
+{
+	const float Sens = MouseSensitivity * FMath::Lerp(1.f, CurrentWeapon().AdsFov / HipFov, AdsAlpha);
+	AddLook(0.f, Value * Sens);
+}
+
+void ADHCharacter::TurnRate(float Value)
+{
+	const float Rate = GamepadLookRate * FMath::Lerp(1.f, 0.55f, AdsAlpha);
+	AddLook(Value * Rate * GetWorld()->GetDeltaSeconds(), 0.f);
+}
+
+void ADHCharacter::LookUpRate(float Value)
+{
+	const float Rate = GamepadLookRate * 0.75f * FMath::Lerp(1.f, 0.55f, AdsAlpha);
+	AddLook(0.f, Value * Rate * GetWorld()->GetDeltaSeconds());
+}
+
+void ADHCharacter::AddLook(float YawDelta, float PitchDelta)
+{
+	if (!Controller || bDead || (YawDelta == 0.f && PitchDelta == 0.f))
+	{
+		return;
+	}
+	FRotator Rot = Controller->GetControlRotation();
+	Rot.Yaw += YawDelta;
+	Rot.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Rot.Pitch) + PitchDelta, -88.f, 88.f);
+	Controller->SetControlRotation(Rot);
+	LookDelta += FVector2D(YawDelta, PitchDelta);
+}
+
+void ADHCharacter::JumpPressed()
+{
+	if (!bDead)
+	{
+		if (bIsCrouched) UnCrouch();
+		Jump();
+	}
+}
+
+void ADHCharacter::JumpReleased()
+{
+	StopJumping();
+}
+
+void ADHCharacter::SprintPressed()
+{
+	if (bDead || Survival->Stamina < 10.f)
+	{
+		return;
+	}
+	if (bIsCrouched) UnCrouch();
+	bSprinting = true;
+	bAimToggled = false;
+	bTriggerHeld = false;
+	if (bAiming)
+	{
+		bAiming = false;
+		ServerSetAim(false);
+	}
+	UpdateMoveSpeed();
+	ServerSetSprint(true);
+}
+
+void ADHCharacter::SprintReleased()
+{
+	StopSprintInternal();
+}
+
+void ADHCharacter::StopSprintInternal()
+{
+	if (!bSprinting)
+	{
+		return;
+	}
+	bSprinting = false;
+	SprintEndTime = GetWorld()->GetTimeSeconds();
+	UpdateMoveSpeed();
+	ServerSetSprint(false);
+}
+
+void ADHCharacter::CrouchPressed()
+{
+	if (bDead)
+	{
+		return;
+	}
+	if (bIsCrouched)
+	{
+		UnCrouch();
+		return;
+	}
+	const bool bCanSlide = bSprinting && GetCharacterMovement()->IsMovingOnGround() && GetVelocity().Size2D() > WalkSpeed;
+	StopSprintInternal();
+	Crouch();
+	if (bCanSlide)
+	{
+		// Slide: low friction + forward boost. Done locally and on the server to keep prediction close.
+		bSliding = true;
+		SlideEndTime = GetWorld()->GetTimeSeconds() + 0.8f;
+		GetCharacterMovement()->GroundFriction = 0.6f;
+		GetCharacterMovement()->BrakingDecelerationWalking = 250.f;
+		LaunchCharacter(GetActorForwardVector() * 420.f, false, false);
+		if (!HasAuthority())
+		{
+			ServerSlide();
+		}
+	}
+}
+
+void ADHCharacter::ServerSlide_Implementation()
+{
+	bSliding = true;
+	SlideEndTime = GetWorld()->GetTimeSeconds() + 0.8f;
+	GetCharacterMovement()->GroundFriction = 0.6f;
+	GetCharacterMovement()->BrakingDecelerationWalking = 250.f;
+	LaunchCharacter(GetActorForwardVector() * 420.f, false, false);
+}
+
+void ADHCharacter::TickSlide()
+{
+	if (bSliding && GetWorld()->GetTimeSeconds() > SlideEndTime)
+	{
+		bSliding = false;
+		GetCharacterMovement()->GroundFriction = 8.f;
+		GetCharacterMovement()->BrakingDecelerationWalking = 2400.f;
+	}
+}
+
+void ADHCharacter::UpdateMoveSpeed()
+{
+	float Speed = WalkSpeed;
+	if (bSprinting) Speed = SprintSpeed;
+	if (bAiming)    Speed = AimWalkSpeed;
+	GetCharacterMovement()->MaxWalkSpeed = Speed;
+}
+
+void ADHCharacter::ServerSetSprint_Implementation(bool bNew)
+{
+	bSprinting = bNew && Survival->Stamina > 1.f;
+	UpdateMoveSpeed();
+}
+
+void ADHCharacter::ServerSetAim_Implementation(bool bNew)
+{
+	bAiming = bNew;
+	UpdateMoveSpeed();
+}
+
+void ADHCharacter::AimPressed()
+{
+	if (bDead || bBuildMode)
+	{
+		return;
+	}
+	StopSprintInternal();
+	bAiming = true;
+	UpdateMoveSpeed();
+	ServerSetAim(true);
+}
+
+void ADHCharacter::AimReleased()
+{
+	if (bAimToggled)
+	{
+		return; // touch toggle keeps ADS
+	}
+	bAiming = false;
+	UpdateMoveSpeed();
+	ServerSetAim(false);
+}
+
+void ADHCharacter::ToggleAim()
+{
+	if (bAiming)
+	{
+		bAimToggled = false;
+		AimReleased();
+	}
+	else
+	{
+		AimPressed();
+		bAimToggled = bAiming;
+	}
+}
+
+// ============================================================================
+// Tick
+// ============================================================================
+
+void ADHCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	if (HasAuthority())
+	{
+		Survival->bDrainStamina = bSprinting && GetVelocity().Size2D() > 100.f;
+		if (bSprinting && Survival->Stamina <= 0.f)
+		{
+			bSprinting = false;
+			UpdateMoveSpeed();
+		}
+	}
+
+	if (bDead)
+	{
+		return;
+	}
+
+	TickSlide();
+
+	// muzzle flash decay (all machines)
+	if (MuzzleFlashTimer > 0.f)
+	{
+		MuzzleFlashTimer -= DeltaSeconds;
+		MuzzleLight->SetIntensity(MuzzleFlashTimer > 0.f ? 6000.f : 0.f);
+	}
+
+	if (IsLocallyControlled())
+	{
+		// CoD-style: sprint ends when you stop pushing forward or run out of stamina
+		if (bSprinting && (ForwardInput <= 0.1f || Survival->Stamina <= 1.f))
+		{
+			StopSprintInternal();
+		}
+		TickAim(DeltaSeconds);
+		TickFire(DeltaSeconds);
+		TickWeaponVisual(DeltaSeconds);
+		TickBuildGhost();
+		TickInteractTrace();
+	}
+}
+
+void ADHCharacter::TickAim(float DeltaSeconds)
+{
+	const FDHWeaponDef& W = CurrentWeapon();
+	const float Target = (bAiming && !bReloading && W.Id != EDHWeaponId::None) ? 1.f : 0.f;
+	const float Speed = 1.f / FMath::Max(0.05f, W.AdsTime);
+	AdsAlpha = FMath::FInterpConstantTo(AdsAlpha, Target, DeltaSeconds, Speed);
+	const float Eased = AdsAlpha * AdsAlpha * (3.f - 2.f * AdsAlpha);
+	Camera->SetFieldOfView(FMath::Lerp(HipFov, W.AdsFov, Eased));
+}
+
+float ADHCharacter::CurrentSpread() const
+{
+	const FDHWeaponDef& W = CurrentWeapon();
+	float Spread = FMath::Lerp(W.HipSpread, W.AdsSpread, AdsAlpha);
+	const float Speed = GetVelocity().Size2D();
+	Spread += FMath::GetMappedRangeValueClamped(FVector2D(0.f, SprintSpeed), FVector2D(0.f, 1.5f), Speed) * (1.f - AdsAlpha * 0.8f);
+	if (!GetCharacterMovement()->IsMovingOnGround()) Spread += 3.f;
+	if (bIsCrouched) Spread *= 0.75f;
+	return Spread + Bloom * (1.f - AdsAlpha * 0.7f);
+}
+
+void ADHCharacter::TickFire(float DeltaSeconds)
+{
+	const FDHWeaponDef& W = CurrentWeapon();
+	const float Now = GetWorld()->GetTimeSeconds();
+
+	Bloom = FMath::FInterpTo(Bloom, 0.f, DeltaSeconds, 5.f);
+	KickBack = FMath::FInterpTo(KickBack, 0.f, DeltaSeconds, 14.f);
+
+	if (bTriggerHeld && !bBuildMode)
+	{
+		const bool bSprintOut = (Now - SprintEndTime) < 0.12f;
+		if (!bSprinting && !bSprintOut && !bReloading && W.Id != EDHWeaponId::None)
+		{
+			if (MagAmmo[ActiveSlot] <= 0)
+			{
+				bTriggerHeld = false;
+				ReloadPressed();
+			}
+			else if (Now - LastFireTime >= 60.f / W.RPM)
+			{
+				LastFireTime = Now;
+				FireOnce();
+				if (!W.bAutomatic)
+				{
+					bTriggerHeld = false;
+				}
+			}
+		}
+	}
+
+	// Partial recoil recovery once the trigger is released
+	if (!bTriggerHeld && RecoilDebt > 0.f)
+	{
+		const float Step = FMath::Min(RecoilDebt, 10.f * DeltaSeconds);
+		RecoilDebt -= Step;
+		AddLook(0.f, -Step);
+	}
+}
+
+void ADHCharacter::FirePressed()
+{
+	if (bDead)
+	{
+		return;
+	}
+	if (bBuildMode)
+	{
+		FVector Loc;
+		float Yaw;
+		if (bGhostValid && ComputeBuildTransform(Loc, Yaw))
+		{
+			ServerBuild(BuildPiece, Loc, Yaw);
+		}
+		return;
+	}
+	if (bSprinting)
+	{
+		StopSprintInternal();
+	}
+	bTriggerHeld = true;
+}
+
+void ADHCharacter::FireReleased()
+{
+	bTriggerHeld = false;
+}
+
+void ADHCharacter::FireOnce()
+{
+	const FDHWeaponDef& W = CurrentWeapon();
+	const FVector Start = Camera->GetComponentLocation();
+	const FVector Dir = Camera->GetForwardVector();
+	const float Spread = CurrentSpread();
+	const int32 Seed = FMath::Rand();
+
+	// Local feedback: recoil kick, bloom, muzzle flash, weapon kick-back
+	const float RecoilScale = (bAiming ? 0.75f : 1.f) * (bIsCrouched ? 0.8f : 1.f);
+	const float Pitch = W.RecoilPitch * RecoilScale * FMath::FRandRange(0.85f, 1.15f);
+	const float Yaw = FMath::FRandRange(-W.RecoilYaw, W.RecoilYaw) * RecoilScale;
+	AddLook(Yaw, Pitch);
+	RecoilDebt = FMath::Min(RecoilDebt + Pitch * 0.5f, 12.f);
+	Bloom = FMath::Min(Bloom + (bAiming ? 0.12f : 0.55f), 4.f);
+	KickBack = FMath::Min(KickBack + (W.Id == EDHWeaponId::Sniper || W.Id == EDHWeaponId::Shotgun ? 9.f : 3.5f), 12.f);
+	MuzzleFlashTimer = 0.04f;
+
+	// Local tracer for instant feedback (first pellet)
+	FRandomStream Rng(Seed);
+	const FVector D = Rng.VRandCone(Dir, FMath::DegreesToRadians(FMath::Max(Spread, W.AdsSpread)));
+	FVector End = Start + D * W.Range;
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(DHLocalFire), false, this);
+	if (GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params))
+	{
+		End = Hit.ImpactPoint;
+	}
+	SpawnTracer(MuzzleLight->GetComponentLocation(), End);
+
+	ServerFire(Start, Dir, Spread, Seed);
+}
+
+void ADHCharacter::ServerFire_Implementation(FVector_NetQuantize Start, FVector_NetQuantizeNormal Dir, float Spread, int32 Seed)
+{
+	const FDHWeaponDef& W = CurrentWeapon();
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (bDead || W.Id == EDHWeaponId::None || bReloading || MagAmmo[ActiveSlot] <= 0)
+	{
+		return;
+	}
+	if (Now - ServerLastFireTime < (60.f / W.RPM) * 0.75f)
+	{
+		return; // rate of fire guard
+	}
+	ServerLastFireTime = Now;
+	MagAmmo[ActiveSlot]--;
+
+	FVector Origin = Start;
+	if (FVector::DistSquared(Origin, Camera->GetComponentLocation()) > FMath::Square(250.f))
+	{
+		Origin = Camera->GetComponentLocation();
+	}
+	Spread = FMath::Clamp(Spread, W.AdsSpread, 15.f);
+
+	FRandomStream Rng(Seed);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(DHServerFire), false, this);
+	bool bHitAny = false, bKill = false, bHead = false;
+	FVector FirstEnd = Origin + Dir * W.Range;
+
+	for (int32 Pellet = 0; Pellet < FMath::Max(1, W.Pellets); ++Pellet)
+	{
+		const FVector D = Rng.VRandCone(Dir, FMath::DegreesToRadians(Spread));
+		FVector End = Origin + D * W.Range;
+		FHitResult Hit;
+		if (GetWorld()->LineTraceSingleByChannel(Hit, Origin, End, ECC_Visibility, Params))
+		{
+			End = Hit.ImpactPoint;
+			AActor* Target = Hit.GetActor();
+			if (Target && Target != this && Target->CanBeDamaged() && !IsActorDead(Target))
+			{
+				const bool bIsHead = Hit.GetComponent() && Hit.GetComponent()->ComponentHasTag(TEXT("Head"));
+				const float Falloff = Hit.Distance > W.Range * 0.5f ? 0.75f : 1.f;
+				float Damage = W.Damage * (bIsHead ? W.HeadMultiplier : 1.f) * Falloff;
+				if (Target->IsA<ADHBuildable>())
+				{
+					Damage *= 0.35f; // bullets are weak against walls
+				}
+				UGameplayStatics::ApplyPointDamage(Target, Damage, D, Hit, GetController(), this, UDamageType::StaticClass());
+				if (Target->IsA<ADHCharacter>() || Target->IsA<ADHZombie>())
+				{
+					bHitAny = true;
+					bHead |= bIsHead;
+					bKill |= IsActorDead(Target);
+				}
+			}
+		}
+		if (Pellet == 0)
+		{
+			FirstEnd = End;
+		}
+	}
+
+	if (bHitAny)
+	{
+		if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
+		{
+			PC->ClientHitMarker(bKill, bHead);
+		}
+	}
+
+	if (ADHHordeDirector* Director = ADHHordeDirector::Get(this))
+	{
+		Director->ReportNoise(GetActorLocation(), W.NoiseRadius);
+	}
+
+	MulticastFireFX(MuzzleLight->GetComponentLocation(), FirstEnd);
+}
+
+void ADHCharacter::MulticastFireFX_Implementation(FVector_NetQuantize Start, FVector_NetQuantize End)
+{
+	if (IsLocallyControlled())
+	{
+		return; // owner already did local FX
+	}
+	MuzzleFlashTimer = 0.04f;
+	SpawnTracer(ThirdPersonGun->GetComponentLocation() + GetActorForwardVector() * 40.f, End);
+}
+
+void ADHCharacter::SpawnTracer(const FVector& Start, const FVector& End) const
+{
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	FActorSpawnParameters P;
+	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (ADHTracer* Tracer = GetWorld()->SpawnActor<ADHTracer>(ADHTracer::StaticClass(), Start, FRotator::ZeroRotator, P))
+	{
+		Tracer->Init(Start, End);
+	}
+}
+
+void ADHCharacter::MeleePressed()
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (bDead || Now - LastMeleeTime < 0.7f)
+	{
+		return;
+	}
+	LastMeleeTime = Now;
+	KickBack = -10.f; // jab forward
+	ServerMelee(Camera->GetComponentLocation(), Camera->GetForwardVector());
+}
+
+void ADHCharacter::ServerMelee_Implementation(FVector_NetQuantize Start, FVector_NetQuantizeNormal Dir)
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (bDead || Now - LastMeleeTime < 0.6f)
+	{
+		return;
+	}
+	LastMeleeTime = Now;
+
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(DHMelee), false, this);
+	const FVector Origin = Camera->GetComponentLocation();
+	if (GetWorld()->SweepSingleByChannel(Hit, Origin, Origin + Dir * 170.f, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(25.f), Params))
+	{
+		AActor* Target = Hit.GetActor();
+		if (Target && Target->CanBeDamaged() && !IsActorDead(Target))
+		{
+			const bool bIsHead = Hit.GetComponent() && Hit.GetComponent()->ComponentHasTag(TEXT("Head"));
+			UGameplayStatics::ApplyPointDamage(Target, bIsHead ? 110.f : 55.f, Dir, Hit, GetController(), this, UDamageType::StaticClass());
+			if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
+			{
+				if (Target->IsA<ADHCharacter>() || Target->IsA<ADHZombie>())
+				{
+					PC->ClientHitMarker(IsActorDead(Target), bIsHead);
+				}
+			}
+		}
+	}
+}
+
+void ADHCharacter::TickWeaponVisual(float DeltaSeconds)
+{
+	// Sway from look input, bob from movement, kick-back from recoil, lowered while sprinting
+	Sway = FMath::Vector2DInterpTo(Sway, LookDelta * -0.6f, DeltaSeconds, 10.f);
+	Sway.X = FMath::Clamp(Sway.X, -4.f, 4.f);
+	Sway.Y = FMath::Clamp(Sway.Y, -4.f, 4.f);
+	LookDelta = FVector2D::ZeroVector;
+
+	const float Speed = GetVelocity().Size2D();
+	if (GetCharacterMovement()->IsMovingOnGround() && Speed > 10.f)
+	{
+		BobTime += DeltaSeconds * (bSprinting ? 15.f : 10.f);
+	}
+	const float BobAmount = FMath::Clamp(Speed / SprintSpeed, 0.f, 1.f) * (1.f - AdsAlpha * 0.9f);
+	const FVector Bob(0.f, FMath::Sin(BobTime * 0.5f) * 1.2f, FMath::Abs(FMath::Sin(BobTime * 0.5f)) * -1.4f);
+
+	const float Eased = AdsAlpha * AdsAlpha * (3.f - 2.f * AdsAlpha);
+	FVector Offset = FMath::Lerp(HipOffset, AdsOffset, Eased) + Bob * BobAmount;
+	Offset.X -= KickBack;
+	Offset.Y += Sway.X * (1.f - AdsAlpha * 0.8f);
+	Offset.Z += Sway.Y * (1.f - AdsAlpha * 0.8f);
+
+	FRotator Rot(KickBack * 0.6f, 0.f, 0.f);
+	if (bSprinting)
+	{
+		Offset += FVector(-6.f, -4.f, -8.f);
+		Rot += FRotator(-15.f, 35.f, -10.f);
+	}
+	if (bReloading)
+	{
+		Offset += FVector(0.f, 0.f, -10.f);
+		Rot += FRotator(-25.f, 0.f, 25.f);
+	}
+	if (bBuildMode)
+	{
+		Offset += FVector(0.f, 0.f, -30.f);
+	}
+	WeaponRoot->SetRelativeLocation(Offset);
+	WeaponRoot->SetRelativeRotation(Rot);
+}
+
+void ADHCharacter::ApplyWeaponVisuals()
+{
+	const FDHWeaponDef& W = CurrentWeapon();
+	const bool bHasWeapon = W.Id != EDHWeaponId::None && !bDead;
+	GunBody->SetVisibility(bHasWeapon);
+	GunBarrel->SetVisibility(bHasWeapon);
+	GunMag->SetVisibility(bHasWeapon);
+	GunSight->SetVisibility(bHasWeapon);
+	ThirdPersonGun->SetVisibility(bHasWeapon);
+	if (!bHasWeapon)
+	{
+		return;
+	}
+
+	float BodyLen = 0.45f, BarrelLen = 0.35f, MagH = 0.14f;
+	switch (W.Id)
+	{
+	case EDHWeaponId::Pistol:  BodyLen = 0.20f; BarrelLen = 0.08f; MagH = 0.10f; break;
+	case EDHWeaponId::SMG:     BodyLen = 0.32f; BarrelLen = 0.15f; MagH = 0.18f; break;
+	case EDHWeaponId::Shotgun: BodyLen = 0.50f; BarrelLen = 0.45f; MagH = 0.04f; break;
+	case EDHWeaponId::Sniper:  BodyLen = 0.60f; BarrelLen = 0.55f; MagH = 0.08f; break;
+	default: break;
+	}
+	GunBody->SetRelativeScale3D(FVector(BodyLen, 0.06f, 0.09f));
+	GunBody->SetRelativeLocation(FVector(BodyLen * 50.f - 10.f, 0.f, 0.f));
+	GunBarrel->SetRelativeScale3D(FVector(0.03f, 0.03f, BarrelLen));
+	GunBarrel->SetRelativeRotation(FRotator(-90.f, 0.f, 0.f));
+	GunBarrel->SetRelativeLocation(FVector(BodyLen * 100.f - 10.f + BarrelLen * 50.f, 0.f, 2.f));
+	GunMag->SetRelativeScale3D(FVector(0.05f, 0.04f, MagH));
+	GunMag->SetRelativeLocation(FVector(BodyLen * 30.f, 0.f, -MagH * 50.f - 3.f));
+	GunSight->SetRelativeScale3D(W.Id == EDHWeaponId::Sniper ? FVector(0.22f, 0.04f, 0.04f) : FVector(0.04f, 0.02f, 0.03f));
+	GunSight->SetRelativeLocation(FVector(W.Id == EDHWeaponId::Sniper ? 15.f : 0.f, 0.f, 6.5f));
+	MuzzleLight->SetRelativeLocation(FVector(BodyLen * 100.f + BarrelLen * 100.f, 0.f, 2.f));
+	DHAssets::Tint(GunBody, W.Color);
+	ThirdPersonGun->SetRelativeScale3D(FVector(BodyLen + BarrelLen, 0.06f, 0.1f));
+}
+
+void ADHCharacter::OnRep_Weapons()
+{
+	ApplyWeaponVisuals();
+}
+
+// ============================================================================
+// Weapons: reload / slots
+// ============================================================================
+
+const FDHWeaponDef& ADHCharacter::CurrentWeapon() const
+{
+	return DHData::GetWeapon(Slots[ActiveSlot < 2 ? ActiveSlot : 0]);
+}
+
+int32 ADHCharacter::ReserveAmmo() const
+{
+	const FDHWeaponDef& W = CurrentWeapon();
+	return W.AmmoItem != EDHItem::None ? Inventory->GetCount(W.AmmoItem) : 0;
+}
+
+float ADHCharacter::GetReloadProgress() const
+{
+	if (!bReloading)
+	{
+		return 0.f;
+	}
+	const float T = CurrentWeapon().ReloadTime;
+	return FMath::Clamp((GetWorld()->GetTimeSeconds() - ReloadStartTime) / FMath::Max(0.1f, T), 0.f, 1.f);
+}
+
+void ADHCharacter::ReloadPressed()
+{
+	const FDHWeaponDef& W = CurrentWeapon();
+	if (bDead || bReloading || W.Id == EDHWeaponId::None || MagAmmo[ActiveSlot] >= W.MagSize || ReserveAmmo() <= 0)
+	{
+		return;
+	}
+	ReloadStartTime = GetWorld()->GetTimeSeconds();
+	bTriggerHeld = false;
+	ServerReload();
+}
+
+void ADHCharacter::ServerReload_Implementation()
+{
+	const FDHWeaponDef& W = CurrentWeapon();
+	if (bDead || bReloading || W.Id == EDHWeaponId::None || MagAmmo[ActiveSlot] >= W.MagSize || ReserveAmmo() <= 0)
+	{
+		return;
+	}
+	bReloading = true;
+	ReloadStartTime = GetWorld()->GetTimeSeconds();
+	GetWorldTimerManager().SetTimer(ReloadTimer, this, &ADHCharacter::FinishReload, W.ReloadTime, false);
+}
+
+void ADHCharacter::FinishReload()
+{
+	const FDHWeaponDef& W = CurrentWeapon();
+	bReloading = false;
+	if (W.Id == EDHWeaponId::None)
+	{
+		return;
+	}
+	const int32 Need = W.MagSize - MagAmmo[ActiveSlot];
+	MagAmmo[ActiveSlot] += Inventory->Remove(W.AmmoItem, Need);
+}
+
+void ADHCharacter::SelectSlot(uint8 Slot)
+{
+	if (bDead || Slot > 1 || Slot == ActiveSlot || Slots[Slot] == EDHWeaponId::None)
+	{
+		return;
+	}
+	ActiveSlot = Slot; // predicted
+	LastFireTime = GetWorld()->GetTimeSeconds() - 60.f / CurrentWeapon().RPM + 0.35f; // swap delay
+	ApplyWeaponVisuals();
+	ServerSelectSlot(Slot);
+}
+
+void ADHCharacter::ServerSelectSlot_Implementation(uint8 Slot)
+{
+	if (Slot > 1 || Slots[Slot] == EDHWeaponId::None)
+	{
+		return;
+	}
+	GetWorldTimerManager().ClearTimer(ReloadTimer);
+	bReloading = false;
+	ActiveSlot = Slot;
+	ApplyWeaponVisuals();
+}
+
+void ADHCharacter::CycleSpareWeapon()
+{
+	if (!bDead)
+	{
+		ServerCycleSpare();
+	}
+}
+
+void ADHCharacter::ServerCycleSpare_Implementation()
+{
+	const EDHItem Spare = Inventory->FirstSpareWeapon();
+	if (Spare == EDHItem::None || bDead)
+	{
+		return;
+	}
+	GetWorldTimerManager().ClearTimer(ReloadTimer);
+	bReloading = false;
+
+	// put the current weapon (and its loaded rounds) back into the bag
+	const FDHWeaponDef& Old = CurrentWeapon();
+	if (Old.Id != EDHWeaponId::None)
+	{
+		Inventory->Add(DHData::ItemFromWeapon(Old.Id), 1);
+		Inventory->Add(Old.AmmoItem, MagAmmo[ActiveSlot]);
+	}
+	Inventory->Remove(Spare, 1);
+	Slots[ActiveSlot] = DHData::WeaponFromItem(Spare);
+	MagAmmo[ActiveSlot] = 0;
+	ApplyWeaponVisuals();
+	if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
+	{
+		PC->ClientNotify(FString::Printf(TEXT("Equipped %s"), CurrentWeapon().Name), FLinearColor::White);
+	}
+}
+
+void ADHCharacter::ReceiveWeapon(EDHWeaponId Id)
+{
+	const FDHWeaponDef& W = DHData::GetWeapon(Id);
+	for (int32 i = 0; i < 2; ++i)
+	{
+		if (Slots[i] == Id)
+		{
+			Inventory->Add(W.AmmoItem, W.MagSize); // duplicate -> take its ammo
+			return;
+		}
+	}
+	for (int32 i = 0; i < 2; ++i)
+	{
+		if (Slots[i] == EDHWeaponId::None)
+		{
+			Slots[i] = Id;
+			MagAmmo[i] = W.MagSize / 2;
+			ApplyWeaponVisuals();
+			return;
+		}
+	}
+	Inventory->Add(DHData::ItemFromWeapon(Id), 1); // both slots full -> spare (press T to swap)
+}
+
+void ADHCharacter::GiveStarterKit()
+{
+	Survival->ResetVitals();
+	Inventory->Items.Reset();
+	Slots[0] = EDHWeaponId::Pistol;
+	Slots[1] = EDHWeaponId::None;
+	MagAmmo[0] = DHData::GetWeapon(EDHWeaponId::Pistol).MagSize;
+	MagAmmo[1] = 0;
+	ActiveSlot = 0;
+	Inventory->Add(EDHItem::AmmoPistol, 16);
+	Inventory->Add(EDHItem::Food, 1);
+	Inventory->Add(EDHItem::Water, 1);
+	Inventory->Add(EDHItem::Bandage, 1);
+	Inventory->Add(EDHItem::Wood, 4);
+	Inventory->Add(EDHItem::Scrap, 2);
+	ApplyWeaponVisuals();
+}
+
+// ============================================================================
+// Items / interaction
+// ============================================================================
+
+void ADHCharacter::RequestUseItem(EDHItem Item)
+{
+	if (!bDead && Inventory->Has(Item, 1))
+	{
+		ServerUseItem(Item);
+	}
+}
+
+void ADHCharacter::UseBestHeal()
+{
+	if (Survival->bBleeding && Inventory->Has(EDHItem::Bandage, 1)) { UseBandage(); return; }
+	if (Survival->bInfected && Inventory->Has(EDHItem::Antibiotics, 1)) { UseAntibiotics(); return; }
+	if (Inventory->Has(EDHItem::Medkit, 1)) { UseMedkit(); return; }
+	if (Inventory->Has(EDHItem::Bandage, 1)) { UseBandage(); return; }
+	if (Survival->Thirst < Survival->Hunger) { UseWater(); } else { UseFood(); }
+}
+
+void ADHCharacter::ServerUseItem_Implementation(EDHItem Item)
+{
+	if (bDead || Inventory->Remove(Item, 1) == 0)
+	{
+		return;
+	}
+	FString Msg;
+	switch (Item)
+	{
+	case EDHItem::Food:        Survival->Eat(45.f);   Msg = TEXT("Ate canned food"); break;
+	case EDHItem::Water:       Survival->Drink(50.f); Msg = TEXT("Drank water"); break;
+	case EDHItem::Bandage:     Survival->StopBleeding(); Survival->Heal(15.f); Msg = TEXT("Bandaged - bleeding stopped"); break;
+	case EDHItem::Medkit:      Survival->StopBleeding(); Survival->Heal(60.f); Msg = TEXT("Used medkit"); break;
+	case EDHItem::Antibiotics: Survival->Cure(); Msg = TEXT("Infection cured"); break;
+	default:
+		Inventory->Add(Item, 1); // not usable, give it back
+		return;
+	}
+	if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
+	{
+		PC->ClientNotify(Msg, FLinearColor(0.6f, 1.f, 0.6f));
+	}
+}
+
+void ADHCharacter::TickInteractTrace()
+{
+	FocusedLoot = nullptr;
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(DHInteract), false, this);
+	const FVector Start = Camera->GetComponentLocation();
+	if (GetWorld()->SweepSingleByChannel(Hit, Start, Start + Camera->GetForwardVector() * 260.f, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(12.f), Params))
+	{
+		ADHLootContainer* Loot = Cast<ADHLootContainer>(Hit.GetActor());
+		if (Loot && !Loot->bEmpty)
+		{
+			FocusedLoot = Loot;
+		}
+	}
+}
+
+void ADHCharacter::InteractPressed()
+{
+	if (!bDead && FocusedLoot)
+	{
+		ServerInteract(FocusedLoot);
+	}
+}
+
+void ADHCharacter::ServerInteract_Implementation(ADHLootContainer* Container)
+{
+	if (!Container || bDead || FVector::Dist(Container->GetActorLocation(), GetActorLocation()) > 400.f)
+	{
+		return;
+	}
+	Container->LootBy(this);
+}
+
+void ADHCharacter::ToggleFlashlight()
+{
+	bFlashlightOn = !bFlashlightOn;
+	OnRep_Flashlight();
+	ServerSetFlashlight(bFlashlightOn);
+}
+
+void ADHCharacter::ServerSetFlashlight_Implementation(bool bOn)
+{
+	bFlashlightOn = bOn;
+	OnRep_Flashlight();
+}
+
+void ADHCharacter::OnRep_Flashlight()
+{
+	Flashlight->SetIntensity(bFlashlightOn && !bDead ? 9000.f : 0.f);
+}
+
+// ============================================================================
+// Building
+// ============================================================================
+
+void ADHCharacter::ToggleBuildMode()
+{
+	if (bDead)
+	{
+		return;
+	}
+	bBuildMode = !bBuildMode;
+	bTriggerHeld = false;
+	BuildGhost->SetHiddenInGame(!bBuildMode);
+	if (bBuildMode && bAiming)
+	{
+		bAimToggled = false;
+		AimReleased();
+	}
+}
+
+void ADHCharacter::NextBuildPiece()
+{
+	BuildPiece = (EDHBuildPiece)(((int32)BuildPiece + 1) % (int32)EDHBuildPiece::MAX);
+}
+
+void ADHCharacter::RotateBuildPiece()
+{
+	BuildYawOffset = FMath::Fmod(BuildYawOffset + 45.f, 360.f);
+}
+
+bool ADHCharacter::CanAffordPiece(EDHBuildPiece Piece) const
+{
+	const FDHBuildDef& Def = DHData::GetBuild(Piece);
+	return Inventory->Has(EDHItem::Wood, Def.Wood) && Inventory->Has(EDHItem::Scrap, Def.Scrap);
+}
+
+bool ADHCharacter::ComputeBuildTransform(FVector& OutLocation, float& OutYaw) const
+{
+	const FDHBuildDef& Def = DHData::GetBuild(BuildPiece);
+	const FVector Start = Camera->GetComponentLocation();
+	const FVector Fwd = Camera->GetForwardVector();
+	FVector Aim = Start + Fwd * 450.f;
+
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(DHBuildAim), false, this);
+	if (GetWorld()->LineTraceSingleByChannel(Hit, Start, Aim, ECC_Visibility, Params))
+	{
+		Aim = Hit.ImpactPoint;
+	}
+	// find the ground below the aim point
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Aim + FVector(0, 0, 150.f), Aim - FVector(0, 0, 600.f), ECC_Visibility, Params))
+	{
+		return false;
+	}
+	FVector Loc = Hit.ImpactPoint;
+	Loc.X = FMath::GridSnap(Loc.X, 50.f);
+	Loc.Y = FMath::GridSnap(Loc.Y, 50.f);
+	Loc.Z += Def.Size.Z * 0.5f;
+	OutLocation = Loc;
+	OutYaw = FMath::GridSnap(GetControlRotation().Yaw, 15.f) + BuildYawOffset;
+	return true;
+}
+
+void ADHCharacter::TickBuildGhost()
+{
+	if (!bBuildMode)
+	{
+		return;
+	}
+	const FDHBuildDef& Def = DHData::GetBuild(BuildPiece);
+	FVector Loc;
+	float Yaw = 0.f;
+	const bool bHasSpot = ComputeBuildTransform(Loc, Yaw);
+	BuildGhost->SetHiddenInGame(!bHasSpot);
+	if (!bHasSpot)
+	{
+		bGhostValid = false;
+		return;
+	}
+	BuildGhost->SetWorldLocationAndRotation(Loc, FRotator(0.f, Yaw, 0.f));
+	BuildGhost->SetWorldScale3D(Def.Size / 100.f);
+
+	bool bPhaseOk = true;
+	if (const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>())
+	{
+		bPhaseOk = GS->bBuildingAllowed;
+	}
+	const bool bValid = bPhaseOk && CanAffordPiece(BuildPiece);
+	if (bValid != bGhostValid || !BuildGhost->GetMaterial(0))
+	{
+		DHAssets::Tint(BuildGhost, bValid ? FLinearColor(0.1f, 0.9f, 0.2f) : FLinearColor(0.9f, 0.1f, 0.1f));
+	}
+	bGhostValid = bValid;
+}
+
+void ADHCharacter::ServerBuild_Implementation(EDHBuildPiece Piece, FVector_NetQuantize Location, float Yaw)
+{
+	if (bDead || Piece >= EDHBuildPiece::MAX)
+	{
+		return;
+	}
+	ADHPlayerController* PC = Cast<ADHPlayerController>(GetController());
+	const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
+	if (GS && !GS->bBuildingAllowed)
+	{
+		if (PC) PC->ClientNotify(TEXT("You can only build at dusk (18:00) and during the horde"), FLinearColor(1.f, 0.4f, 0.3f));
+		return;
+	}
+	if (FVector::Dist(Location, GetActorLocation()) > 800.f)
+	{
+		return;
+	}
+	const FDHBuildDef& Def = DHData::GetBuild(Piece);
+	if (!Inventory->Has(EDHItem::Wood, Def.Wood) || !Inventory->Has(EDHItem::Scrap, Def.Scrap))
+	{
+		if (PC) PC->ClientNotify(FString::Printf(TEXT("Need %d wood + %d scrap"), Def.Wood, Def.Scrap), FLinearColor(1.f, 0.4f, 0.3f));
+		return;
+	}
+
+	// don't build inside players, zombies or other pieces
+	const FQuat Rot = FRotator(0.f, Yaw, 0.f).Quaternion();
+	FCollisionObjectQueryParams Obj;
+	Obj.AddObjectTypesToQuery(ECC_Pawn);
+	Obj.AddObjectTypesToQuery(ECC_WorldDynamic);
+	if (GetWorld()->OverlapAnyTestByObjectType(Location, Rot, Obj, FCollisionShape::MakeBox(Def.Size * 0.5f * 0.9f)))
+	{
+		if (PC) PC->ClientNotify(TEXT("Blocked"), FLinearColor(1.f, 0.4f, 0.3f));
+		return;
+	}
+
+	Inventory->Remove(EDHItem::Wood, Def.Wood);
+	Inventory->Remove(EDHItem::Scrap, Def.Scrap);
+
+	const FTransform Xform(Rot, Location);
+	ADHBuildable* Piece_ = GetWorld()->SpawnActorDeferred<ADHBuildable>(ADHBuildable::StaticClass(), Xform, this, this, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (Piece_)
+	{
+		Piece_->Piece = Piece;
+		Piece_->FinishSpawning(Xform);
+	}
+}
+
+// ============================================================================
+// Damage / death
+// ============================================================================
+
+float ADHCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
+{
+	if (bDead || !HasAuthority())
+	{
+		return 0.f;
+	}
+	const float Applied = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+	if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
+	{
+		PC->ClientDamaged(Applied);
+	}
+	Survival->ApplyDamage(Applied, EventInstigator);
+	return Applied;
+}
+
+void ADHCharacter::Die(AController* Killer)
+{
+	if (bDead || !HasAuthority())
+	{
+		return;
+	}
+	bDead = true;
+	bSprinting = false;
+	bAiming = false;
+	bReloading = false;
+	GetWorldTimerManager().ClearTimer(ReloadTimer);
+
+	// DayZ style: everything you carried drops in a bag
+	TArray<FDHItemStack> Drop = Inventory->Items;
+	for (int32 i = 0; i < 2; ++i)
+	{
+		const FDHWeaponDef& W = DHData::GetWeapon(Slots[i]);
+		if (W.Id != EDHWeaponId::None)
+		{
+			Drop.Add(FDHItemStack(DHData::ItemFromWeapon(W.Id), 1));
+			if (MagAmmo[i] > 0)
+			{
+				Drop.Add(FDHItemStack(W.AmmoItem, MagAmmo[i]));
+			}
+		}
+	}
+	if (Drop.Num() > 0)
+	{
+		ADHLootContainer::SpawnBag(GetWorld(), GetActorLocation() - FVector(0.f, 0.f, 70.f), Drop);
+	}
+	Inventory->Items.Reset();
+	Slots[0] = Slots[1] = EDHWeaponId::None;
+
+	AController* MyController = GetController();
+	if (ADHGameMode* GM = GetWorld()->GetAuthGameMode<ADHGameMode>())
+	{
+		GM->OnPlayerKilled(MyController, Killer, this);
+	}
+
+	OnRep_Dead();
+	SetLifeSpan(15.f);
+	DetachFromControllerPendingDestroy();
+}
+
+void ADHCharacter::OnRep_Dead()
+{
+	if (!bDead)
+	{
+		return;
+	}
+	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	GetCharacterMovement()->DisableMovement();
+	BodyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	HeadMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	BodyMesh->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -75.f), FRotator(90.f, 0.f, 0.f));
+	HeadMesh->SetRelativeLocation(FVector(95.f, 0.f, -75.f));
+	BuildGhost->SetHiddenInGame(true);
+	Flashlight->SetIntensity(0.f);
+	MuzzleLight->SetIntensity(0.f);
+	ApplyWeaponVisuals();
+}

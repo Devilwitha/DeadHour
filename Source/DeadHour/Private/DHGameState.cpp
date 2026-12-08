@@ -1,0 +1,50 @@
+#include "DHGameState.h"
+
+#include "DHPlayerController.h"
+#include "Engine/World.h"
+#include "Net/UnrealNetwork.h"
+
+ADHGameState::ADHGameState()
+{
+	PrimaryActorTick.bCanEverTick = true;
+}
+
+void ADHGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ADHGameState, TimeOfDay);
+	DOREPLIFETIME(ADHGameState, HoursPerSecond);
+	DOREPLIFETIME(ADHGameState, Phase);
+	DOREPLIFETIME(ADHGameState, DayNumber);
+	DOREPLIFETIME(ADHGameState, PhaseTimeRemaining);
+	DOREPLIFETIME(ADHGameState, ZombiesAlive);
+	DOREPLIFETIME(ADHGameState, HordeRemaining);
+	DOREPLIFETIME(ADHGameState, bBuildingAllowed);
+}
+
+void ADHGameState::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!HasAuthority())
+	{
+		// smooth the sun between net updates
+		TimeOfDay = FMath::Fmod(TimeOfDay + HoursPerSecond * DeltaSeconds, 24.f);
+		PhaseTimeRemaining = FMath::Max(0.f, PhaseTimeRemaining - DeltaSeconds);
+	}
+}
+
+void ADHGameState::MulticastAnnounce_Implementation(const FString& Text, FLinearColor Color)
+{
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		ADHPlayerController* PC = Cast<ADHPlayerController>(It->Get());
+		if (PC && PC->IsLocalController())
+		{
+			PC->PushMessage(Text, Color);
+		}
+	}
+}

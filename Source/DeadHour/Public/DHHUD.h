@@ -1,0 +1,44 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/HUD.h"
+#include "DHHUD.generated.h"
+
+class ADHCharacter;
+class ADHGameState;
+class ADHPlayerController;
+
+struct FDHTouchButton
+{
+	FName Action;
+	FString Label;
+	FVector2D Center;
+	float Radius;
+};
+
+/** Canvas HUD (no UMG assets needed): crosshair, hit markers, vitals, clock, horde counter, touch buttons. */
+UCLASS()
+class DEADHOUR_API ADHHUD : public AHUD
+{
+	GENERATED_BODY()
+
+public:
+	virtual void DrawHUD() override;
+
+	/** Returns the action name of the touch button under ScreenPos, or NAME_None. */
+	FName HitTestTouchButton(const FVector2D& ScreenPos) const;
+
+protected:
+	void DrawTopBar(ADHGameState* GS, float W, float S);
+	void DrawCrosshair(ADHCharacter* C, float W, float H, float S);
+	void DrawHitMarker(ADHPlayerController* PC, float W, float H, float S);
+	void DrawVitals(ADHCharacter* C, float W, float H, float S);
+	void DrawWeaponInfo(ADHCharacter* C, float W, float H, float S);
+	void DrawPrompts(ADHCharacter* C, float W, float H, float S);
+	void DrawMessages(ADHPlayerController* PC, float W, float H, float S);
+	void DrawTouchButtons(ADHCharacter* C, float W, float H, float S);
+	void DrawBar(float X, float Y, float BW, float BH, float Pct, const FLinearColor& Color, const FString& Label, float S);
+	void DrawCenteredText(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale, bool bLarge = false);
+
+	TArray<FDHTouchButton> TouchButtons;
+};
