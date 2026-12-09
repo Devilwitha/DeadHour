@@ -4,6 +4,8 @@
 
 Ein Unreal Engine 5 Survival-Shooter in C++:
 - **Gunplay wie CoD**: schnelles ADS, Hipfire-Bloom, Rückstoß mit teilweiser Erholung, Sprint-Out-Delay, Slide, Hitmarker (weiß / gelb = Kopf / rot = Kill), Headshot-Multiplikator, kurze Time-to-Kill.
+- **Zielen über Kimme und Korn**: First-Person-Arme mit Animationen für Idle, Laufen, Sprint, Schuss, Nachladen und Ziehen. Beim ADS liegt die Visierlinie der Waffe (oder der Optik) genau auf der Bildmitte. Red Dot und Prism zeigen ihren Leuchtpunkt, das Sniper-Scope ein Zielfernrohr mit Atem anhalten. Dazu Mündungsfeuer, Hülsenauswurf und Einschläge (Niagara).
+- **Menüs**: Hauptmenü (Solo, Server hosten, Server beitreten, Einstellungen), Pausemenü und Einstellungen für Empfindlichkeit, Sichtfeld, Lautstärke, invertierte Maus und Vollbild.
 - **Survival wie DayZ**: Hunger, Durst, Ausdauer, Blutung, Infektion, Inventar, durchsuchbare Container. Beim Tod lässt du alles in einem Rucksack fallen.
 - **Horden wie in Days Gone**: Hunderte Freaker strömen aus 1 bis 3 Richtungen durch die Straßen, meist Runner, dazu ein paar Brutes. Sie reißen deine Barrikaden ein. Jede Nacht wird die Horde größer.
 
@@ -38,9 +40,23 @@ Die Zeiten stellst du in `Config/DefaultGame.ini` unter `[/Script/DeadHour.DHGam
 | Baumodus / nächstes Teil / drehen | B / E / Q | D-Pad hoch / LB / D-Pad links |
 | Taschenlampe | L | D-Pad runter |
 | Essen / Trinken / Verband / Medkit / Antibiotika | 3 / 4 / 5 / 6 / 7 | – |
+| Atem anhalten (beim Zielen mit Sniper-Scope) | Shift halten | L3 halten |
+| Pausemenü | Esc / P | Start |
 
 **Android:** Links ist ein virtueller Stick zum Laufen, rechts einer zum Umsehen, dazu Buttons für FIRE, ADS, R, JUMP, CROUCH, SWAP, MELEE, RUN, LOOT, HEAL, LIGHT und BUILD.
 Auf dem PC kannst du die Touch-Buttons mit `DeadHour.exe -touch` testen.
+
+## Zielen, Waffen und Menüs
+
+**Arme und Waffe:** Die Arme sind `SKM_Manny` mit den FPP-Animationen aus dem FPS-Template (`/Game/FPS/Animations/FPP/<Set>`). Jede Waffe nennt in `FP Anim Prefix` ihr Set (AR, SMG, Shotgun, Pistol, Rifle). Die Waffe sitzt am Knochen `hand_r` mit genau dem Griff, den das Template selbst benutzt (`FP Grip Rotation` / `FP Grip Offset`). Ein eigenes Anim-Blueprint braucht es nicht: `DHFPAnimInstance` mischt die Animationen im Code.
+
+**ADS:** Beim Zielen wird die ganze Waffe so verschoben, dass ihr Socket `aimSocket` (Kimme und Korn) mittig vor der Kamera liegt, im Abstand `Aim Eye Distance`. Mit Optik zählt deren `aimSocket`. Schuss- und Nachladeanimationen laufen auch beim Zielen weiter. Ohne Arme (Platzhalter-Waffe, Werkbank) wird die Waffe wie bisher frei vor der Kamera gehalten.
+
+**Sniper-Scope:** Ab etwa 90 % ADS erscheint das Zielfernrohr mit Absehen. Das Bild schwankt. Mit Shift (Gamepad L3) hältst du bis zu 4 Sekunden den Atem an, danach erholt sich die Luft in 3 Sekunden.
+
+**Menüs:** Beim Start erscheint das Hauptmenü über der Stadt. *Server hosten* startet einen LAN-Server, *Server beitreten* fragt nach der IP und merkt sie sich. Esc öffnet das Pausemenü, im Solo-Spiel hält das das Spiel an. Die Einstellungen landen in `Saved/Config/<Plattform>/GameUserSettings.ini` unter `[DeadHour.Settings]`. Der Startparameter `-nomenu` überspringt das Hauptmenü.
+
+**Testen (nur Development-Build):** Der Konsolenbefehl `DHTest <Spec>` oder der Startparameter `-DHTest=<Spec>` gibt dir eine Waffe mit Anbauteilen und Munition und hält Zombies fern. Die Spec ist eine Komma-Liste aus `rifle` / `smg` / `shotgun` / `pistol` / `sniper`, `reddot` / `prism` / `scope` / `supp` / `laser` sowie `ads` (zielt dauerhaft) und `fire` (schießt jede Sekunde), z. B. `-DHTest=sniper,scope,ads`.
 
 ## Waffen-Werkbank
 
@@ -70,7 +86,7 @@ Mit der Maus kannst du alles direkt anklicken. Kostenwerte und Effekte stehen in
 
 ## Multiplayer (PvP)
 
-LAN/IP über das Null-Subsystem:
+LAN/IP über das Null-Subsystem. Am einfachsten geht das im Hauptmenü (*Server hosten* / *Server beitreten*). Ohne Menü per Startparameter:
 ```bash
 DeadHour.exe /Engine/Maps/Entry?listen
 ```
@@ -119,6 +135,12 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Player | `Player Mesh`, `Player Anim Class` | Skeletal Mesh und Animation Blueprint deines Charakters (z. B. Mannequin `ABP_Manny`) |
 | Player | `Player Mesh Transform` | Standard Z −92 und Yaw −90 passen für Mannequin-Skelette |
 | Player | `Hand Socket`, `Head Bone` | Knochen für die Waffe (`hand_r`) und für die Kopf-Hitbox (`head`) |
+| Player | `First Person Arms`, `First Person Arms Transform`, `First Person Weapon Bone`, `First Person Hidden Bones` | Skelett für die Arme in der Ich-Perspektive, seine Lage zur Kamera, der Knochen, an dem die Waffe hängt, und Knochen, die ausgeblendet werden (Kopf, Beine) |
+| Weapons | `Weapons` → `FP Anim Prefix`, `FP Grip Rotation`, `FP Grip Offset` | Animations-Set der Arme und Griff der Waffe am Knochen (leer = Waffe ohne Arme) |
+| Weapons | `Weapons` → `Aim Socket`, `Aim Eye Distance` | Socket für Kimme und Korn und Abstand der Visierung zum Auge beim ADS |
+| Weapons | `Weapons` → `Muzzle Flash FX`, `Shell Eject FX` (+ Sockets) | Niagara-Effekte für Mündungsfeuer und Hülsenauswurf |
+| Weapons | `Impact FX`, `Flesh Impact FX`, `Impact Sound` | Einschläge in Wände und in Körper |
+| UI | `Menu Music`, `Menu Click Sound` | Musik im Hauptmenü und Klick-Sound der Buttons |
 | Weapons | `Weapons` → Eintrag pro Waffe (Rifle, SMG, …) | Static oder Skeletal Mesh, Position in der Hand, `Muzzle Socket`, Schuss- und Nachlade-Sound |
 | Weapons | `Hit Marker Sound`, `Kill Confirm Sound` | Hitmarker-„Tick“ und Kill-Sound |
 | Zombies | `Zombie Meshes` (mehrere möglich), `Zombie Anim Class` | Zombie-Modelle und ihr Animation Blueprint, jeder Zombie bekommt zufällig eines davon |
@@ -135,6 +157,8 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 |---|---|---|
 | Spieler / Zombies | `SKM_Manny_Simple`, `SKM_Quinn_Simple` mit `ABP_Unarmed`; Zombies grün / blutrot / grau eingefärbt | UE-5.8-Mannequin (`/Game/Characters`, aus `Engine/Templates/TemplateResources`) |
 | Zombie-Angriff | `AM_Zombie_Attack` (Montage aus `MM_Attack_01`) | `/Game/DeadHour/Anims` |
+| First-Person-Arme | `SKM_Manny` mit den FPP-Sets AR, SMG, Shotgun, Pistol, Rifle | FPS Multiplayer Template 6 (`/Game/FPS/Demo`, `/Game/FPS/Animations/FPP`) |
+| Effekte | Mündungsfeuer, Hülsen, `NS_ImpactConcrete`, `SC_BulletImpact_05`, Menümusik `Starter_Music01` | FPS Multiplayer Template 6 |
 | Waffen | AssaultRifle, SMG, Shotgun, Pistol, Mk11 (Sniper) mit MetaSound-Schüssen und Magazin-Sounds | FPS Multiplayer Template 6 (`/Game/FPS`) |
 | Gebäude | Warehouse, Tower, Tower_01, Tower_03, Background_Building_01 | FPS Multiplayer Template 6 |
 | Container / Bauteile | LargeBox, Dumpster, Medkit, AmmoBox / Container (Metallwand), Jersey Barrier (Sandsäcke) | FPS Multiplayer Template 6 |
@@ -146,7 +170,7 @@ Ebenfalls im Projekt, aber noch nicht zugewiesen: **FPS Weapon Pack Vol 2** (`/G
 
 Was leer bleibt, wird weiter als Platzhalter-Form gezeigt. Die Hitboxen bleiben unsichtbar erhalten, damit Headshots weiter funktionieren. Hat ein Modell ein Physics Asset, fällt es beim Tod als Ragdoll um.
 
-Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committen kannst. Beim Packen wird der ganze `Content/`-Ordner mitgekocht. Lösch deshalb Asset-Packs, die du nicht nutzt, sonst wird die APK unnötig groß.
+Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committen kannst. Die Assets sind nur per Config verknüpft, deshalb kocht der Packer genau die Ordner, die dort unter `DirectoriesToAlwaysCook` stehen (Abschnitt `ProjectPackagingSettings`). **Wenn du Assets aus einem neuen Ordner zuweist, trag den Ordner dort ein**, sonst fehlen sie im gepackten Spiel. Nimm keine Ordner mit den Template-Blueprints auf (`/Game/FPS/Blueprints`, die Anim-Blueprints in `/Game/FPS/Animations/FPP`): Die lassen sich in UE 5.8 nicht mehr kompilieren und bringen das Packen zum Scheitern.
 
 > ⚠️ **Lizenz:** Fab-/Marketplace-Assets dürfen im fertigen Spiel enthalten sein, aber **nicht roh in einem öffentlichen Repo** liegen. Deshalb steht `Content/` in `.gitignore`. Wenn du die Assets mitversionieren willst, stell das Repo auf **privat** und entferne die Zeile (große Dateien laufen dann über Git LFS).
 
@@ -168,11 +192,14 @@ Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committ
 | `DHHUD` | Canvas-HUD, Touch-Buttons und das Waffen-Editor-Panel |
 | `DHWorkbench` | Werkbank (Platzhalter-Tisch oder eigenes Modell) |
 | `DHAssetSettings` | Projekteinstellung „Dead Hour Assets“ für eigene Modelle, Animationen und Sounds |
+| `DHFPAnimInstance` | Anim-Instanz der First-Person-Arme: mischt Idle, Laufen, Sprint, ADS, Schuss, Nachladen und Ziehen ohne Anim-Blueprint |
+| `DHPlayerController` | Eingaben, Haupt- und Pausemenü, Host / Join, Test-Befehle (`DHBench`, `DHTest`) |
+| `DHMenu` | Slate-Menüs (Haupt, Pause, Einstellungen, Beitreten) und gespeicherte Spieler-Einstellungen |
 
 Die Waffenwerte änderst du in `Source/DeadHour/Private/DHTypes.cpp` (`GWeapons`).
 
 ## Nächste Schritte
-- Partikel (Mündungsfeuer, Blut, Einschläge)
-- First-Person-Arme mit Nachlade-Animationen
+- Third-Person-Animationen mit Waffe für die anderen Spieler
+- Blut-Effekte und Trefferreaktionen bei Zombies
 - Betretbare Gebäude (Modular-Kit), Fahrzeuge, Crafting
 - Dedizierter Server und Matchmaking (EOS)
