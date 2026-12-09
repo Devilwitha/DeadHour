@@ -65,4 +65,6 @@ protected:
 	struct FLootSpot { FTransform Xform; uint8 Kind; };
 	TArray<FLootSpot> LootSpots;
 	TArray<FVector> PlayerSpawnSpots;
+	/** Weapon workbenches (floor transforms). */
+	TArray<FTransform> WorkbenchSpots;
 };

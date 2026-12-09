@@ -10,6 +10,7 @@ class UStaticMesh;
 class UAnimInstance;
 class UAnimMontage;
 class USoundBase;
+class UMaterialInterface;
 
 /** Optional art for one weapon. Leave empty to keep the placeholder gun. */
 USTRUCT(BlueprintType)
@@ -28,6 +29,19 @@ struct FDHWeaponVisual
 	UPROPERTY(EditAnywhere, Category = "Weapon") FName MuzzleSocket = TEXT("Muzzle");
 	UPROPERTY(EditAnywhere, Category = "Weapon") TSoftObjectPtr<USoundBase> FireSound;
 	UPROPERTY(EditAnywhere, Category = "Weapon") TSoftObjectPtr<USoundBase> ReloadSound;
+};
+
+/** Optional model for a weapon attachment. Leave empty to get a placeholder shape. */
+USTRUCT(BlueprintType)
+struct FDHModVisual
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Attachment") TSoftObjectPtr<UStaticMesh> Mesh;
+	/** Socket on the weapon mesh (FPS template weapons: optic, muzzle, accessory). */
+	UPROPERTY(EditAnywhere, Category = "Attachment") FName Socket;
+	/** Offset relative to the socket. */
+	UPROPERTY(EditAnywhere, Category = "Attachment") FTransform Offset;
 };
 
 /**
@@ -59,6 +73,11 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Weapons") TMap<EDHWeaponId, FDHWeaponVisual> Weapons;
 	UPROPERTY(Config, EditAnywhere, Category = "Weapons") TSoftObjectPtr<USoundBase> HitMarkerSound;
 	UPROPERTY(Config, EditAnywhere, Category = "Weapons") TSoftObjectPtr<USoundBase> KillConfirmSound;
+	/** Attachment models (red dot, scopes, suppressor, laser) crafted at the workbench. */
+	UPROPERTY(Config, EditAnywhere, Category = "Weapons") TMap<EDHMod, FDHModVisual> ModVisuals;
+	/** Paint jobs 1..3 at the workbench: replace the weapon's first material slot. */
+	UPROPERTY(Config, EditAnywhere, Category = "Weapons") TArray<TSoftObjectPtr<UMaterialInterface>> WeaponSkins;
+	UPROPERTY(Config, EditAnywhere, Category = "Weapons") TSoftObjectPtr<USoundBase> CraftSound;
 
 	// ---------- Zombies ----------
 	/** One is picked at random for every zombie. */
@@ -66,6 +85,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Zombies") TSoftClassPtr<UAnimInstance> ZombieAnimClass;
 	UPROPERTY(Config, EditAnywhere, Category = "Zombies") FTransform ZombieMeshTransform = FTransform(FRotator(0.f, -90.f, 0.f), FVector(0.f, 0.f, -90.f));
 	UPROPERTY(Config, EditAnywhere, Category = "Zombies") TSoftObjectPtr<UAnimMontage> ZombieAttackMontage;
+	/** Vector parameter tinted on every zombie material, so human models look infected (UE mannequin: "Paint Tint"). */
+	UPROPERTY(Config, EditAnywhere, Category = "Zombies") FName ZombieTintParameter;
+	/** One is picked at random per zombie. */
+	UPROPERTY(Config, EditAnywhere, Category = "Zombies") TArray<FLinearColor> ZombieTints;
 	UPROPERTY(Config, EditAnywhere, Category = "Zombies") TArray<TSoftObjectPtr<USoundBase>> ZombieGrowls;
 	UPROPERTY(Config, EditAnywhere, Category = "Zombies") TSoftObjectPtr<USoundBase> ZombieAttackSound;
 	/** Played for everyone when the midnight horde starts. */
@@ -77,6 +100,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "World") TArray<TSoftObjectPtr<UStaticMesh>> CarMeshes;
 	UPROPERTY(Config, EditAnywhere, Category = "World") TMap<EDHContainer, TSoftObjectPtr<UStaticMesh>> ContainerMeshes;
 	UPROPERTY(Config, EditAnywhere, Category = "World") TMap<EDHBuildPiece, TSoftObjectPtr<UStaticMesh>> BuildPieceMeshes;
+	/** Weapon workbench model, fitted to a 200 x 90 cm table (empty = placeholder table). */
+	UPROPERTY(Config, EditAnywhere, Category = "World") TSoftObjectPtr<UStaticMesh> WorkbenchMesh;
 
 	// ---------- helpers ----------
 	const FDHWeaponVisual* FindWeapon(EDHWeaponId Id) const;

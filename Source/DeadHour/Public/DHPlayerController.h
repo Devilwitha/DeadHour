@@ -32,6 +32,10 @@ public:
 	UFUNCTION(Exec) void Host();
 	/** Console command: "Join 192.168.0.10" */
 	UFUNCTION(Exec) void Join(const FString& Address);
+	/** Dev console command (not in Shipping): scrap, wood and a rifle, then teleports you to the nearest workbench and opens the weapon editor. */
+	UFUNCTION(Exec) void DHBench();
+	UFUNCTION(Server, Reliable) void ServerCheatBench();
+	UFUNCTION(Client, Reliable) void ClientOpenWeaponEditor();
 
 	UPROPERTY() TArray<FDHMessage> Messages;
 	float HitMarkerTime = -10.f;
@@ -48,5 +52,7 @@ protected:
 	void DispatchTouchAction(FName Action, bool bPressed);
 
 	TMap<int32, FName> ActiveTouches;
+	int32 CheatRetries = 0;
+	FTimerHandle CheatTimer;
 	bool bShowTouch = false;
 };

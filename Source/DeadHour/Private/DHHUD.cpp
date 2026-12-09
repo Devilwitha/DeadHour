@@ -7,6 +7,7 @@
 #include "DHPlayerController.h"
 #include "DHPlayerState.h"
 #include "DHSurvivalComponent.h"
+#include "DHWorkbench.h"
 
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -80,14 +81,24 @@ void ADHHUD::DrawHUD()
 			const float Pulse = 0.15f + 0.1f * FMath::Sin(Now * 6.f);
 			DrawRect(FLinearColor(0.5f, 0.f, 0.f, Pulse), 0.f, 0.f, W, H);
 		}
-		DrawCrosshair(C, W, H, S);
-		DrawHitMarker(PC, W, H, S);
-		DrawVitals(C, W, H, S);
-		DrawWeaponInfo(C, W, H, S);
-		DrawPrompts(C, W, H, S);
+		if (C->IsWeaponEditorOpen())
+		{
+			DrawVitals(C, W, H, S);
+			DrawWeaponEditor(C, W, H, S);
+		}
+		else
+		{
+			EditorButtons.Reset();
+			DrawCrosshair(C, W, H, S);
+			DrawHitMarker(PC, W, H, S);
+			DrawVitals(C, W, H, S);
+			DrawWeaponInfo(C, W, H, S);
+			DrawPrompts(C, W, H, S);
+		}
 	}
 	else
 	{
+		EditorButtons.Reset();
 		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), 0.f, 0.f, W, H);
 		DrawCenteredText(TEXT("YOU DIED"), W * 0.5f, H * 0.42f, FLinearColor(0.9f, 0.1f, 0.1f), 3.f * S, true);
 		DrawCenteredText(TEXT("Your gear is in a bag where you fell. Respawning..."), W * 0.5f, H * 0.5f, FLinearColor::White, 1.4f * S);
@@ -239,6 +250,17 @@ void ADHHUD::DrawWeaponInfo(ADHCharacter* C, float W, float H, float S)
 	DrawText(FString::Printf(TEXT("/ %d"), C->ReserveAmmo()), FLinearColor(0.8f, 0.8f, 0.8f), X + 110.f * S, Y + 22.f * S, GEngine->GetMediumFont(), 1.5f * S);
 	DrawText(FString(Wpn.Name).ToUpper(), FLinearColor::White, X, Y + 70.f * S, GEngine->GetMediumFont(), 1.3f * S);
 
+	const FDHWeaponMods& M = C->GetInstalledMods();
+	TArray<FString> Parts;
+	for (int32 i = 0; i < (int32)EDHModSlot::Skin; ++i)
+	{
+		if (M.Get((EDHModSlot)i) != 0) Parts.Add(DHData::ModChoiceName((EDHModSlot)i, M.Get((EDHModSlot)i)));
+	}
+	if (Parts.Num() > 0)
+	{
+		DrawText(FString::Join(Parts, TEXT(" + ")), FLinearColor(0.95f, 0.7f, 0.3f), X, Y - 30.f * S, GEngine->GetSmallFont(), 1.0f * S);
+	}
+
 	const FString SlotLine = FString::Printf(TEXT("[1] %s   [2] %s"),
 		DHData::GetWeapon(C->Slots[0]).Name, DHData::GetWeapon(C->Slots[1]).Name);
 	DrawText(SlotLine, FLinearColor(0.7f, 0.7f, 0.7f), X, Y + 98.f * S, GEngine->GetSmallFont(), 1.0f * S);
@@ -258,7 +280,11 @@ void ADHHUD::DrawWeaponInfo(ADHCharacter* C, float W, float H, float S)
 
 void ADHHUD::DrawPrompts(ADHCharacter* C, float W, float H, float S)
 {
-	if (ADHLootContainer* Loot = C->GetFocusedLoot())
+	if (C->GetFocusedBench())
+	{
+		DrawCenteredText(TEXT("[F] Weapon workbench"), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(1.f, 0.75f, 0.35f), 1.3f * S);
+	}
+	else if (ADHLootContainer* Loot = C->GetFocusedLoot())
 	{
 		DrawCenteredText(FString::Printf(TEXT("[F] Search %s"), *Loot->GetLabel()), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(1.f, 0.9f, 0.5f), 1.3f * S);
 	}
@@ -292,6 +318,10 @@ void ADHHUD::DrawMessages(ADHPlayerController* PC, float W, float H, float S)
 void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S)
 {
 	TouchButtons.Reset();
+	if (C && C->IsWeaponEditorOpen())
+	{
+		return; // the editor panel has its own buttons
+	}
 	auto Add = [this, W, H, S](FName Action, const TCHAR* Label, float NX, float NY, float R)
 	{
 		FDHTouchButton B;
@@ -312,7 +342,7 @@ void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S)
 	Add(TEXT("Melee"),  TEXT("MELEE"),  0.65f, 0.46f, 40.f);
 	// Left/top utility column
 	Add(TEXT("Sprint"),   TEXT("RUN"),   0.06f, 0.40f, 48.f);
-	Add(TEXT("Interact"), TEXT("LOOT"),  0.16f, 0.40f, 48.f);
+	Add(TEXT("Interact"), TEXT("USE"),   0.16f, 0.40f, 48.f);
 	Add(TEXT("Heal"),     TEXT("HEAL"),  0.06f, 0.24f, 40.f);
 	Add(TEXT("Light"),    TEXT("LIGHT"), 0.16f, 0.24f, 40.f);
 	Add(TEXT("Build"),    TEXT("BUILD"), 0.62f, 0.12f, 40.f);
@@ -336,12 +366,195 @@ void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S)
 
 FName ADHHUD::HitTestTouchButton(const FVector2D& ScreenPos) const
 {
-	for (const FDHTouchButton& B : TouchButtons)
+	for (const TArray<FDHTouchButton>* List : { &EditorButtons, &TouchButtons })
 	{
-		if (FMath::Abs(ScreenPos.X - B.Center.X) <= B.Radius && FMath::Abs(ScreenPos.Y - B.Center.Y) <= B.Radius)
+		for (const FDHTouchButton& B : *List)
 		{
-			return B.Action;
+			const FVector2D E = B.Extent.IsZero() ? FVector2D(B.Radius, B.Radius) : B.Extent;
+			if (FMath::Abs(ScreenPos.X - B.Center.X) <= E.X && FMath::Abs(ScreenPos.Y - B.Center.Y) <= E.Y)
+			{
+				return B.Action;
+			}
 		}
 	}
 	return NAME_None;
+}
+
+void ADHHUD::AddEditorButton(FName Action, float X, float Y, float BW, float BH)
+{
+	FDHTouchButton B;
+	B.Action = Action;
+	B.Center = FVector2D(X + BW * 0.5f, Y + BH * 0.5f);
+	B.Extent = FVector2D(BW * 0.5f, BH * 0.5f);
+	B.Radius = FMath::Max(B.Extent.X, B.Extent.Y);
+	EditorButtons.Add(B);
+}
+
+void ADHHUD::DrawWeaponEditor(ADHCharacter* C, float W, float H, float S)
+{
+	EditorButtons.Reset();
+	const EDHWeaponId Weapon = C->GetActiveWeaponId();
+	const FDHWeaponMods& Installed = C->GetInstalledMods();
+	const FDHWeaponMods& Preview = C->GetPreviewMods();
+	const UDHInventoryComponent* Inv = C->Inventory;
+	const int32 HaveScrap = Inv->GetCount(EDHItem::Scrap);
+	const int32 HaveWood = Inv->GetCount(EDHItem::Wood);
+	UFont* Small = GEngine->GetSmallFont();
+	UFont* Medium = GEngine->GetMediumFont();
+
+	const float PW = 640.f * S;
+	const float PX = W - PW - 30.f * S;
+	float Y = 110.f * S;
+	const float PH = H - Y - 200.f * S;
+	DrawRect(FLinearColor(0.02f, 0.02f, 0.025f, 0.82f), PX, Y, PW, PH);
+	DrawRect(FLinearColor(0.85f, 0.55f, 0.15f, 1.f), PX, Y, PW, 4.f * S);
+
+	const float L = PX + 24.f * S;
+	Y += 18.f * S;
+	DrawText(TEXT("WEAPON WORKBENCH"), FLinearColor(0.95f, 0.7f, 0.3f), L, Y, Medium, 1.5f * S);
+	const FString Res = FString::Printf(TEXT("Scrap %d   Wood %d"), HaveScrap, HaveWood);
+	float TW, TH;
+	GetTextSize(Res, TW, TH, Medium, 1.2f * S);
+	DrawText(Res, FLinearColor(0.85f, 0.85f, 0.85f), PX + PW - 24.f * S - TW, Y + 4.f * S, Medium, 1.2f * S);
+	Y += 40.f * S;
+	DrawText(FString(DHData::GetWeapon(Weapon).Name).ToUpper(), FLinearColor::White, L, Y, Medium, 1.8f * S);
+	Y += 52.f * S;
+
+	// ---- part rows ----
+	const float RowH = 50.f * S;
+	const float ArrowW = 44.f * S;
+	const float ValueX = PX + 190.f * S;
+	const float ValueW = 250.f * S;
+	for (int32 i = 0; i < (int32)EDHModSlot::MAX; ++i)
+	{
+		const EDHModSlot Slot = (EDHModSlot)i;
+		const bool bSelected = C->GetEditorSlot() == Slot;
+		const uint8 Val = Preview.Get(Slot);
+		const uint8 Inst = Installed.Get(Slot);
+		const TArray<uint8> Choices = DHData::ModChoices(Weapon, Slot);
+
+		DrawRect(bSelected ? FLinearColor(0.85f, 0.55f, 0.15f, 0.30f) : FLinearColor(1.f, 1.f, 1.f, 0.05f), PX + 12.f * S, Y, PW - 24.f * S, RowH - 6.f * S);
+		AddEditorButton(*FString::Printf(TEXT("EdSlot%d"), i), PX + 12.f * S, Y, ValueX - PX - 12.f * S, RowH - 6.f * S);
+		DrawText(DHData::ModSlotName(Slot), bSelected ? FLinearColor::White : FLinearColor(0.7f, 0.7f, 0.7f), L, Y + 10.f * S, Medium, 1.2f * S);
+
+		const bool bCanChange = Choices.Num() > 1;
+		const FLinearColor ArrowCol = bCanChange ? FLinearColor::White : FLinearColor(0.35f, 0.35f, 0.35f);
+		DrawCenteredText(TEXT("<"), ValueX + ArrowW * 0.5f, Y + RowH * 0.45f, ArrowCol, 1.5f * S, true);
+		DrawCenteredText(DHData::ModChoiceName(Slot, Val), ValueX + ValueW * 0.5f, Y + RowH * 0.45f, Val == 0 ? FLinearColor(0.6f, 0.6f, 0.6f) : FLinearColor(1.f, 0.95f, 0.8f), 1.2f * S);
+		DrawCenteredText(TEXT(">"), ValueX + ValueW - ArrowW * 0.5f, Y + RowH * 0.45f, ArrowCol, 1.5f * S, true);
+		if (bCanChange)
+		{
+			AddEditorButton(*FString::Printf(TEXT("EdPrev%d"), i), ValueX, Y, ArrowW, RowH - 6.f * S);
+			AddEditorButton(*FString::Printf(TEXT("EdNext%d"), i), ValueX + ValueW - ArrowW, Y, ArrowW, RowH - 6.f * S);
+		}
+
+		// status: installed / cost / free removal / not available
+		FString Status;
+		FLinearColor StatusCol = FLinearColor(0.6f, 0.6f, 0.6f);
+		if (!bCanChange)
+		{
+			Status = TEXT("n/a");
+		}
+		else if (Val == Inst)
+		{
+			Status = Val == 0 ? TEXT("") : TEXT("INSTALLED");
+			StatusCol = FLinearColor(0.4f, 1.f, 0.4f);
+		}
+		else if (Val == 0)
+		{
+			Status = TEXT("remove");
+			StatusCol = FLinearColor(0.9f, 0.9f, 0.9f);
+		}
+		else
+		{
+			int32 Scrap, Wood;
+			DHData::ModCost(Slot, Val, Scrap, Wood);
+			Status = Wood > 0 ? FString::Printf(TEXT("%d scrap %d wood"), Scrap, Wood) : FString::Printf(TEXT("%d scrap"), Scrap);
+			StatusCol = (HaveScrap >= Scrap && HaveWood >= Wood) ? FLinearColor(1.f, 0.85f, 0.3f) : FLinearColor(1.f, 0.35f, 0.3f);
+		}
+		DrawText(Status, StatusCol, ValueX + ValueW + 14.f * S, Y + 13.f * S, Small, 1.15f * S);
+		Y += RowH;
+	}
+
+	// ---- selected part description ----
+	{
+		const EDHModSlot Slot = C->GetEditorSlot();
+		const uint8 Val = Preview.Get(Slot);
+		FString Effect;
+		if (Slot == EDHModSlot::Skin)
+		{
+			Effect = Val == 0 ? TEXT("Factory finish") : TEXT("Cosmetic paint job");
+		}
+		else
+		{
+			Effect = Val == 0 ? TEXT("Nothing mounted") : DHData::GetMod((EDHMod)Val).Effect;
+		}
+		Y += 6.f * S;
+		DrawText(Effect, FLinearColor(0.8f, 0.8f, 0.75f), L, Y, Small, 1.15f * S);
+		Y += 34.f * S;
+	}
+
+	// ---- stats: installed (grey) vs preview (green better / red worse) ----
+	const FDHWeaponDef Base = DHData::GetWeapon(Weapon);
+	const FDHWeaponDef Cur = DHData::ApplyMods(Base, Installed);
+	const FDHWeaponDef New = DHData::ApplyMods(Base, Preview);
+	struct FStat { const TCHAR* Name; float Cur; float New; };
+	auto Acc = [](float Spread, float Max) { return 1.f - FMath::Clamp(Spread / Max, 0.f, 1.f); };
+	const FStat Stats[] =
+	{
+		{ TEXT("Damage"),       Cur.Damage * Cur.Pellets / 100.f,   New.Damage * New.Pellets / 100.f },
+		{ TEXT("Hip accuracy"), Acc(Cur.HipSpread, 9.f),            Acc(New.HipSpread, 9.f) },
+		{ TEXT("ADS accuracy"), Acc(Cur.AdsSpread, 4.f),            Acc(New.AdsSpread, 4.f) },
+		{ TEXT("Zoom"),         (90.f - Cur.AdsFov) / 72.f,         (90.f - New.AdsFov) / 72.f },
+		{ TEXT("Aim speed"),    Acc(Cur.AdsTime, 0.6f),             Acc(New.AdsTime, 0.6f) },
+		{ TEXT("Magazine"),     Cur.MagSize / 60.f,                 New.MagSize / 60.f },
+		{ TEXT("Stealth"),      Acc(Cur.NoiseRadius, 8500.f),       Acc(New.NoiseRadius, 8500.f) },
+	};
+	const float BarX = PX + 190.f * S;
+	const float BarW = PW - 190.f * S - 40.f * S;
+	const float BarH = 12.f * S;
+	for (const FStat& St : Stats)
+	{
+		DrawText(St.Name, FLinearColor(0.75f, 0.75f, 0.75f), L, Y - 3.f * S, Small, 1.05f * S);
+		const float A = FMath::Clamp(St.Cur, 0.f, 1.f), B = FMath::Clamp(St.New, 0.f, 1.f);
+		DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.08f), BarX, Y, BarW, BarH);
+		DrawRect(FLinearColor(0.75f, 0.75f, 0.75f, 0.9f), BarX, Y, BarW * FMath::Min(A, B), BarH);
+		if (B > A + 0.001f)      DrawRect(FLinearColor(0.3f, 0.95f, 0.3f), BarX + BarW * A, Y, BarW * (B - A), BarH);
+		else if (A > B + 0.001f) DrawRect(FLinearColor(0.95f, 0.25f, 0.2f), BarX + BarW * B, Y, BarW * (A - B), BarH);
+		Y += 26.f * S;
+	}
+
+	// ---- buttons ----
+	const float BY = FMath::Max(Y + 12.f * S, 110.f * S + PH - 70.f * S);
+	const float BW = (PW - 60.f * S) * 0.5f, BH = 48.f * S;
+	const EDHModSlot Sel = C->GetEditorSlot();
+	const bool bChanged = Preview.Get(Sel) != Installed.Get(Sel);
+	int32 NeedScrap = 0, NeedWood = 0;
+	DHData::ModCost(Sel, Preview.Get(Sel), NeedScrap, NeedWood);
+	const bool bAfford = HaveScrap >= NeedScrap && HaveWood >= NeedWood;
+	const FLinearColor InstallCol = !bChanged ? FLinearColor(0.25f, 0.25f, 0.25f, 0.8f) : (bAfford ? FLinearColor(0.2f, 0.55f, 0.2f, 0.95f) : FLinearColor(0.5f, 0.15f, 0.12f, 0.95f));
+	DrawRect(InstallCol, L, BY, BW, BH);
+	DrawCenteredText(Preview.Get(Sel) == 0 && bChanged ? TEXT("[F] REMOVE") : TEXT("[F] INSTALL"), L + BW * 0.5f, BY + BH * 0.5f, FLinearColor::White, 1.3f * S);
+	AddEditorButton(TEXT("EdInstall"), L, BY, BW, BH);
+	DrawRect(FLinearColor(0.3f, 0.3f, 0.32f, 0.95f), L + BW + 12.f * S, BY, BW, BH);
+	DrawCenteredText(TEXT("[TAB] CLOSE"), L + BW + 12.f * S + BW * 0.5f, BY + BH * 0.5f, FLinearColor::White, 1.3f * S);
+	AddEditorButton(TEXT("EdClose"), L + BW + 12.f * S, BY, BW, BH);
+
+	DrawCenteredText(TEXT("[W/S] part   [A/D] option   [F] install   [1/2] other weapon   or click"),
+		PX + PW * 0.5f, 110.f * S + PH + 22.f * S, FLinearColor(0.85f, 0.85f, 0.85f), 1.1f * S);
+
+	// touch: up/down for the part list (left/right are the row arrows)
+	APlayerController* PC = GetOwningPlayerController();
+	const ADHPlayerController* DPC = Cast<ADHPlayerController>(PC);
+	if (DPC && DPC->ShouldShowTouchControls())
+	{
+		const float TS = 90.f * S;
+		const float TX = PX - TS - 20.f * S;
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), TX, H * 0.35f, TS, TS);
+		DrawCenteredText(TEXT("UP"), TX + TS * 0.5f, H * 0.35f + TS * 0.5f, FLinearColor::White, 1.3f * S);
+		AddEditorButton(TEXT("EdUp"), TX, H * 0.35f, TS, TS);
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), TX, H * 0.35f + TS + 16.f * S, TS, TS);
+		DrawCenteredText(TEXT("DOWN"), TX + TS * 0.5f, H * 0.35f + TS * 1.5f + 16.f * S, FLinearColor::White, 1.3f * S);
+		AddEditorButton(TEXT("EdDown"), TX, H * 0.35f + TS + 16.f * S, TS, TS);
+	}
 }

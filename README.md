@@ -31,7 +31,7 @@ Die Zeiten stellst du in `Config/DefaultGame.ini` unter `[/Script/DeadHour.DHGam
 | Sprinten / Ducken (beim Sprinten = Slide) | Shift / C oder Strg | L3 / B |
 | Springen | Space | A |
 | Nachladen | R | X |
-| Durchsuchen | F | Y |
+| Durchsuchen / Werkbank benutzen | F | Y |
 | Nahkampf | V | R3 |
 | Waffe 1 / 2 / wechseln | 1 / 2 / Mausrad | RB |
 | Ersatzwaffe aus dem Inventar ausrüsten | T | D-Pad rechts |
@@ -41,6 +41,32 @@ Die Zeiten stellst du in `Config/DefaultGame.ini` unter `[/Script/DeadHour.DHGam
 
 **Android:** Links ist ein virtueller Stick zum Laufen, rechts einer zum Umsehen, dazu Buttons für FIRE, ADS, R, JUMP, CROUCH, SWAP, MELEE, RUN, LOOT, HEAL, LIGHT und BUILD.
 Auf dem PC kannst du die Touch-Buttons mit `DeadHour.exe -touch` testen.
+
+## Waffen-Werkbank
+
+In der Stadt stehen Werkbänke mit einer Arbeitslampe: eine am Militär-Checkpoint in der Mitte und weitere auf leeren Grundstücken („Garagen“). Mit **F** öffnest du den Waffen-Editor für die Waffe in deiner Hand. Die Waffe wird dann seitlich vor dir gezeigt, und jede Auswahl siehst du sofort als Vorschau daran.
+
+| Teil | Optionen | Wirkung | Kosten |
+|---|---|---|---|
+| Optic | Red Dot, Prism 2.5x, Sniper Scope (nur M4 / R700) | Bessere ADS-Genauigkeit und mehr Zoom, größere Optiken zielen langsamer | 3 / 5 / 8 Schrott |
+| Muzzle | Suppressor | Zombies hören dich nur aus einem Drittel der Entfernung, kein Mündungsfeuer, −8 % Schaden | 6 Schrott |
+| Underbarrel | Laser | Hipfire-Streuung −40 % | 4 Schrott |
+| Magazine | Extended Mag | +50 % Magazin, etwas langsameres Nachladen | 4 Schrott, 1 Holz |
+| Paint | Gold, Rust Red, Blackout | Nur Optik | 1 Schrott |
+
+Ausbauen kostet nichts. Rechts siehst du die Werte vorher und nachher, grün heißt besser, rot schlechter. Anbauteile gehören zur Waffe: Wirfst du sie weg (Tod, Tausch mit **T**), sind sie verloren. Im Editor bist du wehrlos, also pass auf Zombies auf.
+
+| Aktion | PC | Gamepad | Touch |
+|---|---|---|---|
+| Teil wählen | W / S | Linker Stick ↑↓ | UP / DOWN |
+| Option wählen | A / D | Linker Stick ←→ | `<` / `>` in der Zeile |
+| Einbauen | F, LMB auf INSTALL | Y | INSTALL |
+| Andere Waffe | 1 / 2 | RB | – |
+| Schließen | Tab / Esc | B / Start | CLOSE |
+
+Mit der Maus kannst du alles direkt anklicken. Kostenwerte und Effekte stehen in `Source/DeadHour/Private/DHTypes.cpp` (`GMods`, `ApplyMods`).
+
+**Testen (nur Development-Build):** Der Konsolenbefehl `DHBench` oder der Startparameter `-DHBench` gibt dir 40 Schrott, 10 Holz und eine M4, stellt dich an die nächste Werkbank, entfernt Zombies in der Nähe und öffnet den Editor.
 
 ## Multiplayer (PvP)
 
@@ -81,6 +107,11 @@ Auf Linux/macOS: `Scripts/build.sh /pfad/zur/Engine Android`.
 Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 
 1. **Assets ins Projekt holen:** Öffne das Projekt im Editor und dann *Fenster → Fab* (früher Marketplace / Epic Launcher → Bibliothek → „Zum Projekt hinzufügen“). Die Assets landen in `Content/`.
+   Die aktuell eingestellten Assets holt `Scripts\ImportEpicAssets.ps1` in einem Rutsch, zum Beispiel nach einem frischen Klon (`Content/` ist nicht im Repo):
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File Scripts\ImportEpicAssets.ps1
+   ```
+   Das Skript kopiert Mannequin und Fahrzeuge aus den Engine-Templates, dazu die Fab-Packs aus dem Vault-Cache des Launchers. Danach führt es `Scripts/SetupAssets.py` aus, das die Zombie-Montage anlegt und die Material-Flags für instanzierte Gebäude setzt.
 2. **Zuweisen:** *Bearbeiten → Projekteinstellungen → Game → **Dead Hour Assets***:
 
 | Bereich | Feld | Was du auswählst |
@@ -91,19 +122,25 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Weapons | `Weapons` → Eintrag pro Waffe (Rifle, SMG, …) | Static oder Skeletal Mesh, Position in der Hand, `Muzzle Socket`, Schuss- und Nachlade-Sound |
 | Weapons | `Hit Marker Sound`, `Kill Confirm Sound` | Hitmarker-„Tick“ und Kill-Sound |
 | Zombies | `Zombie Meshes` (mehrere möglich), `Zombie Anim Class` | Zombie-Modelle und ihr Animation Blueprint, jeder Zombie bekommt zufällig eines davon |
+| Weapons | `Mod Visuals`, `Weapon Skins`, `Craft Sound` | Modelle der Anbauteile (Mesh und Socket an der Waffe), Lackierungen 1–3 (ersetzen Material-Slot 0), Werkbank-Sound |
 | Zombies | `Zombie Attack Montage`, `Zombie Growls`, `Zombie Attack Sound`, `Horde Start Sound` | Angriffsanimation und Sounds |
+| Zombies | `Zombie Tint Parameter`, `Zombie Tints` | Farbe für menschliche Modelle, damit sie infiziert aussehen (Mannequin: `Paint Tint`) |
 | World | `Building Meshes`, `Car Meshes` | Gebäude und Autowracks, sie werden automatisch auf die Grundstücke der Stadt skaliert |
 | World | `Container Meshes`, `Build Piece Meshes` | Modelle für Kisten, Müllcontainer usw. und für Barrikaden, Wände, Spikes und Sandsäcke |
+| World | `Workbench Mesh` | Modell der Werkbank (leer = Platzhalter-Tisch mit Schraubstock und Werkzeugwand) |
 
 **Aktuell eingestellt** (in `Config/DefaultGame.ini`). Fehlen die Assets, etwa nach einem frischen Klon, zeigt das Spiel einfach Platzhalter:
 
 | Was | Asset | Herkunft |
 |---|---|---|
-| Spieler / Zombies | `SKM_Manny_Simple`, `SKM_Quinn_Simple` mit `ABP_Unarmed` | UE-5.8-Mannequin (`/Game/Characters`, aus `Engine/Templates/TemplateResources`) |
+| Spieler / Zombies | `SKM_Manny_Simple`, `SKM_Quinn_Simple` mit `ABP_Unarmed`; Zombies grün / blutrot / grau eingefärbt | UE-5.8-Mannequin (`/Game/Characters`, aus `Engine/Templates/TemplateResources`) |
 | Zombie-Angriff | `AM_Zombie_Attack` (Montage aus `MM_Attack_01`) | `/Game/DeadHour/Anims` |
 | Waffen | AssaultRifle, SMG, Shotgun, Pistol, Mk11 (Sniper) mit MetaSound-Schüssen und Magazin-Sounds | FPS Multiplayer Template 6 (`/Game/FPS`) |
 | Gebäude | Warehouse, Tower, Tower_01, Tower_03, Background_Building_01 | FPS Multiplayer Template 6 |
 | Container / Bauteile | LargeBox, Dumpster, Medkit, AmmoBox / Container (Metallwand), Jersey Barrier (Sandsäcke) | FPS Multiplayer Template 6 |
+| Anbauteile / Lackierungen | RedDot, PrismScope, SniperScope, Suppressor, Laser / MI_Skin_01–03 | FPS Multiplayer Template 6 |
+| Autowracks | `SM_SportsCar`, `SM_Offroad_Body` (Karosserie ohne Räder) | UE-Fahrzeug-Template (`/Game/Vehicles`) |
+| Platzhalter | Werkbank, Holzbarrikade, Stachelfalle, Rucksack, Kofferraum | Formen aus der Engine, es gibt keine passenden Assets |
 
 Ebenfalls im Projekt, aber noch nicht zugewiesen: **FPS Weapon Pack Vol 2** (`/Game/FPSWeaponPackVol2`: KA5c, KA Val, SMG11, SMG90, Shot12, 1911). Diese Modelle zeigen entlang X, brauchen also Yaw 0 statt −90.
 
@@ -119,7 +156,7 @@ Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committ
 |---|---|
 | `DHGameMode` | 24h-Zyklus, Phasen, Respawn, Spawn-Schutz, Kill-Feed |
 | `DHCharacter` | FPS-Controller, Gunplay, Slide, Looten, Bauen, Tod mit Rucksack-Drop |
-| `DHTypes` | Waffen-Tabelle (Schaden, RPM, Rückstoß, Spread …), Items, Bauteile |
+| `DHTypes` | Waffen-Tabelle (Schaden, RPM, Rückstoß, Spread …), Anbauteile (`GMods`, `ApplyMods`), Items, Bauteile |
 | `DHSurvivalComponent` | Gesundheit, Hunger, Durst, Ausdauer, Blutung, Infektion |
 | `DHInventoryComponent` | Inventar mit Stapeln |
 | `DHLootContainer` | Kisten, Container, Kofferräume, Medizin- und Militärkisten mit Loot-Tabellen |
@@ -128,7 +165,8 @@ Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committ
 | `DHHordeDirector` | Umherstreifende Zombies am Tag, die Mitternachtshorde, Lärm-System (Schüsse locken an) |
 | `DHCityGenerator` | Prozedurale Stadt aus instanzierten Meshes |
 | `DHEnvironment` | Sonne und Mond, Himmel, Nebel (bei der Horde rot) |
-| `DHHUD` | Canvas-HUD und Touch-Buttons |
+| `DHHUD` | Canvas-HUD, Touch-Buttons und das Waffen-Editor-Panel |
+| `DHWorkbench` | Werkbank (Platzhalter-Tisch oder eigenes Modell) |
 | `DHAssetSettings` | Projekteinstellung „Dead Hour Assets“ für eigene Modelle, Animationen und Sounds |
 
 Die Waffenwerte änderst du in `Source/DeadHour/Private/DHTypes.cpp` (`GWeapons`).

@@ -2,6 +2,7 @@
 
 #include "DHEnvironment.h"
 #include "DHLootContainer.h"
+#include "DHWorkbench.h"
 #include "DHTypes.h"
 #include "DHAssetSettings.h"
 #include "Engine/StaticMesh.h"
@@ -160,6 +161,7 @@ void ADHCityGenerator::BuildGeometry()
 	};
 	LootSpots.Reset();
 	PlayerSpawnSpots.Reset();
+	WorkbenchSpots.Reset();
 
 	const float Pitch = BlockSize + StreetWidth;
 	const float Half = GetHalfExtent();
@@ -227,6 +229,8 @@ void ADHCityGenerator::BuildGeometry()
 				AddBox(MilitaryISM, BlockCenter + FVector(0, 0, 400.f), FVector(250.f, 250.f, 800.f));
 				LootSpots.Add({ FTransform(FRotator::ZeroRotator, BlockCenter + FVector(300.f, 0.f, 48.f)), (uint8)EDHContainer::Military });
 				LootSpots.Add({ FTransform(FRotator::ZeroRotator, BlockCenter + FVector(-300.f, 0.f, 48.f)), (uint8)EDHContainer::Medical });
+				// armory workbench next to the watchtower
+				WorkbenchSpots.Add(FTransform(FRotator::ZeroRotator, BlockCenter + FVector(0.f, -650.f, 20.f)));
 				continue;
 			}
 
@@ -247,6 +251,11 @@ void ADHCityGenerator::BuildGeometry()
 							AddCar(P, Rng.FRandRange(0.f, 360.f));
 						}
 						LootSpots.Add({ FTransform(FRotator(0.f, Rng.FRandRange(0.f, 360.f), 0.f), LotCenter + FVector(0.f, 0.f, 60.f)), (uint8)EDHContainer::Dumpster });
+						// some lots are makeshift garages with a workbench at the back
+						if (Rng.FRand() < 0.5f)
+						{
+							WorkbenchSpots.Add(FTransform(FRotator(0.f, 90.f * Rng.RandRange(0, 3), 0.f), LotCenter + FVector(-LotSize * 0.38f, 0.f, 0.f)));
+						}
 						continue;
 					}
 
@@ -336,6 +345,10 @@ void ADHCityGenerator::SpawnGameplayActors()
 	for (const FLootSpot& Spot : LootSpots)
 	{
 		ADHLootContainer::SpawnContainer(GetWorld(), (EDHContainer)Spot.Kind, Spot.Xform);
+	}
+	for (const FTransform& Spot : WorkbenchSpots)
+	{
+		ADHWorkbench::Spawn(GetWorld(), Spot);
 	}
 	FActorSpawnParameters P;
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;

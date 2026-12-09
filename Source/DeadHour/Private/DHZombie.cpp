@@ -9,6 +9,7 @@
 #include "DHAssetSettings.h"
 
 #include "Animation/AnimMontage.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Sound/SoundBase.h"
@@ -144,6 +145,18 @@ void ADHZombie::ApplyVisuals()
 			if (UClass* Anim = DHAssets::LoadClass(Art->ZombieAnimClass))
 			{
 				GetMesh()->SetAnimInstanceClass(Anim);
+			}
+		}
+		// human models get a sickly paint (same on every machine: picked by zombie type)
+		if (Art->ZombieTintParameter != NAME_None && Art->ZombieTints.Num() > 0)
+		{
+			const FLinearColor Tint = Art->ZombieTints[(int32)Type % Art->ZombieTints.Num()];
+			for (int32 i = 0; i < GetMesh()->GetNumMaterials(); ++i)
+			{
+				if (UMaterialInstanceDynamic* MID = GetMesh()->CreateDynamicMaterialInstance(i))
+				{
+					MID->SetVectorParameterValue(Art->ZombieTintParameter, Tint);
+				}
 			}
 		}
 		// primitive hitboxes stay for hit detection but are invisible

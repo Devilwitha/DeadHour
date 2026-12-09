@@ -14,6 +14,8 @@ struct FDHTouchButton
 	FString Label;
 	FVector2D Center;
 	float Radius;
+	/** Half size for rectangular buttons (editor panel); zero = square of Radius. */
+	FVector2D Extent = FVector2D::ZeroVector;
 };
 
 /** Canvas HUD (no UMG assets needed): crosshair, hit markers, vitals, clock, horde counter, touch buttons. */
@@ -37,8 +39,12 @@ protected:
 	void DrawPrompts(ADHCharacter* C, float W, float H, float S);
 	void DrawMessages(ADHPlayerController* PC, float W, float H, float S);
 	void DrawTouchButtons(ADHCharacter* C, float W, float H, float S);
+	void DrawWeaponEditor(ADHCharacter* C, float W, float H, float S);
+	void AddEditorButton(FName Action, float X, float Y, float BW, float BH);
 	void DrawBar(float X, float Y, float BW, float BH, float Pct, const FLinearColor& Color, const FString& Label, float S);
 	void DrawCenteredText(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale, bool bLarge = false);
 
 	TArray<FDHTouchButton> TouchButtons;
+	/** Clickable / touchable areas of the weapon editor panel, rebuilt every frame while it is open. */
+	TArray<FDHTouchButton> EditorButtons;
 };

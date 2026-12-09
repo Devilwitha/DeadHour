@@ -13,6 +13,7 @@ class USpotLightComponent;
 class UDHSurvivalComponent;
 class UDHInventoryComponent;
 class ADHLootContainer;
+class ADHWorkbench;
 
 /**
  * First person survivor.
@@ -52,12 +53,17 @@ public:
 	UPROPERTY(VisibleAnywhere, Category = "DH") USkeletalMeshComponent* FPWeaponSkeletal;
 	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* TPWeaponStatic;
 	UPROPERTY(VisibleAnywhere, Category = "DH") USkeletalMeshComponent* TPWeaponSkeletal;
+	/** Optic, muzzle and underbarrel attachments (first person / what others see). */
+	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* FPAttach[3];
+	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* TPAttach[3];
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "DH") UDHSurvivalComponent* Survival;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "DH") UDHInventoryComponent* Inventory;
 
 	// ---------------- Replicated state ----------------
 	UPROPERTY(ReplicatedUsing = OnRep_Weapons) EDHWeaponId Slots[2];
 	UPROPERTY(Replicated) int32 MagAmmo[2];
+	/** Workbench attachments per weapon slot. */
+	UPROPERTY(ReplicatedUsing = OnRep_Weapons) FDHWeaponMods Mods[2];
 	UPROPERTY(ReplicatedUsing = OnRep_Weapons) uint8 ActiveSlot = 0;
 	UPROPERTY(Replicated) bool bReloading = false;
 	UPROPERTY(Replicated) bool bSprinting = false;
@@ -84,6 +90,22 @@ public:
 	EDHBuildPiece GetBuildPiece() const { return BuildPiece; }
 	bool IsBuildPlacementValid() const { return bGhostValid; }
 	ADHLootContainer* GetFocusedLoot() const { return FocusedLoot; }
+	ADHWorkbench* GetFocusedBench() const { return FocusedBench; }
+
+	// ---------------- Weapon editor (workbench) ----------------
+	bool IsWeaponEditorOpen() const { return bEditorOpen; }
+	EDHModSlot GetEditorSlot() const { return EditorSlot; }
+	/** What the editor shows (installed parts with the selection previewed). */
+	const FDHWeaponMods& GetPreviewMods() const { return PreviewMods; }
+	const FDHWeaponMods& GetInstalledMods() const { return Mods[ActiveSlot < 2 ? ActiveSlot : 0]; }
+	EDHWeaponId GetActiveWeaponId() const { return Slots[ActiveSlot < 2 ? ActiveSlot : 0]; }
+	void OpenWeaponEditor();
+	void CloseWeaponEditor();
+	void EditorStepSlot(int32 Dir);
+	void EditorStepChoice(int32 Dir);
+	void EditorInstall();
+	/** Buttons of the editor panel (mouse click and touch): EdSlot<i>, EdPrev<i>, EdNext<i>, EdInstall, EdClose. */
+	void HandleEditorButton(FName Action);
 
 	void GiveStarterKit();
 	/** Server: picking up a weapon from loot. */
@@ -119,6 +141,7 @@ public:
 	void UseMedkit()   { RequestUseItem(EDHItem::Medkit); }
 	void UseAntibiotics() { RequestUseItem(EDHItem::Antibiotics); }
 	void UseBestHeal();
+	void CloseMenuPressed() { CloseWeaponEditor(); }
 
 protected:
 	// Axes
@@ -147,6 +170,10 @@ protected:
 	bool CanAffordPiece(EDHBuildPiece Piece) const;
 
 	void ApplyWeaponVisuals();
+	void ApplyAttachmentVisuals(bool bHasWeapon, bool bPrimitiveGun, float BodyLen, float BarrelLen);
+	void UpdateAttachment(UStaticMeshComponent* Comp, EDHMod Mod, bool bFirstPerson, bool bPrimitiveGun, float BodyLen, float BarrelLen);
+	void ApplySkin(uint8 Skin);
+	void ClickEditorAt(const FVector2D& ScreenPos);
 	void FinishReload();
 	void SpawnTracer(const FVector& Start, const FVector& End) const;
 	void ApplyCharacterArt();
@@ -171,6 +198,8 @@ protected:
 	UFUNCTION(Server, Reliable) void ServerBuild(EDHBuildPiece Piece, FVector_NetQuantize Location, float Yaw);
 	UFUNCTION(Server, Reliable) void ServerSetFlashlight(bool bOn);
 	UFUNCTION(Server, Reliable) void ServerCycleSpare();
+	UFUNCTION(Server, Reliable) void ServerInstallMod(uint8 WeaponSlot, EDHModSlot Slot, uint8 Value);
+	UFUNCTION(NetMulticast, Unreliable) void MulticastCraftFX();
 
 private:
 	// local-only gunplay state
@@ -201,6 +230,17 @@ private:
 	bool bGhostValid = false;
 
 	UPROPERTY() ADHLootContainer* FocusedLoot = nullptr;
+	UPROPERTY() ADHWorkbench* FocusedBench = nullptr;
+
+	// weapon editor (local)
+	bool bEditorOpen = false;
+	EDHModSlot EditorSlot = EDHModSlot::Optic;
+	FDHWeaponMods PreviewMods;
+	bool bNavHeldY = false;
+	bool bNavHeldX = false;
+	float InspectAlpha = 0.f;
+	/** CurrentWeapon() result: base stats with the active weapon's attachments. */
+	mutable FDHWeaponDef CachedWeapon;
 	FTimerHandle ReloadTimer;
 	bool bHasCustomBody = false;
 	bool bHasCustomWeapon = false;

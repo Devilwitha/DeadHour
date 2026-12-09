@@ -41,6 +41,155 @@ namespace DHData
 		return GBuilds[Index];
 	}
 
+	static const FDHModDef GMods[] =
+	{
+		// Name                  Slot                      Scrap Wood  Effect
+		{ TEXT("None"),          EDHModSlot::Optic,         0, 0, TEXT("") },
+		{ TEXT("Red Dot"),       EDHModSlot::Optic,         3, 0, TEXT("Tighter ADS spread, slight zoom") },
+		{ TEXT("Prism 2.5x"),    EDHModSlot::Optic,         5, 0, TEXT("2.5x zoom, accurate ADS, slower aim") },
+		{ TEXT("Sniper Scope"),  EDHModSlot::Optic,         8, 0, TEXT("High zoom, pinpoint ADS, slow aim") },
+		{ TEXT("Suppressor"),    EDHModSlot::Muzzle,        6, 0, TEXT("Zombies hear you from 1/3 the distance, -8% damage") },
+		{ TEXT("Laser"),         EDHModSlot::Underbarrel,   4, 0, TEXT("40% tighter hip-fire spread") },
+		{ TEXT("Extended Mag"),  EDHModSlot::Magazine,      4, 1, TEXT("+50% magazine, slower reload") },
+	};
+	static_assert(UE_ARRAY_COUNT(GMods) == (int32)EDHMod::MAX, "Mod table out of sync");
+
+	// placeholder paint when no WeaponSkins are set in Dead Hour Assets
+	static const FLinearColor GSkinColors[] =
+	{
+		FLinearColor(0.90f, 0.72f, 0.25f),  // 1 Gold
+		FLinearColor(0.49f, 0.03f, 0.0f),   // 2 Rust Red
+		FLinearColor(0.03f, 0.03f, 0.03f),  // 3 Blackout
+	};
+	// names match the FPS template's MI_Skin_01..03, the default WeaponSkins
+	static const TCHAR* GSkinNames[] = { TEXT("Factory"), TEXT("Gold"), TEXT("Rust Red"), TEXT("Blackout") };
+
+	const FDHModDef& GetMod(EDHMod Mod)
+	{
+		return GMods[FMath::Clamp((int32)Mod, 0, (int32)EDHMod::MAX - 1)];
+	}
+
+	int32 NumSkins()
+	{
+		return UE_ARRAY_COUNT(GSkinColors);
+	}
+
+	FLinearColor SkinColor(uint8 Skin, const FLinearColor& Factory)
+	{
+		return (Skin >= 1 && Skin <= NumSkins()) ? GSkinColors[Skin - 1] : Factory;
+	}
+
+	FString ModSlotName(EDHModSlot Slot)
+	{
+		switch (Slot)
+		{
+		case EDHModSlot::Optic:       return TEXT("Optic");
+		case EDHModSlot::Muzzle:      return TEXT("Muzzle");
+		case EDHModSlot::Underbarrel: return TEXT("Underbarrel");
+		case EDHModSlot::Magazine:    return TEXT("Magazine");
+		case EDHModSlot::Skin:        return TEXT("Paint");
+		default:                      return TEXT("?");
+		}
+	}
+
+	FString ModChoiceName(EDHModSlot Slot, uint8 Value)
+	{
+		if (Slot == EDHModSlot::Skin)
+		{
+			return Value < UE_ARRAY_COUNT(GSkinNames) ? GSkinNames[Value] : TEXT("?");
+		}
+		return GetMod((EDHMod)Value).Name;
+	}
+
+	bool CanMount(EDHWeaponId Weapon, EDHModSlot Slot, uint8 Value)
+	{
+		if (Weapon == EDHWeaponId::None)
+		{
+			return false;
+		}
+		if (Value == 0)
+		{
+			return true; // removing is always possible
+		}
+		if (Slot == EDHModSlot::Skin)
+		{
+			return Value <= NumSkins();
+		}
+		if (Value >= (uint8)EDHMod::MAX || GetMod((EDHMod)Value).Slot != Slot)
+		{
+			return false;
+		}
+		switch ((EDHMod)Value)
+		{
+		case EDHMod::PrismScope:  return Weapon != EDHWeaponId::Pistol;
+		case EDHMod::SniperScope: return Weapon == EDHWeaponId::Rifle || Weapon == EDHWeaponId::Sniper;
+		default:                  return true;
+		}
+	}
+
+	TArray<uint8> ModChoices(EDHWeaponId Weapon, EDHModSlot Slot)
+	{
+		TArray<uint8> Out;
+		const int32 Max = Slot == EDHModSlot::Skin ? NumSkins() + 1 : (int32)EDHMod::MAX;
+		for (int32 V = 0; V < Max; ++V)
+		{
+			if (CanMount(Weapon, Slot, (uint8)V))
+			{
+				Out.Add((uint8)V);
+			}
+		}
+		return Out;
+	}
+
+	void ModCost(EDHModSlot Slot, uint8 Value, int32& OutScrap, int32& OutWood)
+	{
+		OutScrap = OutWood = 0;
+		if (Value == 0)
+		{
+			return;
+		}
+		if (Slot == EDHModSlot::Skin)
+		{
+			OutScrap = 1;
+			return;
+		}
+		const FDHModDef& Def = GetMod((EDHMod)Value);
+		OutScrap = Def.Scrap;
+		OutWood = Def.Wood;
+	}
+
+	FDHWeaponDef ApplyMods(const FDHWeaponDef& Base, const FDHWeaponMods& Mods)
+	{
+		FDHWeaponDef W = Base;
+		if (W.Id == EDHWeaponId::None)
+		{
+			return W;
+		}
+		switch (Mods.Optic)
+		{
+		case EDHMod::RedDot:      W.AdsSpread *= 0.75f; W.AdsFov -= 4.f; break;
+		case EDHMod::PrismScope:  W.AdsSpread *= 0.6f;  W.AdsFov = FMath::Min(W.AdsFov, 38.f); W.AdsTime *= 1.15f; break;
+		case EDHMod::SniperScope: W.AdsSpread *= 0.3f;  W.AdsFov = FMath::Min(W.AdsFov * 0.6f, 22.f); W.AdsTime *= 1.3f; break;
+		default: break;
+		}
+		if (Mods.Muzzle == EDHMod::Suppressor)
+		{
+			W.NoiseRadius *= 0.33f;
+			W.Damage *= 0.92f;
+			W.Range *= 0.9f;
+		}
+		if (Mods.Underbarrel == EDHMod::Laser)
+		{
+			W.HipSpread *= 0.6f;
+		}
+		if (Mods.Magazine == EDHMod::ExtendedMag)
+		{
+			W.MagSize = FMath::CeilToInt(W.MagSize * 1.5f);
+			W.ReloadTime *= 1.15f;
+		}
+		return W;
+	}
+
 	FString ItemName(EDHItem Item)
 	{
 		switch (Item)
@@ -177,5 +326,31 @@ namespace DHAssets
 		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Comp->SetGenerateOverlapEvents(false);
 		Comp->SetCastShadow(false);
+	}
+}
+
+uint8 FDHWeaponMods::Get(EDHModSlot Slot) const
+{
+	switch (Slot)
+	{
+	case EDHModSlot::Optic:       return (uint8)Optic;
+	case EDHModSlot::Muzzle:      return (uint8)Muzzle;
+	case EDHModSlot::Underbarrel: return (uint8)Underbarrel;
+	case EDHModSlot::Magazine:    return (uint8)Magazine;
+	case EDHModSlot::Skin:        return Skin;
+	default:                      return 0;
+	}
+}
+
+void FDHWeaponMods::Set(EDHModSlot Slot, uint8 Value)
+{
+	switch (Slot)
+	{
+	case EDHModSlot::Optic:       Optic = (EDHMod)Value; break;
+	case EDHModSlot::Muzzle:      Muzzle = (EDHMod)Value; break;
+	case EDHModSlot::Underbarrel: Underbarrel = (EDHMod)Value; break;
+	case EDHModSlot::Magazine:    Magazine = (EDHMod)Value; break;
+	case EDHModSlot::Skin:        Skin = Value; break;
+	default: break;
 	}
 }

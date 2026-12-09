@@ -84,6 +84,54 @@ enum class EDHContainer : uint8
 	Bag
 };
 
+/** Weapon attachments, crafted at a workbench. */
+UENUM(BlueprintType)
+enum class EDHMod : uint8
+{
+	None,
+	RedDot,
+	PrismScope,
+	SniperScope,
+	Suppressor,
+	Laser,
+	ExtendedMag,
+	MAX UMETA(Hidden)
+};
+
+/** Where an attachment goes. Skin is not an EDHMod but a paint index. */
+UENUM(BlueprintType)
+enum class EDHModSlot : uint8
+{
+	Optic,
+	Muzzle,
+	Underbarrel,
+	Magazine,
+	Skin,
+	MAX UMETA(Hidden)
+};
+
+/** Attachments installed on one weapon. Lost when the weapon is dropped or swapped out. */
+USTRUCT(BlueprintType)
+struct FDHWeaponMods
+{
+	GENERATED_BODY()
+
+	UPROPERTY() EDHMod Optic = EDHMod::None;
+	UPROPERTY() EDHMod Muzzle = EDHMod::None;
+	UPROPERTY() EDHMod Underbarrel = EDHMod::None;
+	UPROPERTY() EDHMod Magazine = EDHMod::None;
+	/** 0 = factory finish, 1..N = WeaponSkins in Dead Hour Assets (or placeholder colors). */
+	UPROPERTY() uint8 Skin = 0;
+
+	/** Value of a slot as a number: the EDHMod for parts, the skin index for Skin. */
+	uint8 Get(EDHModSlot Slot) const;
+	void Set(EDHModSlot Slot, uint8 Value);
+	bool operator==(const FDHWeaponMods& O) const
+	{
+		return Optic == O.Optic && Muzzle == O.Muzzle && Underbarrel == O.Underbarrel && Magazine == O.Magazine && Skin == O.Skin;
+	}
+};
+
 USTRUCT(BlueprintType)
 struct FDHItemStack
 {
@@ -134,9 +182,30 @@ struct FDHBuildDef
 	bool bBlocksPath;
 };
 
+struct FDHModDef
+{
+	const TCHAR* Name;
+	EDHModSlot Slot;
+	int32 Scrap;
+	int32 Wood;
+	const TCHAR* Effect;   // one line for the workbench UI
+};
+
 namespace DHData
 {
 	DEADHOUR_API const FDHWeaponDef& GetWeapon(EDHWeaponId Id);
+	DEADHOUR_API const FDHModDef& GetMod(EDHMod Mod);
+	/** Every value a slot can take on this weapon, starting with "none" (0). */
+	DEADHOUR_API TArray<uint8> ModChoices(EDHWeaponId Weapon, EDHModSlot Slot);
+	DEADHOUR_API bool CanMount(EDHWeaponId Weapon, EDHModSlot Slot, uint8 Value);
+	DEADHOUR_API FString ModSlotName(EDHModSlot Slot);
+	DEADHOUR_API FString ModChoiceName(EDHModSlot Slot, uint8 Value);
+	/** Cost of putting Value into Slot (removing a part is free). */
+	DEADHOUR_API void ModCost(EDHModSlot Slot, uint8 Value, int32& OutScrap, int32& OutWood);
+	DEADHOUR_API int32 NumSkins();
+	DEADHOUR_API FLinearColor SkinColor(uint8 Skin, const FLinearColor& Factory);
+	/** Weapon stats with the attachments applied. */
+	DEADHOUR_API FDHWeaponDef ApplyMods(const FDHWeaponDef& Base, const FDHWeaponMods& Mods);
 	DEADHOUR_API const FDHBuildDef& GetBuild(EDHBuildPiece Piece);
 	DEADHOUR_API FString ItemName(EDHItem Item);
 	DEADHOUR_API EDHWeaponId WeaponFromItem(EDHItem Item);

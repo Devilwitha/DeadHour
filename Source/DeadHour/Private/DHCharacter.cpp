@@ -11,6 +11,8 @@
 #include "DHHordeDirector.h"
 #include "DHTracer.h"
 #include "DHAssetSettings.h"
+#include "DHWorkbench.h"
+#include "DHHUD.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -28,6 +30,8 @@
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 
 namespace
 {
@@ -164,6 +168,21 @@ ADHCharacter::ADHCharacter()
 	TPWeaponSkeletal->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	TPWeaponSkeletal->SetVisibility(false);
 
+	for (int32 i = 0; i < 3; ++i)
+	{
+		FPAttach[i] = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("FPAttach%d"), i));
+		FPAttach[i]->SetupAttachment(WeaponRoot);
+		FPAttach[i]->SetOnlyOwnerSee(true);
+		DHAssets::MakeVisualOnly(FPAttach[i]);
+		FPAttach[i]->SetVisibility(false);
+
+		TPAttach[i] = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("TPAttach%d"), i));
+		TPAttach[i]->SetupAttachment(GetMesh());
+		TPAttach[i]->SetOwnerNoSee(true);
+		DHAssets::MakeVisualOnly(TPAttach[i]);
+		TPAttach[i]->SetVisibility(false);
+	}
+
 	Survival = CreateDefaultSubobject<UDHSurvivalComponent>(TEXT("Survival"));
 	Inventory = CreateDefaultSubobject<UDHInventoryComponent>(TEXT("Inventory"));
 
@@ -194,6 +213,7 @@ void ADHCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ADHCharacter, Slots);
 	DOREPLIFETIME_CONDITION(ADHCharacter, MagAmmo, COND_OwnerOnly);
+	DOREPLIFETIME(ADHCharacter, Mods);
 	DOREPLIFETIME(ADHCharacter, ActiveSlot);
 	DOREPLIFETIME(ADHCharacter, bReloading);
 	DOREPLIFETIME_CONDITION(ADHCharacter, bSprinting, COND_SkipOwner);
@@ -242,11 +262,20 @@ void ADHCharacter::SetupPlayerInputComponent(UInputComponent* PIC)
 	PIC->BindAction(TEXT("Bandage"), IE_Pressed, this, &ADHCharacter::UseBandage);
 	PIC->BindAction(TEXT("Medkit"), IE_Pressed, this, &ADHCharacter::UseMedkit);
 	PIC->BindAction(TEXT("Antibiotics"), IE_Pressed, this, &ADHCharacter::UseAntibiotics);
+	PIC->BindAction(TEXT("CloseMenu"), IE_Pressed, this, &ADHCharacter::CloseMenuPressed);
 }
 
 void ADHCharacter::MoveForward(float Value)
 {
 	ForwardInput = Value;
+	if (bEditorOpen)
+	{
+		const bool bHeld = FMath::Abs(Value) > 0.5f;
+		if (bHeld && !bNavHeldY) EditorStepSlot(Value > 0.f ? -1 : 1); // forward = up the list
+		bNavHeldY = bHeld;
+		ForwardInput = 0.f;
+		return;
+	}
 	if (Value != 0.f && !bDead)
 	{
 		AddMovementInput(GetActorForwardVector(), Value);
@@ -256,6 +285,14 @@ void ADHCharacter::MoveForward(float Value)
 void ADHCharacter::MoveRight(float Value)
 {
 	RightInput = Value;
+	if (bEditorOpen)
+	{
+		const bool bHeld = FMath::Abs(Value) > 0.5f;
+		if (bHeld && !bNavHeldX) EditorStepChoice(Value > 0.f ? 1 : -1);
+		bNavHeldX = bHeld;
+		RightInput = 0.f;
+		return;
+	}
 	if (Value != 0.f && !bDead)
 	{
 		AddMovementInput(GetActorRightVector(), Value);
@@ -288,7 +325,7 @@ void ADHCharacter::LookUpRate(float Value)
 
 void ADHCharacter::AddLook(float YawDelta, float PitchDelta)
 {
-	if (!Controller || bDead || (YawDelta == 0.f && PitchDelta == 0.f))
+	if (!Controller || bDead || bEditorOpen || (YawDelta == 0.f && PitchDelta == 0.f))
 	{
 		return;
 	}
@@ -301,7 +338,7 @@ void ADHCharacter::AddLook(float YawDelta, float PitchDelta)
 
 void ADHCharacter::JumpPressed()
 {
-	if (!bDead)
+	if (!bDead && !bEditorOpen)
 	{
 		if (bIsCrouched) UnCrouch();
 		Jump();
@@ -315,7 +352,7 @@ void ADHCharacter::JumpReleased()
 
 void ADHCharacter::SprintPressed()
 {
-	if (bDead || Survival->Stamina < 10.f)
+	if (bDead || bEditorOpen || Survival->Stamina < 10.f)
 	{
 		return;
 	}
@@ -353,6 +390,11 @@ void ADHCharacter::CrouchPressed()
 {
 	if (bDead)
 	{
+		return;
+	}
+	if (bEditorOpen)
+	{
+		CloseWeaponEditor(); // gamepad B backs out of the menu
 		return;
 	}
 	if (bIsCrouched)
@@ -419,7 +461,7 @@ void ADHCharacter::ServerSetAim_Implementation(bool bNew)
 
 void ADHCharacter::AimPressed()
 {
-	if (bDead || bBuildMode)
+	if (bDead || bBuildMode || bEditorOpen)
 	{
 		return;
 	}
@@ -483,7 +525,8 @@ void ADHCharacter::Tick(float DeltaSeconds)
 	if (MuzzleFlashTimer > 0.f)
 	{
 		MuzzleFlashTimer -= DeltaSeconds;
-		MuzzleLight->SetIntensity(MuzzleFlashTimer > 0.f ? 6000.f : 0.f);
+		const bool bSuppressed = GetInstalledMods().Muzzle == EDHMod::Suppressor;
+		MuzzleLight->SetIntensity(MuzzleFlashTimer > 0.f && !bSuppressed ? 6000.f : 0.f);
 	}
 
 	if (IsLocallyControlled())
@@ -498,6 +541,10 @@ void ADHCharacter::Tick(float DeltaSeconds)
 		TickWeaponVisual(DeltaSeconds);
 		TickBuildGhost();
 		TickInteractTrace();
+		if (bEditorOpen && (GetActiveWeaponId() == EDHWeaponId::None || !ADHWorkbench::IsNearAny(GetWorld(), GetActorLocation())))
+		{
+			CloseWeaponEditor(); // walked away or lost the weapon
+		}
 	}
 }
 
@@ -565,6 +612,19 @@ void ADHCharacter::FirePressed()
 {
 	if (bDead)
 	{
+		return;
+	}
+	if (bEditorOpen)
+	{
+		// mouse click on the editor panel
+		float MX = 0.f, MY = 0.f;
+		if (APlayerController* PC = Cast<APlayerController>(GetController()))
+		{
+			if (PC->GetMousePosition(MX, MY))
+			{
+				ClickEditorAt(FVector2D(MX, MY));
+			}
+		}
 		return;
 	}
 	if (bBuildMode)
@@ -727,7 +787,7 @@ void ADHCharacter::SpawnTracer(const FVector& Start, const FVector& End) const
 void ADHCharacter::MeleePressed()
 {
 	const float Now = GetWorld()->GetTimeSeconds();
-	if (bDead || Now - LastMeleeTime < 0.7f)
+	if (bDead || bEditorOpen || Now - LastMeleeTime < 0.7f)
 	{
 		return;
 	}
@@ -803,6 +863,14 @@ void ADHCharacter::TickWeaponVisual(float DeltaSeconds)
 	{
 		Offset += FVector(0.f, 0.f, -30.f);
 	}
+	// Workbench: hold the gun up sideways so the attachments are visible
+	InspectAlpha = FMath::FInterpTo(InspectAlpha, bEditorOpen ? 1.f : 0.f, DeltaSeconds, 8.f);
+	if (InspectAlpha > 0.001f)
+	{
+		const float A = InspectAlpha * InspectAlpha * (3.f - 2.f * InspectAlpha);
+		Offset = FMath::Lerp(Offset, FVector(75.f, -14.f, -6.f), A); // left of the editor panel, whole gun in view
+		Rot = FMath::Lerp(Rot, FRotator(4.f, -72.f, 0.f), A);
+	}
 	WeaponRoot->SetRelativeLocation(Offset);
 	WeaponRoot->SetRelativeRotation(Rot);
 }
@@ -864,7 +932,47 @@ void ADHCharacter::PlayWeaponSound(bool bReload) const
 	if (const FDHWeaponVisual* V = UDHAssetSettings::Get()->FindWeapon(CurrentWeapon().Id))
 	{
 		USoundBase* Sound = DHAssets::Load(bReload ? V->ReloadSound : V->FireSound);
-		DHAssets::PlaySound3D(this, Sound, GetActorLocation(), bReload ? 1500.f : CurrentWeapon().NoiseRadius);
+		const bool bSuppressed = !bReload && GetInstalledMods().Muzzle == EDHMod::Suppressor;
+		DHAssets::PlaySound3D(this, Sound, GetActorLocation(), bReload ? 1500.f : CurrentWeapon().NoiseRadius, bSuppressed ? 0.45f : 1.f);
+	}
+}
+
+namespace
+{
+	/** Proportions of the placeholder gun built from engine shapes. */
+	void PrimitiveGunDims(EDHWeaponId Id, float& BodyLen, float& BarrelLen, float& MagH)
+	{
+		BodyLen = 0.45f; BarrelLen = 0.35f; MagH = 0.14f;
+		switch (Id)
+		{
+		case EDHWeaponId::Pistol:  BodyLen = 0.20f; BarrelLen = 0.08f; MagH = 0.10f; break;
+		case EDHWeaponId::SMG:     BodyLen = 0.32f; BarrelLen = 0.15f; MagH = 0.18f; break;
+		case EDHWeaponId::Shotgun: BodyLen = 0.50f; BarrelLen = 0.45f; MagH = 0.04f; break;
+		case EDHWeaponId::Sniper:  BodyLen = 0.60f; BarrelLen = 0.55f; MagH = 0.08f; break;
+		default: break;
+		}
+	}
+
+	/** Placeholder shape of an attachment, in "X = forward" space with the origin at its mount point. */
+	void PlaceholderAttachment(EDHMod Mod, EDHShape& Shape, FTransform& Xform, FLinearColor& Color)
+	{
+		Shape = EDHShape::Cube;
+		Color = FLinearColor(0.03f, 0.03f, 0.035f);
+		switch (Mod)
+		{
+		case EDHMod::RedDot:      Xform = FTransform(FRotator::ZeroRotator, FVector(0.f, 0.f, 2.5f), FVector(0.06f, 0.04f, 0.05f)); break;
+		case EDHMod::PrismScope:  Xform = FTransform(FRotator::ZeroRotator, FVector(0.f, 0.f, 3.5f), FVector(0.10f, 0.05f, 0.07f)); break;
+		case EDHMod::SniperScope: Shape = EDHShape::Cylinder; Xform = FTransform(FRotator(90.f, 0.f, 0.f), FVector(0.f, 0.f, 4.5f), FVector(0.05f, 0.05f, 0.26f)); break;
+		case EDHMod::Suppressor:  Shape = EDHShape::Cylinder; Xform = FTransform(FRotator(90.f, 0.f, 0.f), FVector(9.f, 0.f, 0.f), FVector(0.045f, 0.045f, 0.18f)); break;
+		case EDHMod::Laser:       Xform = FTransform(FRotator::ZeroRotator, FVector(0.f, 0.f, -2.f), FVector(0.08f, 0.03f, 0.03f)); Color = FLinearColor(0.6f, 0.05f, 0.05f); break;
+		default:                  Xform = FTransform::Identity; break;
+		}
+	}
+
+	FName DefaultSocket(int32 AttachIndex)
+	{
+		static const FName Names[3] = { TEXT("optic"), TEXT("muzzle"), TEXT("accessory") };
+		return Names[FMath::Clamp(AttachIndex, 0, 2)];
 	}
 }
 
@@ -900,32 +1008,157 @@ void ADHCharacter::ApplyWeaponVisuals()
 	GunMag->SetVisibility(bPrimitiveGun);
 	GunSight->SetVisibility(bPrimitiveGun);
 	ThirdPersonGun->SetVisibility(bHasWeapon && !(bHasCustomWeapon && bHasCustomBody));
-	if (!bPrimitiveGun)
+
+	float BodyLen, BarrelLen, MagH;
+	PrimitiveGunDims(W.Id, BodyLen, BarrelLen, MagH);
+	if (bPrimitiveGun)
 	{
+		GunBody->SetRelativeScale3D(FVector(BodyLen, 0.06f, 0.09f));
+		GunBody->SetRelativeLocation(FVector(BodyLen * 50.f - 10.f, 0.f, 0.f));
+		GunBarrel->SetRelativeScale3D(FVector(0.03f, 0.03f, BarrelLen));
+		GunBarrel->SetRelativeRotation(FRotator(-90.f, 0.f, 0.f));
+		GunBarrel->SetRelativeLocation(FVector(BodyLen * 100.f - 10.f + BarrelLen * 50.f, 0.f, 2.f));
+		// extended mag hangs lower
+		const float Mag = MagH * (W.MagSize > DHData::GetWeapon(W.Id).MagSize ? 1.6f : 1.f);
+		GunMag->SetRelativeScale3D(FVector(0.05f, 0.04f, Mag));
+		GunMag->SetRelativeLocation(FVector(BodyLen * 30.f, 0.f, -Mag * 50.f - 3.f));
+		GunSight->SetRelativeScale3D(W.Id == EDHWeaponId::Sniper ? FVector(0.22f, 0.04f, 0.04f) : FVector(0.04f, 0.02f, 0.03f));
+		GunSight->SetRelativeLocation(FVector(W.Id == EDHWeaponId::Sniper ? 15.f : 0.f, 0.f, 6.5f));
+		MuzzleLight->SetRelativeLocation(FVector(BodyLen * 100.f + BarrelLen * 100.f, 0.f, 2.f));
+		ThirdPersonGun->SetRelativeScale3D(FVector(BodyLen + BarrelLen, 0.06f, 0.1f));
+	}
+	ApplyAttachmentVisuals(bHasWeapon, bPrimitiveGun, BodyLen, BarrelLen);
+}
+
+void ADHCharacter::ApplyAttachmentVisuals(bool bHasWeapon, bool bPrimitiveGun, float BodyLen, float BarrelLen)
+{
+	// The owner sees the workbench preview while the editor is open, everyone else the installed parts
+	const FDHWeaponMods& FPMods = bEditorOpen ? PreviewMods : GetInstalledMods();
+	const FDHWeaponMods& TPMods = GetInstalledMods();
+	const EDHMod FPParts[3] = { FPMods.Optic, FPMods.Muzzle, FPMods.Underbarrel };
+	const EDHMod TPParts[3] = { TPMods.Optic, TPMods.Muzzle, TPMods.Underbarrel };
+	for (int32 i = 0; i < 3; ++i)
+	{
+		UpdateAttachment(FPAttach[i], bHasWeapon ? FPParts[i] : EDHMod::None, true, bPrimitiveGun, BodyLen, BarrelLen);
+		UpdateAttachment(TPAttach[i], bHasWeapon ? TPParts[i] : EDHMod::None, false, bPrimitiveGun, BodyLen, BarrelLen);
+	}
+	// the built-in iron sight makes room for an optic
+	if (bPrimitiveGun && FPMods.Optic != EDHMod::None)
+	{
+		GunSight->SetVisibility(false);
+	}
+	ApplySkin(bHasWeapon ? FPMods.Skin : 0);
+}
+
+void ADHCharacter::UpdateAttachment(UStaticMeshComponent* Comp, EDHMod Mod, bool bFirstPerson, bool bPrimitiveGun, float BodyLen, float BarrelLen)
+{
+	if (Mod == EDHMod::None)
+	{
+		Comp->SetVisibility(false);
 		return;
 	}
-
-	float BodyLen = 0.45f, BarrelLen = 0.35f, MagH = 0.14f;
-	switch (W.Id)
+	const int32 Index = (int32)DHData::GetMod(Mod).Slot; // Optic 0, Muzzle 1, Underbarrel 2
+	USceneComponent* Gun = nullptr;
+	if (bFirstPerson)
 	{
-	case EDHWeaponId::Pistol:  BodyLen = 0.20f; BarrelLen = 0.08f; MagH = 0.10f; break;
-	case EDHWeaponId::SMG:     BodyLen = 0.32f; BarrelLen = 0.15f; MagH = 0.18f; break;
-	case EDHWeaponId::Shotgun: BodyLen = 0.50f; BarrelLen = 0.45f; MagH = 0.04f; break;
-	case EDHWeaponId::Sniper:  BodyLen = 0.60f; BarrelLen = 0.55f; MagH = 0.08f; break;
-	default: break;
+		Gun = FPWeaponSkeletal->IsVisible() ? (USceneComponent*)FPWeaponSkeletal : (FPWeaponStatic->IsVisible() ? (USceneComponent*)FPWeaponStatic : nullptr);
 	}
-	GunBody->SetRelativeScale3D(FVector(BodyLen, 0.06f, 0.09f));
-	GunBody->SetRelativeLocation(FVector(BodyLen * 50.f - 10.f, 0.f, 0.f));
-	GunBarrel->SetRelativeScale3D(FVector(0.03f, 0.03f, BarrelLen));
-	GunBarrel->SetRelativeRotation(FRotator(-90.f, 0.f, 0.f));
-	GunBarrel->SetRelativeLocation(FVector(BodyLen * 100.f - 10.f + BarrelLen * 50.f, 0.f, 2.f));
-	GunMag->SetRelativeScale3D(FVector(0.05f, 0.04f, MagH));
-	GunMag->SetRelativeLocation(FVector(BodyLen * 30.f, 0.f, -MagH * 50.f - 3.f));
-	GunSight->SetRelativeScale3D(W.Id == EDHWeaponId::Sniper ? FVector(0.22f, 0.04f, 0.04f) : FVector(0.04f, 0.02f, 0.03f));
-	GunSight->SetRelativeLocation(FVector(W.Id == EDHWeaponId::Sniper ? 15.f : 0.f, 0.f, 6.5f));
-	MuzzleLight->SetRelativeLocation(FVector(BodyLen * 100.f + BarrelLen * 100.f, 0.f, 2.f));
-	DHAssets::Tint(GunBody, W.Color);
-	ThirdPersonGun->SetRelativeScale3D(FVector(BodyLen + BarrelLen, 0.06f, 0.1f));
+	else
+	{
+		Gun = TPWeaponSkeletal->IsVisible() ? (USceneComponent*)TPWeaponSkeletal : (TPWeaponStatic->IsVisible() ? (USceneComponent*)TPWeaponStatic : nullptr);
+		if (!Gun)
+		{
+			Comp->SetVisibility(false); // other players only see a box gun, skip tiny parts
+			return;
+		}
+	}
+
+	const FDHModVisual* Art = UDHAssetSettings::Get()->ModVisuals.Find(Mod);
+	UStaticMesh* Model = Art ? DHAssets::Load(Art->Mesh) : nullptr;
+	const FName Socket = (Art && Art->Socket != NAME_None) ? Art->Socket : DefaultSocket(Index);
+
+	if (Gun && Gun->DoesSocketExist(Socket))
+	{
+		Comp->AttachToComponent(Gun, FAttachmentTransformRules::SnapToTargetNotIncludingScale, Socket);
+		if (Model)
+		{
+			Comp->SetStaticMesh(Model);
+			Comp->EmptyOverrideMaterials();
+			Comp->SetRelativeTransform(Art->Offset);
+		}
+		else
+		{
+			// weapon sockets follow the weapon's axes: FPS template guns point along +Y
+			EDHShape Shape; FTransform Xform; FLinearColor Color;
+			PlaceholderAttachment(Mod, Shape, Xform, Color);
+			DHAssets::Setup(Comp, Shape, Color);
+			Comp->SetRelativeTransform(Xform * FTransform(FRotator(0.f, 90.f, 0.f)));
+		}
+		Comp->SetVisibility(true);
+		return;
+	}
+	if (bFirstPerson && bPrimitiveGun)
+	{
+		// mount points on the placeholder gun (WeaponRoot space, X forward)
+		FVector Mount;
+		switch (Index)
+		{
+		case 0:  Mount = FVector(BodyLen * 30.f, 0.f, 4.5f); break;
+		case 1:  Mount = FVector(BodyLen * 100.f - 10.f + BarrelLen * 100.f, 0.f, 2.f); break;
+		default: Mount = FVector(BodyLen * 60.f, 0.f, -4.5f); break;
+		}
+		EDHShape Shape; FTransform Xform; FLinearColor Color;
+		PlaceholderAttachment(Mod, Shape, Xform, Color);
+		Comp->AttachToComponent(WeaponRoot, FAttachmentTransformRules::KeepRelativeTransform);
+		if (Model)
+		{
+			Comp->SetStaticMesh(Model);
+			Comp->EmptyOverrideMaterials();
+			Comp->SetRelativeTransform(Art->Offset * FTransform(FRotator(0.f, -90.f, 0.f), Mount)); // Y-forward model on an X-forward gun
+		}
+		else
+		{
+			DHAssets::Setup(Comp, Shape, Color);
+			Comp->SetRelativeTransform(Xform * FTransform(Mount));
+		}
+		Comp->SetVisibility(true);
+		return;
+	}
+	Comp->SetVisibility(false);
+}
+
+void ADHCharacter::ApplySkin(uint8 Skin)
+{
+	const FDHWeaponDef& W = CurrentWeapon();
+	if (!bHasCustomWeapon)
+	{
+		DHAssets::Tint(GunBody, DHData::SkinColor(Skin, W.Color));
+		return;
+	}
+	const TArray<TSoftObjectPtr<UMaterialInterface>>& Skins = UDHAssetSettings::Get()->WeaponSkins;
+	UMaterialInterface* SkinMat = Skins.IsValidIndex(Skin - 1) ? DHAssets::Load(Skins[Skin - 1]) : nullptr;
+	UMeshComponent* Comps[4] = { FPWeaponSkeletal, TPWeaponSkeletal, FPWeaponStatic, TPWeaponStatic };
+	for (UMeshComponent* C : Comps)
+	{
+		C->EmptyOverrideMaterials();
+		if (Skin == 0 || C->GetNumMaterials() == 0)
+		{
+			continue;
+		}
+		if (SkinMat)
+		{
+			C->SetMaterial(0, SkinMat);
+		}
+		else if (UMaterialInterface* Base = C->GetMaterial(0))
+		{
+			// no skin material set: tint the existing paint (FPS template: "Base Color")
+			UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Base, C);
+			const FLinearColor Color = DHData::SkinColor(Skin, W.Color);
+			MID->SetVectorParameterValue(TEXT("Base Color"), Color);
+			MID->SetVectorParameterValue(TEXT("Color"), Color);
+			C->SetMaterial(0, MID);
+		}
+	}
 }
 
 void ADHCharacter::OnRep_Weapons()
@@ -939,7 +1172,9 @@ void ADHCharacter::OnRep_Weapons()
 
 const FDHWeaponDef& ADHCharacter::CurrentWeapon() const
 {
-	return DHData::GetWeapon(Slots[ActiveSlot < 2 ? ActiveSlot : 0]);
+	const uint8 S = ActiveSlot < 2 ? ActiveSlot : 0;
+	CachedWeapon = DHData::ApplyMods(DHData::GetWeapon(Slots[S]), Mods[S]);
+	return CachedWeapon;
 }
 
 int32 ADHCharacter::ReserveAmmo() const
@@ -961,7 +1196,7 @@ float ADHCharacter::GetReloadProgress() const
 void ADHCharacter::ReloadPressed()
 {
 	const FDHWeaponDef& W = CurrentWeapon();
-	if (bDead || bReloading || W.Id == EDHWeaponId::None || MagAmmo[ActiveSlot] >= W.MagSize || ReserveAmmo() <= 0)
+	if (bDead || bEditorOpen || bReloading || W.Id == EDHWeaponId::None || MagAmmo[ActiveSlot] >= W.MagSize || ReserveAmmo() <= 0)
 	{
 		return;
 	}
@@ -1002,6 +1237,7 @@ void ADHCharacter::SelectSlot(uint8 Slot)
 		return;
 	}
 	ActiveSlot = Slot; // predicted
+	PreviewMods = Mods[Slot];
 	LastFireTime = GetWorld()->GetTimeSeconds() - 60.f / CurrentWeapon().RPM + 0.35f; // swap delay
 	ApplyWeaponVisuals();
 	ServerSelectSlot(Slot);
@@ -1047,6 +1283,7 @@ void ADHCharacter::ServerCycleSpare_Implementation()
 	Inventory->Remove(Spare, 1);
 	Slots[ActiveSlot] = DHData::WeaponFromItem(Spare);
 	MagAmmo[ActiveSlot] = 0;
+	Mods[ActiveSlot] = FDHWeaponMods(); // the stored weapon is just an item, its attachments are lost
 	ApplyWeaponVisuals();
 	if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
 	{
@@ -1071,6 +1308,7 @@ void ADHCharacter::ReceiveWeapon(EDHWeaponId Id)
 		{
 			Slots[i] = Id;
 			MagAmmo[i] = W.MagSize / 2;
+			Mods[i] = FDHWeaponMods();
 			ApplyWeaponVisuals();
 			return;
 		}
@@ -1086,6 +1324,7 @@ void ADHCharacter::GiveStarterKit()
 	Slots[1] = EDHWeaponId::None;
 	MagAmmo[0] = DHData::GetWeapon(EDHWeaponId::Pistol).MagSize;
 	MagAmmo[1] = 0;
+	Mods[0] = Mods[1] = FDHWeaponMods();
 	ActiveSlot = 0;
 	Inventory->Add(EDHItem::AmmoPistol, 16);
 	Inventory->Add(EDHItem::Food, 1);
@@ -1144,6 +1383,7 @@ void ADHCharacter::ServerUseItem_Implementation(EDHItem Item)
 void ADHCharacter::TickInteractTrace()
 {
 	FocusedLoot = nullptr;
+	FocusedBench = nullptr;
 	FHitResult Hit;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(DHInteract), false, this);
 	const FVector Start = Camera->GetComponentLocation();
@@ -1154,12 +1394,27 @@ void ADHCharacter::TickInteractTrace()
 		{
 			FocusedLoot = Loot;
 		}
+		FocusedBench = Cast<ADHWorkbench>(Hit.GetActor());
 	}
 }
 
 void ADHCharacter::InteractPressed()
 {
-	if (!bDead && FocusedLoot)
+	if (bDead)
+	{
+		return;
+	}
+	if (bEditorOpen)
+	{
+		EditorInstall();
+		return;
+	}
+	if (FocusedBench)
+	{
+		OpenWeaponEditor();
+		return;
+	}
+	if (FocusedLoot)
 	{
 		ServerInteract(FocusedLoot);
 	}
@@ -1172,6 +1427,182 @@ void ADHCharacter::ServerInteract_Implementation(ADHLootContainer* Container)
 		return;
 	}
 	Container->LootBy(this);
+}
+
+// ============================================================================
+// Weapon editor (workbench)
+// ============================================================================
+
+void ADHCharacter::OpenWeaponEditor()
+{
+	ADHPlayerController* PC = Cast<ADHPlayerController>(GetController());
+	if (bDead || bEditorOpen || !PC)
+	{
+		return;
+	}
+	if (GetActiveWeaponId() == EDHWeaponId::None)
+	{
+		PC->PushMessage(TEXT("Equip a weapon to modify it"), FLinearColor(1.f, 0.6f, 0.4f));
+		return;
+	}
+	if (bBuildMode)
+	{
+		ToggleBuildMode();
+	}
+	if (bAiming)
+	{
+		bAimToggled = false;
+		AimReleased();
+	}
+	StopSprintInternal();
+	bTriggerHeld = false;
+	bEditorOpen = true;
+	bNavHeldX = bNavHeldY = true; // ignore the stick until it is released once
+	PreviewMods = GetInstalledMods();
+
+	PC->SetShowMouseCursor(true);
+	FInputModeGameAndUI Mode;
+	Mode.SetHideCursorDuringCapture(false);
+	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	PC->SetInputMode(Mode);
+	ApplyWeaponVisuals();
+}
+
+void ADHCharacter::CloseWeaponEditor()
+{
+	if (!bEditorOpen)
+	{
+		return;
+	}
+	bEditorOpen = false;
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		PC->SetShowMouseCursor(false);
+		PC->SetInputMode(FInputModeGameOnly());
+	}
+	ApplyWeaponVisuals(); // back to the installed parts
+}
+
+void ADHCharacter::EditorStepSlot(int32 Dir)
+{
+	const int32 Num = (int32)EDHModSlot::MAX;
+	EditorSlot = (EDHModSlot)(((int32)EditorSlot + Dir + Num) % Num);
+}
+
+void ADHCharacter::EditorStepChoice(int32 Dir)
+{
+	const TArray<uint8> Choices = DHData::ModChoices(GetActiveWeaponId(), EditorSlot);
+	if (Choices.Num() == 0)
+	{
+		return;
+	}
+	const int32 Current = FMath::Max(0, Choices.IndexOfByKey(PreviewMods.Get(EditorSlot)));
+	PreviewMods.Set(EditorSlot, Choices[(Current + Dir + Choices.Num()) % Choices.Num()]);
+	ApplyWeaponVisuals();
+}
+
+void ADHCharacter::EditorInstall()
+{
+	const uint8 Value = PreviewMods.Get(EditorSlot);
+	if (bEditorOpen && Value != GetInstalledMods().Get(EditorSlot))
+	{
+		ServerInstallMod(ActiveSlot, EditorSlot, Value);
+	}
+}
+
+void ADHCharacter::HandleEditorButton(FName Action)
+{
+	if (!bEditorOpen)
+	{
+		return;
+	}
+	const FString A = Action.ToString();
+	auto RowOf = [&A](const TCHAR* Prefix) { return FCString::Atoi(*A.RightChop(FCString::Strlen(Prefix))); };
+	if (A == TEXT("EdInstall"))            { EditorInstall(); }
+	else if (A == TEXT("EdClose"))         { CloseWeaponEditor(); }
+	else if (A == TEXT("EdUp"))            { EditorStepSlot(-1); }
+	else if (A == TEXT("EdDown"))          { EditorStepSlot(1); }
+	else if (A.StartsWith(TEXT("EdSlot"))) { EditorSlot = (EDHModSlot)FMath::Clamp(RowOf(TEXT("EdSlot")), 0, (int32)EDHModSlot::MAX - 1); }
+	else if (A.StartsWith(TEXT("EdPrev"))) { EditorSlot = (EDHModSlot)FMath::Clamp(RowOf(TEXT("EdPrev")), 0, (int32)EDHModSlot::MAX - 1); EditorStepChoice(-1); }
+	else if (A.StartsWith(TEXT("EdNext"))) { EditorSlot = (EDHModSlot)FMath::Clamp(RowOf(TEXT("EdNext")), 0, (int32)EDHModSlot::MAX - 1); EditorStepChoice(1); }
+}
+
+void ADHCharacter::ClickEditorAt(const FVector2D& ScreenPos)
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	ADHHUD* HUD = PC ? Cast<ADHHUD>(PC->GetHUD()) : nullptr;
+	if (HUD)
+	{
+		const FName Action = HUD->HitTestTouchButton(ScreenPos);
+		if (Action != NAME_None)
+		{
+			HandleEditorButton(Action);
+		}
+	}
+}
+
+void ADHCharacter::ServerInstallMod_Implementation(uint8 WeaponSlot, EDHModSlot Slot, uint8 Value)
+{
+	ADHPlayerController* PC = Cast<ADHPlayerController>(GetController());
+	auto Notify = [PC](const FString& Msg, const FLinearColor& Color) { if (PC) PC->ClientNotify(Msg, Color); };
+	if (bDead || WeaponSlot > 1 || Slot >= EDHModSlot::MAX)
+	{
+		return;
+	}
+	const EDHWeaponId Weapon = Slots[WeaponSlot];
+	if (!ADHWorkbench::IsNearAny(GetWorld(), GetActorLocation()))
+	{
+		Notify(TEXT("You need to stand at a workbench"), FLinearColor(1.f, 0.5f, 0.4f));
+		return;
+	}
+	if (!DHData::CanMount(Weapon, Slot, Value) || Mods[WeaponSlot].Get(Slot) == Value)
+	{
+		return;
+	}
+	int32 Scrap = 0, Wood = 0;
+	DHData::ModCost(Slot, Value, Scrap, Wood);
+	if (!Inventory->Has(EDHItem::Scrap, Scrap) || !Inventory->Has(EDHItem::Wood, Wood))
+	{
+		Notify(FString::Printf(TEXT("Not enough materials: needs %d scrap, %d wood"), Scrap, Wood), FLinearColor(1.f, 0.5f, 0.4f));
+		return;
+	}
+	Inventory->Remove(EDHItem::Scrap, Scrap);
+	Inventory->Remove(EDHItem::Wood, Wood);
+
+	const uint8 Old = Mods[WeaponSlot].Get(Slot);
+	Mods[WeaponSlot].Set(Slot, Value);
+
+	// a smaller magazine gives the extra rounds back
+	const FDHWeaponDef Modded = DHData::ApplyMods(DHData::GetWeapon(Weapon), Mods[WeaponSlot]);
+	if (MagAmmo[WeaponSlot] > Modded.MagSize)
+	{
+		Inventory->Add(Modded.AmmoItem, MagAmmo[WeaponSlot] - Modded.MagSize);
+		MagAmmo[WeaponSlot] = Modded.MagSize;
+	}
+	ApplyWeaponVisuals();
+	MulticastCraftFX();
+
+	const FString Weap = DHData::GetWeapon(Weapon).Name;
+	if (Value == 0)
+	{
+		Notify(FString::Printf(TEXT("Removed %s from %s"), *DHData::ModChoiceName(Slot, Old), *Weap), FLinearColor::White);
+	}
+	else
+	{
+		Notify(FString::Printf(TEXT("%s: %s installed"), *Weap, *DHData::ModChoiceName(Slot, Value)), FLinearColor(0.6f, 1.f, 0.6f));
+	}
+}
+
+void ADHCharacter::MulticastCraftFX_Implementation()
+{
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		DHAssets::PlaySound3D(this, DHAssets::Load(UDHAssetSettings::Get()->CraftSound), GetActorLocation(), 1500.f);
+	}
+	if (IsLocallyControlled())
+	{
+		KickBack = 4.f; // small jolt of the held gun
+	}
 }
 
 void ADHCharacter::ToggleFlashlight()
@@ -1198,7 +1629,7 @@ void ADHCharacter::OnRep_Flashlight()
 
 void ADHCharacter::ToggleBuildMode()
 {
-	if (bDead)
+	if (bDead || bEditorOpen)
 	{
 		return;
 	}
@@ -1385,6 +1816,7 @@ void ADHCharacter::Die(AController* Killer)
 	}
 	Inventory->Items.Reset();
 	Slots[0] = Slots[1] = EDHWeaponId::None;
+	Mods[0] = Mods[1] = FDHWeaponMods();
 
 	AController* MyController = GetController();
 	if (ADHGameMode* GM = GetWorld()->GetAuthGameMode<ADHGameMode>())
@@ -1417,6 +1849,7 @@ void ADHCharacter::OnRep_Dead()
 	BuildGhost->SetHiddenInGame(true);
 	Flashlight->SetIntensity(0.f);
 	MuzzleLight->SetIntensity(0.f);
+	CloseWeaponEditor();
 	ApplyWeaponVisuals();
 	if (bHasCustomBody)
 	{

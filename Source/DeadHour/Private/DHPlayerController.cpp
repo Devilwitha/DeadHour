@@ -2,6 +2,11 @@
 
 #include "DHCharacter.h"
 #include "DHHUD.h"
+#include "DHInventoryComponent.h"
+#include "DHWorkbench.h"
+#include "DHZombie.h"
+#include "EngineUtils.h"
+#include "TimerManager.h"
 #include "DHAssetSettings.h"
 #include "Sound/SoundBase.h"
 #include "Kismet/GameplayStatics.h"
@@ -22,6 +27,13 @@ void ADHPlayerController::BeginPlay()
 		FInputModeGameOnly Mode;
 		SetInputMode(Mode);
 		bShowMouseCursor = false;
+#if !UE_BUILD_SHIPPING
+		// "-DHBench" on the command line: jump straight into the weapon editor (testing)
+		if (FParse::Param(FCommandLine::Get(), TEXT("DHBench")))
+		{
+			GetWorldTimerManager().SetTimer(CheatTimer, this, &ADHPlayerController::DHBench, 3.f, false);
+		}
+#endif
 	}
 }
 
@@ -61,6 +73,11 @@ void ADHPlayerController::DispatchTouchAction(FName Action, bool bPressed)
 	ADHCharacter* Char = Cast<ADHCharacter>(GetPawn());
 	if (!Char)
 	{
+		return;
+	}
+	if (Action.ToString().StartsWith(TEXT("Ed")))
+	{
+		if (bPressed) Char->HandleEditorButton(Action); // weapon editor panel
 		return;
 	}
 	if (Action == TEXT("Fire"))        { bPressed ? Char->FirePressed() : Char->FireReleased(); return; }
@@ -124,4 +141,75 @@ void ADHPlayerController::Host()
 void ADHPlayerController::Join(const FString& Address)
 {
 	ClientTravel(Address, TRAVEL_Absolute);
+}
+
+void ADHPlayerController::DHBench()
+{
+#if !UE_BUILD_SHIPPING
+	CheatRetries = 0;
+	ServerCheatBench();
+#endif
+}
+
+void ADHPlayerController::ServerCheatBench_Implementation()
+{
+#if !UE_BUILD_SHIPPING
+	ADHCharacter* Char = Cast<ADHCharacter>(GetPawn());
+	ADHWorkbench* Best = nullptr;
+	if (Char)
+	{
+		float BestDist = TNumericLimits<float>::Max();
+		for (TActorIterator<ADHWorkbench> It(GetWorld()); It; ++It)
+		{
+			const float D = FVector::Dist(It->GetActorLocation(), Char->GetActorLocation());
+			if (D < BestDist) { BestDist = D; Best = *It; }
+		}
+	}
+	if (!Char || !Best)
+	{
+		// still spawning (e.g. when run from -ExecCmds at startup): try again shortly
+		if (++CheatRetries < 20)
+		{
+			GetWorldTimerManager().SetTimer(CheatTimer, this, &ADHPlayerController::ServerCheatBench_Implementation, 1.f, false);
+		}
+		return;
+	}
+	Char->Inventory->Add(EDHItem::Scrap, 40);
+	Char->Inventory->Add(EDHItem::Wood, 10);
+	Char->Inventory->Add(EDHItem::AmmoRifle, 60);
+	Char->ReceiveWeapon(EDHWeaponId::Rifle);
+	// stand in front of the bench (its tool board is on the -Y side), facing it
+	const FVector Front = Best->GetActorRightVector();
+	const FVector Loc = Best->GetActorLocation() + Front * 140.f + FVector(0.f, 0.f, 50.f);
+	const FRotator Face = (-Front).Rotation() + FRotator(-25.f, 0.f, 0.f);
+	Char->TeleportTo(Loc, FRotator(0.f, Face.Yaw, 0.f));
+	// clear infected around the bench so testing the editor isn't interrupted
+	for (TActorIterator<ADHZombie> It(GetWorld()); It; ++It)
+	{
+		if (FVector::Dist(It->GetActorLocation(), Loc) < 6000.f)
+		{
+			It->Destroy();
+		}
+	}
+	ClientSetRotation(Face);
+	ClientOpenWeaponEditor();
+#endif
+}
+
+void ADHPlayerController::ClientOpenWeaponEditor_Implementation()
+{
+#if !UE_BUILD_SHIPPING
+	FTimerHandle Handle;
+	GetWorldTimerManager().SetTimer(Handle, [this]()
+	{
+		if (ADHCharacter* Char = Cast<ADHCharacter>(GetPawn()))
+		{
+			if (Char->Slots[1] != EDHWeaponId::None)
+			{
+				Char->SelectSlot1();
+			}
+			Char->OpenWeaponEditor();
+		}
+	}, 0.4f, false);
+#endif
 }
