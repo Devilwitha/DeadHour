@@ -1,6 +1,6 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "5.4",
+	"EngineAssociation": "5.8",
 	"Category": "",
 	"Description": "Dead Hour - PvP looting by day, base building at dusk, zombie hordes at midnight.",
 	"Modules": [
@@ -8,8 +8,24 @@
 			"Name": "DeadHour",
 			"Type": "Runtime",
 			"LoadingPhase": "Default",
-			"AdditionalDependencies": [ "Engine", "AIModule" ]
+			"AdditionalDependencies": [
+				"Engine",
+				"AIModule"
+			]
 		}
 	],
-	"TargetPlatforms": [ "Windows", "Android", "Linux" ]
+	"TargetPlatforms": [
+		"Windows",
+		"Android",
+		"Linux"
+	],
+	"Plugins": [
+		{
+			"Name": "PythonScriptPlugin",
+			"Enabled": true,
+			"TargetAllowList": [
+				"Editor"
+			]
+		}
+	]
 }

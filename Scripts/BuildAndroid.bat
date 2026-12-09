@@ -1,10 +1,10 @@
 @echo off
 REM Builds an Android APK (arm64, data inside the APK) into Build\Android
 REM Requires Android Studio + SDK/NDK set up as described in README (Turnkey: "Platforms > Android > Install SDK").
-REM Usage: Scripts\BuildAndroid.bat "C:\Program Files\Epic Games\UE_5.4"
+REM Usage: Scripts\BuildAndroid.bat "C:\Program Files\Epic Games\UE_5.8"
 setlocal
 set UE_ROOT=%~1
-if "%UE_ROOT%"=="" set UE_ROOT=C:\Program Files\Epic Games\UE_5.4
+if "%UE_ROOT%"=="" set UE_ROOT=C:\Program Files\Epic Games\UE_5.8
 set PROJECT=%~dp0..\DeadHour.uproject
 set OUT=%~dp0..\Build\Android
 

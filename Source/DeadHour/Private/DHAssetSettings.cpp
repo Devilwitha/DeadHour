@@ -31,16 +31,22 @@ namespace DHAssets
 		}
 		const FBox Box = Mesh->GetBoundingBox();
 		const FVector Extent = Box.GetSize().ComponentMax(FVector(1.f));
-		FVector Scale = Size / Extent;
+		// Stretched pieces (walls, barriers) are turned 90 degrees when the model's long side
+		// runs across the target's long side, so a Y-long barrier still fills an X-long wall.
+		const bool bTurn = !bUniform && ((Extent.X > Extent.Y) != (Size.X > Size.Y));
+		const FVector LocalTarget = bTurn ? FVector(Size.Y, Size.X, Size.Z) : Size;
+		FVector Scale = LocalTarget / Extent;
 		if (bUniform)
 		{
 			const float S = FMath::Min(Scale.X, Scale.Y);
 			Scale = FVector(S);
 		}
-		const FVector Center = Box.GetCenter();
+		const FQuat Rot = bTurn ? FRotator(0.f, 90.f, 0.f).Quaternion() : FQuat::Identity;
 		// move the mesh so its bounds' bottom-center is at the origin
-		const FVector Offset(-Center.X * Scale.X, -Center.Y * Scale.Y, -Box.Min.Z * Scale.Z);
-		return FTransform(FQuat::Identity, Offset, Scale);
+		const FVector Center = Box.GetCenter();
+		FVector Offset = -Rot.RotateVector(FVector(Center.X * Scale.X, Center.Y * Scale.Y, 0.f));
+		Offset.Z = -Box.Min.Z * Scale.Z;
+		return FTransform(Rot, Offset, Scale);
 	}
 
 	void PlaySound3D(const UObject* WorldContext, USoundBase* Sound, const FVector& Location, float FalloffDistance, float Volume)

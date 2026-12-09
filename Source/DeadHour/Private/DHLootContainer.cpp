@@ -14,7 +14,7 @@ ADHLootContainer::ADHLootContainer()
 {
 	bReplicates = true;
 	PrimaryActorTick.bCanEverTick = false;
-	NetCullDistanceSquared = FMath::Square(15000.f);
+	SetNetCullDistanceSquared(FMath::Square(15000.f));
 
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
 	RootComponent = Mesh;

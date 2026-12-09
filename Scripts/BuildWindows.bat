@@ -1,9 +1,9 @@
 @echo off
 REM Builds a packaged Windows game (DeadHour.exe) into Build\Windows
-REM Usage: Scripts\BuildWindows.bat "C:\Program Files\Epic Games\UE_5.4"
+REM Usage: Scripts\BuildWindows.bat "C:\Program Files\Epic Games\UE_5.8"
 setlocal
 set UE_ROOT=%~1
-if "%UE_ROOT%"=="" set UE_ROOT=C:\Program Files\Epic Games\UE_5.4
+if "%UE_ROOT%"=="" set UE_ROOT=C:\Program Files\Epic Games\UE_5.8
 set PROJECT=%~dp0..\DeadHour.uproject
 set OUT=%~dp0..\Build\Windows
 

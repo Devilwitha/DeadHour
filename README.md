@@ -56,7 +56,7 @@ Der erste Befehl startet einen Host, der zweite verbindet sich mit der IP des Ho
 ## Bauen: EXE und APK
 
 ### Voraussetzungen
-1. **Unreal Engine 5.4** (Epic Games Launcher) mit **Visual Studio 2022** (Workload „Spieleentwicklung mit C++“).
+1. **Unreal Engine 5.8** (Epic Games Launcher) mit **Visual Studio 2022** (Workload „Spieleentwicklung mit C++“).
 2. Für Android: **Android Studio**, dann in UE *Plattformen → Android → SDK installieren* (Turnkey) oder `Engine\Extras\Android\SetupAndroid.bat`. Die Android-SDK-Lizenz einmal im Editor akzeptieren: *Projekteinstellungen → Android → Accept SDK License*.
 
 ### Im Editor
@@ -64,11 +64,11 @@ Rechtsklick auf `DeadHour.uproject` → *Generate Visual Studio project files*. 
 
 ### Per Skript
 ```bat
-Scripts\BuildWindows.bat "C:\Program Files\Epic Games\UE_5.4"
+Scripts\BuildWindows.bat "C:\Program Files\Epic Games\UE_5.8"
 ```
 Das legt `Build\Windows\Windows\DeadHour.exe` an.
 ```bat
-Scripts\BuildAndroid.bat "C:\Program Files\Epic Games\UE_5.4"
+Scripts\BuildAndroid.bat "C:\Program Files\Epic Games\UE_5.8"
 ```
 Das legt `Build\Android\...\DeadHour-arm64.apk` an. Die APK enthält alle Daten (`bPackageDataInsideApk`).
 Auf Linux/macOS: `Scripts/build.sh /pfad/zur/Engine Android`.
@@ -94,6 +94,18 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Zombies | `Zombie Attack Montage`, `Zombie Growls`, `Zombie Attack Sound`, `Horde Start Sound` | Angriffsanimation und Sounds |
 | World | `Building Meshes`, `Car Meshes` | Gebäude und Autowracks, sie werden automatisch auf die Grundstücke der Stadt skaliert |
 | World | `Container Meshes`, `Build Piece Meshes` | Modelle für Kisten, Müllcontainer usw. und für Barrikaden, Wände, Spikes und Sandsäcke |
+
+**Aktuell eingestellt** (in `Config/DefaultGame.ini`). Fehlen die Assets, etwa nach einem frischen Klon, zeigt das Spiel einfach Platzhalter:
+
+| Was | Asset | Herkunft |
+|---|---|---|
+| Spieler / Zombies | `SKM_Manny_Simple`, `SKM_Quinn_Simple` mit `ABP_Unarmed` | UE-5.8-Mannequin (`/Game/Characters`, aus `Engine/Templates/TemplateResources`) |
+| Zombie-Angriff | `AM_Zombie_Attack` (Montage aus `MM_Attack_01`) | `/Game/DeadHour/Anims` |
+| Waffen | AssaultRifle, SMG, Shotgun, Pistol, Mk11 (Sniper) mit MetaSound-Schüssen und Magazin-Sounds | FPS Multiplayer Template 6 (`/Game/FPS`) |
+| Gebäude | Warehouse, Tower, Tower_01, Tower_03, Background_Building_01 | FPS Multiplayer Template 6 |
+| Container / Bauteile | LargeBox, Dumpster, Medkit, AmmoBox / Container (Metallwand), Jersey Barrier (Sandsäcke) | FPS Multiplayer Template 6 |
+
+Ebenfalls im Projekt, aber noch nicht zugewiesen: **FPS Weapon Pack Vol 2** (`/Game/FPSWeaponPackVol2`: KA5c, KA Val, SMG11, SMG90, Shot12, 1911). Diese Modelle zeigen entlang X, brauchen also Yaw 0 statt −90.
 
 Was leer bleibt, wird weiter als Platzhalter-Form gezeigt. Die Hitboxen bleiben unsichtbar erhalten, damit Headshots weiter funktionieren. Hat ein Modell ein Physics Asset, fällt es beim Tod als Ragdoll um.
 

@@ -28,8 +28,8 @@ ADHZombie::ADHZombie()
 	PrimaryActorTick.bCanEverTick = true;
 	AIControllerClass = AAIController::StaticClass();
 	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
-	NetCullDistanceSquared = FMath::Square(20000.f);
-	NetUpdateFrequency = 15.f;
+	SetNetCullDistanceSquared(FMath::Square(20000.f));
+	SetNetUpdateFrequency(15.f);
 
 	GetCapsuleComponent()->InitCapsuleSize(36.f, 90.f);
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);

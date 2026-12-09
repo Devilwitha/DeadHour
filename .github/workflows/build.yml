@@ -1,6 +1,6 @@
 # Unreal Engine is not available on GitHub-hosted runners (licence + ~100 GB).
-# Register a self-hosted Windows runner with UE 5.4 + Android SDK/NDK installed and the label "unreal".
-# Set the repository variable UE_ROOT (e.g. C:\Program Files\Epic Games\UE_5.4) in Settings > Variables.
+# Register a self-hosted Windows runner with UE 5.8 + Android SDK/NDK installed and the label "unreal".
+# Set the repository variable UE_ROOT (e.g. C:\Program Files\Epic Games\UE_5.8) in Settings > Variables.
 name: Build Dead Hour
 
 on:
