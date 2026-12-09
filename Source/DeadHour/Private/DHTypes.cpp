@@ -16,6 +16,11 @@ namespace DHData
 		{ EDHWeaponId::Shotgun, TEXT("M870"),    EDHItem::AmmoShotgun,15.f, 1.4f, 75.f, false,  6, 3.0f,  9, 5.0f, 3.5f, 2.4f, 0.60f, 3500.f,  75.f, 0.22f, 6000.f, FLinearColor(0.25f, 0.13f, 0.05f) },
 		{ EDHWeaponId::Pistol,  TEXT("M1911"),   EDHItem::AmmoPistol, 34.f, 2.0f, 420.f, false, 8, 1.4f,  1, 1.8f, 0.30f, 1.10f, 0.35f, 6000.f,  75.f, 0.13f, 2500.f, FLinearColor(0.15f, 0.15f, 0.17f) },
 		{ EDHWeaponId::Sniper,  TEXT("R700"),    EDHItem::AmmoSniper, 95.f, 2.5f, 48.f, false,  5, 2.8f,  1, 8.0f, 0.0f, 4.0f, 0.50f, 40000.f, 30.f, 0.32f, 8000.f, FLinearColor(0.20f, 0.22f, 0.12f) },
+		{ EDHWeaponId::AK,      TEXT("KA-5C"),   EDHItem::AmmoRifle,  33.f, 2.0f, 660.f, true, 30, 2.3f,  1, 3.2f, 0.22f, 0.75f, 0.40f, 26000.f, 60.f, 0.24f, 5200.f, FLinearColor(0.10f, 0.09f, 0.07f) },
+		{ EDHWeaponId::Val,     TEXT("KA Val"),  EDHItem::AmmoRifle,  30.f, 2.2f, 840.f, true, 20, 2.0f,  1, 2.8f, 0.25f, 0.45f, 0.30f, 18000.f, 58.f, 0.22f, 1400.f, FLinearColor(0.08f, 0.08f, 0.09f) },
+		{ EDHWeaponId::P90,     TEXT("SMG-90"),  EDHItem::AmmoSMG,    19.f, 1.6f, 950.f, true, 50, 2.4f,  1, 2.0f, 0.40f, 0.28f, 0.35f, 8000.f,  66.f, 0.17f, 3200.f, FLinearColor(0.14f, 0.15f, 0.12f) },
+		{ EDHWeaponId::Mac,     TEXT("SMG-11"),  EDHItem::AmmoPistol, 17.f, 1.5f,1150.f, true, 32, 1.6f,  1, 2.6f, 0.60f, 0.32f, 0.55f, 6000.f,  72.f, 0.13f, 3000.f, FLinearColor(0.12f, 0.12f, 0.13f) },
+		{ EDHWeaponId::AutoShotgun, TEXT("Shot-12"), EDHItem::AmmoShotgun, 13.f, 1.3f, 240.f, false, 8, 2.8f, 8, 4.5f, 3.2f, 1.6f, 0.60f, 3200.f, 74.f, 0.24f, 6000.f, FLinearColor(0.10f, 0.10f, 0.10f) },
 	};
 	static_assert(UE_ARRAY_COUNT(GWeapons) == (int32)EDHWeaponId::MAX, "Weapon table out of sync");
 
@@ -64,6 +69,103 @@ namespace DHData
 	// names match the FPS template's MI_Skin_01..03, the default WeaponSkins
 	static const TCHAR* GSkinNames[] = { TEXT("Factory"), TEXT("Gold"), TEXT("Rust Red"), TEXT("Blackout") };
 
+	static const FDHPerkDef GPerks[] =
+	{
+		// Name               Tag      Max  Effect (per level)
+		{ TEXT("Juggernaut"),    TEXT("JUG"), 3, TEXT("+25 max health") },
+		{ TEXT("Quick Hands"),   TEXT("QH"),  2, TEXT("Reload 20% faster") },
+		{ TEXT("Deadeye"),       TEXT("DE"),  2, TEXT("+25% headshot damage") },
+		{ TEXT("Hollow Points"), TEXT("HP"),  3, TEXT("+12% weapon damage") },
+		{ TEXT("Steady Aim"),    TEXT("SA"),  2, TEXT("20% less recoil and spread") },
+		{ TEXT("Marathon"),      TEXT("MAR"), 2, TEXT("Sprint 12% faster, stamina lasts longer") },
+		{ TEXT("Vampire"),       TEXT("VAM"), 2, TEXT("Heal 4 HP per kill") },
+		{ TEXT("Scavenger"),     TEXT("SCV"), 2, TEXT("Infected drop supplies 50% more often") },
+		{ TEXT("Bounty Hunter"), TEXT("BTY"), 2, TEXT("+25% cash from kills") },
+		{ TEXT("Demolition"),    TEXT("DEM"), 2, TEXT("+1 grenade every dawn, +30% explosion damage") },
+		{ TEXT("Thick Skin"),    TEXT("TS"),  3, TEXT("Take 10% less damage") },
+		{ TEXT("Second Wind"),   TEXT("2ND"), 1, TEXT("Once per night a deadly hit leaves you at 40 HP") },
+		{ TEXT("Iron Fist"),     TEXT("FST"), 1, TEXT("Melee does 2.5x damage, melee kills pay double") },
+		{ TEXT("Engineer"),      TEXT("ENG"), 1, TEXT("Barricades get 60% more health") },
+	};
+	static_assert(UE_ARRAY_COUNT(GPerks) == (int32)EDHPerk::MAX, "Perk table out of sync");
+
+	static const FDHZombieDef GZombies[] =
+	{
+		// Name            HP     Dmg   SpdMin SpdMax Scale  Cash XP  Night  Skin                                Clothes
+		{ TEXT("Shambler"),  100.f, 15.f, 170.f, 260.f, 1.00f, 10, 10,  1, FLinearColor(0.38f, 0.43f, 0.32f), FLinearColor(0.25f, 0.20f, 0.18f) },
+		{ TEXT("Runner"),     75.f, 12.f, 470.f, 580.f, 0.92f, 12, 12,  1, FLinearColor(0.50f, 0.32f, 0.28f), FLinearColor(0.12f, 0.10f, 0.10f) },
+		{ TEXT("Brute"),     450.f, 40.f, 300.f, 360.f, 1.35f, 40, 40,  1, FLinearColor(0.30f, 0.30f, 0.25f), FLinearColor(0.15f, 0.20f, 0.25f) },
+		{ TEXT("Spitter"),    90.f, 14.f, 260.f, 320.f, 0.95f, 25, 20,  3, FLinearColor(0.55f, 0.75f, 0.10f), FLinearColor(0.20f, 0.30f, 0.05f) },
+		{ TEXT("Bloater"),   220.f, 60.f, 150.f, 200.f, 1.25f, 25, 20,  2, FLinearColor(0.95f, 0.55f, 0.15f), FLinearColor(0.45f, 0.25f, 0.10f) },
+		{ TEXT("Screamer"),  120.f, 10.f, 380.f, 420.f, 1.05f, 35, 25,  5, FLinearColor(0.92f, 0.92f, 0.88f), FLinearColor(0.70f, 0.70f, 0.70f) },
+		{ TEXT("Armored"),   260.f, 22.f, 220.f, 280.f, 1.10f, 35, 30,  4, FLinearColor(0.06f, 0.08f, 0.14f), FLinearColor(0.05f, 0.05f, 0.07f) },
+		{ TEXT("Behemoth"), 3500.f, 55.f, 300.f, 330.f, 2.30f,1000,600, 3, FLinearColor(0.45f, 0.05f, 0.04f), FLinearColor(0.15f, 0.02f, 0.02f) },
+	};
+	static_assert(UE_ARRAY_COUNT(GZombies) == (int32)EDHZombieType::MAX, "Zombie table out of sync");
+
+	static const FDHShopDef GShop[] =
+	{
+		// Name                      Price Item                    Count Weapon                     Armor  Night
+		{ TEXT("5.56 Ammo x60"),       150, EDHItem::AmmoRifle,    60, EDHWeaponId::None,        false, 1 },
+		{ TEXT("4.6mm Ammo x80"),      120, EDHItem::AmmoSMG,      80, EDHWeaponId::None,        false, 1 },
+		{ TEXT(".45 Ammo x32"),         60, EDHItem::AmmoPistol,   32, EDHWeaponId::None,        false, 1 },
+		{ TEXT("12ga Shells x16"),     120, EDHItem::AmmoShotgun,  16, EDHWeaponId::None,        false, 1 },
+		{ TEXT(".308 Ammo x10"),       150, EDHItem::AmmoSniper,   10, EDHWeaponId::None,        false, 1 },
+		{ TEXT("Frag Grenade x2"),     250, EDHItem::Grenade,       2, EDHWeaponId::None,        false, 1 },
+		{ TEXT("Armor Vest"),          400, EDHItem::None,          0, EDHWeaponId::None,        true,  1 },
+		{ TEXT("Bandage x2"),           80, EDHItem::Bandage,       2, EDHWeaponId::None,        false, 1 },
+		{ TEXT("Medkit"),              200, EDHItem::Medkit,        1, EDHWeaponId::None,        false, 1 },
+		{ TEXT("Antibiotics"),         150, EDHItem::Antibiotics,   1, EDHWeaponId::None,        false, 1 },
+		{ TEXT("Food + Water"),         60, EDHItem::Food,          1, EDHWeaponId::None,        false, 1 },
+		{ TEXT("Wood Planks x10"),     150, EDHItem::Wood,         10, EDHWeaponId::None,        false, 1 },
+		{ TEXT("Scrap Metal x6"),      220, EDHItem::Scrap,         6, EDHWeaponId::None,        false, 1 },
+		{ TEXT("SMG-11"),              450, EDHItem::None,          0, EDHWeaponId::Mac,         false, 1 },
+		{ TEXT("MP7"),                 650, EDHItem::None,          0, EDHWeaponId::SMG,         false, 1 },
+		{ TEXT("M870 Shotgun"),        750, EDHItem::None,          0, EDHWeaponId::Shotgun,     false, 1 },
+		{ TEXT("SMG-90"),             1000, EDHItem::None,          0, EDHWeaponId::P90,         false, 2 },
+		{ TEXT("M4 Carbine"),         1100, EDHItem::None,          0, EDHWeaponId::Rifle,       false, 2 },
+		{ TEXT("KA-5C"),              1300, EDHItem::None,          0, EDHWeaponId::AK,          false, 3 },
+		{ TEXT("Shot-12"),            1400, EDHItem::None,          0, EDHWeaponId::AutoShotgun, false, 3 },
+		{ TEXT("KA Val"),             1500, EDHItem::None,          0, EDHWeaponId::Val,         false, 4 },
+		{ TEXT("R700 Sniper"),        1600, EDHItem::None,          0, EDHWeaponId::Sniper,      false, 4 },
+	};
+
+	const FDHPerkDef& GetPerk(EDHPerk Perk)
+	{
+		return GPerks[FMath::Clamp((int32)Perk, 0, (int32)EDHPerk::MAX - 1)];
+	}
+
+	const FDHZombieDef& GetZombie(EDHZombieType Type)
+	{
+		return GZombies[FMath::Clamp((int32)Type, 0, (int32)EDHZombieType::MAX - 1)];
+	}
+
+	int32 NumShopItems()
+	{
+		return UE_ARRAY_COUNT(GShop);
+	}
+
+	const FDHShopDef& GetShopItem(int32 Index)
+	{
+		return GShop[FMath::Clamp(Index, 0, NumShopItems() - 1)];
+	}
+
+	bool IsSuppressed(EDHWeaponId Weapon, const FDHWeaponMods& Mods)
+	{
+		return Weapon == EDHWeaponId::Val || Mods.Muzzle == EDHMod::Suppressor;
+	}
+
+	int32 XPForLevel(int32 Level)
+	{
+		return 100 + 75 * FMath::Max(1, Level);
+	}
+
+	FString TierName(uint8 Tier)
+	{
+		static const TCHAR* Names[] = { TEXT("Mk I"), TEXT("Mk II"), TEXT("Mk III"), TEXT("Mk IV") };
+		return Names[FMath::Min<int32>(Tier, 3)];
+	}
+
 	const FDHModDef& GetMod(EDHMod Mod)
 	{
 		return GMods[FMath::Clamp((int32)Mod, 0, (int32)EDHMod::MAX - 1)];
@@ -88,6 +190,7 @@ namespace DHData
 		case EDHModSlot::Underbarrel: return TEXT("Underbarrel");
 		case EDHModSlot::Magazine:    return TEXT("Magazine");
 		case EDHModSlot::Skin:        return TEXT("Paint");
+		case EDHModSlot::Tier:        return TEXT("Upgrade");
 		default:                      return TEXT("?");
 		}
 	}
@@ -98,6 +201,10 @@ namespace DHData
 		{
 			return Value < UE_ARRAY_COUNT(GSkinNames) ? GSkinNames[Value] : TEXT("?");
 		}
+		if (Slot == EDHModSlot::Tier)
+		{
+			return TierName(Value);
+		}
 		return GetMod((EDHMod)Value).Name;
 	}
 
@@ -107,6 +214,16 @@ namespace DHData
 		{
 			return false;
 		}
+		// the SMG-90 has no iron sights: it always carries an optic
+		if (Slot == EDHModSlot::Optic && Weapon == EDHWeaponId::P90 && Value == 0)
+		{
+			return false;
+		}
+		// the KA Val's suppressor is built in
+		if (Slot == EDHModSlot::Muzzle && Weapon == EDHWeaponId::Val)
+		{
+			return Value == 0;
+		}
 		if (Value == 0)
 		{
 			return true; // removing is always possible
@@ -115,14 +232,18 @@ namespace DHData
 		{
 			return Value <= NumSkins();
 		}
+		if (Slot == EDHModSlot::Tier)
+		{
+			return Value <= 3;
+		}
 		if (Value >= (uint8)EDHMod::MAX || GetMod((EDHMod)Value).Slot != Slot)
 		{
 			return false;
 		}
 		switch ((EDHMod)Value)
 		{
-		case EDHMod::PrismScope:  return Weapon != EDHWeaponId::Pistol;
-		case EDHMod::SniperScope: return Weapon == EDHWeaponId::Rifle || Weapon == EDHWeaponId::Sniper;
+		case EDHMod::PrismScope:  return Weapon != EDHWeaponId::Pistol && Weapon != EDHWeaponId::Mac;
+		case EDHMod::SniperScope: return Weapon == EDHWeaponId::Rifle || Weapon == EDHWeaponId::Sniper || Weapon == EDHWeaponId::AK || Weapon == EDHWeaponId::Val;
 		default:                  return true;
 		}
 	}
@@ -130,7 +251,7 @@ namespace DHData
 	TArray<uint8> ModChoices(EDHWeaponId Weapon, EDHModSlot Slot)
 	{
 		TArray<uint8> Out;
-		const int32 Max = Slot == EDHModSlot::Skin ? NumSkins() + 1 : (int32)EDHMod::MAX;
+		const int32 Max = Slot == EDHModSlot::Skin ? NumSkins() + 1 : Slot == EDHModSlot::Tier ? 4 : (int32)EDHMod::MAX;
 		for (int32 V = 0; V < Max; ++V)
 		{
 			if (CanMount(Weapon, Slot, (uint8)V))
@@ -153,9 +274,30 @@ namespace DHData
 			OutScrap = 1;
 			return;
 		}
+		if (Slot == EDHModSlot::Tier)
+		{
+			// total price of an upgrade level from stock (ModCostFrom charges the difference)
+			static const int32 TierScrap[] = { 0, 6, 18, 38 };
+			static const int32 TierWood[] = { 0, 1, 3, 7 };
+			OutScrap = TierScrap[FMath::Min<int32>(Value, 3)];
+			OutWood = TierWood[FMath::Min<int32>(Value, 3)];
+			return;
+		}
 		const FDHModDef& Def = GetMod((EDHMod)Value);
 		OutScrap = Def.Scrap;
 		OutWood = Def.Wood;
+	}
+
+	void ModCostFrom(EDHModSlot Slot, uint8 From, uint8 To, int32& OutScrap, int32& OutWood)
+	{
+		ModCost(Slot, To, OutScrap, OutWood);
+		if (Slot == EDHModSlot::Tier)
+		{
+			int32 PaidScrap = 0, PaidWood = 0;
+			ModCost(Slot, From, PaidScrap, PaidWood);
+			OutScrap = FMath::Max(0, OutScrap - PaidScrap);
+			OutWood = FMath::Max(0, OutWood - PaidWood);
+		}
 	}
 
 	FDHWeaponDef ApplyMods(const FDHWeaponDef& Base, const FDHWeaponMods& Mods)
@@ -187,6 +329,14 @@ namespace DHData
 			W.MagSize = FMath::CeilToInt(W.MagSize * 1.5f);
 			W.ReloadTime *= 1.15f;
 		}
+		if (W.Id == EDHWeaponId::Val)
+		{
+			W.NoiseRadius = FMath::Min(W.NoiseRadius, 1400.f); // built-in suppressor
+		}
+		// upgrades: +20% damage per level, Mk III a bigger magazine, Mk IV a faster action
+		W.Damage *= 1.f + 0.2f * Mods.Tier;
+		if (Mods.Tier >= 2) W.MagSize = FMath::CeilToInt(W.MagSize * 1.2f);
+		if (Mods.Tier >= 3) W.RPM *= 1.1f;
 		return W;
 	}
 
@@ -211,6 +361,13 @@ namespace DHData
 		case EDHItem::WeaponShotgun: return TEXT("M870 Shotgun");
 		case EDHItem::WeaponPistol:  return TEXT("M1911");
 		case EDHItem::WeaponSniper:  return TEXT("R700 Sniper");
+		case EDHItem::Grenade:       return TEXT("Frag Grenade");
+		case EDHItem::WeaponAK:      return TEXT("KA-5C");
+		case EDHItem::WeaponVal:     return TEXT("KA Val");
+		case EDHItem::WeaponP90:     return TEXT("SMG-90");
+		case EDHItem::WeaponMac:     return TEXT("SMG-11");
+		case EDHItem::WeaponAutoShotgun: return TEXT("Shot-12");
+		case EDHItem::Cash:          return TEXT("Cash");
 		default:                     return TEXT("?");
 		}
 	}
@@ -224,6 +381,11 @@ namespace DHData
 		case EDHItem::WeaponShotgun: return EDHWeaponId::Shotgun;
 		case EDHItem::WeaponPistol:  return EDHWeaponId::Pistol;
 		case EDHItem::WeaponSniper:  return EDHWeaponId::Sniper;
+		case EDHItem::WeaponAK:      return EDHWeaponId::AK;
+		case EDHItem::WeaponVal:     return EDHWeaponId::Val;
+		case EDHItem::WeaponP90:     return EDHWeaponId::P90;
+		case EDHItem::WeaponMac:     return EDHWeaponId::Mac;
+		case EDHItem::WeaponAutoShotgun: return EDHWeaponId::AutoShotgun;
 		default:                     return EDHWeaponId::None;
 		}
 	}
@@ -237,6 +399,11 @@ namespace DHData
 		case EDHWeaponId::Shotgun: return EDHItem::WeaponShotgun;
 		case EDHWeaponId::Pistol:  return EDHItem::WeaponPistol;
 		case EDHWeaponId::Sniper:  return EDHItem::WeaponSniper;
+		case EDHWeaponId::AK:      return EDHItem::WeaponAK;
+		case EDHWeaponId::Val:     return EDHItem::WeaponVal;
+		case EDHWeaponId::P90:     return EDHItem::WeaponP90;
+		case EDHWeaponId::Mac:     return EDHItem::WeaponMac;
+		case EDHWeaponId::AutoShotgun: return EDHItem::WeaponAutoShotgun;
 		default:                   return EDHItem::None;
 		}
 	}
@@ -338,6 +505,7 @@ uint8 FDHWeaponMods::Get(EDHModSlot Slot) const
 	case EDHModSlot::Underbarrel: return (uint8)Underbarrel;
 	case EDHModSlot::Magazine:    return (uint8)Magazine;
 	case EDHModSlot::Skin:        return Skin;
+	case EDHModSlot::Tier:        return Tier;
 	default:                      return 0;
 	}
 }
@@ -351,6 +519,7 @@ void FDHWeaponMods::Set(EDHModSlot Slot, uint8 Value)
 	case EDHModSlot::Underbarrel: Underbarrel = (EDHMod)Value; break;
 	case EDHModSlot::Magazine:    Magazine = (EDHMod)Value; break;
 	case EDHModSlot::Skin:        Skin = Value; break;
+	case EDHModSlot::Tier:        Tier = Value; break;
 	default: break;
 	}
 }

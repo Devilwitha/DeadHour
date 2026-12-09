@@ -5,6 +5,12 @@
 #include "DHInventoryComponent.h"
 #include "DHWorkbench.h"
 #include "DHZombie.h"
+#include "DHPlayerState.h"
+#include "DHGameState.h"
+#include "DHGameMode.h"
+#include "DHTrader.h"
+#include "DHSurvivalComponent.h"
+#include "DHHordeDirector.h"
 #include "EngineUtils.h"
 #include "TimerManager.h"
 #include "DHAssetSettings.h"
@@ -114,6 +120,9 @@ void ADHPlayerController::DispatchTouchAction(FName Action, bool bPressed)
 	else if (Action == TEXT("Heal"))     Char->UseBestHeal();
 	else if (Action == TEXT("Melee"))    Char->MeleePressed();
 	else if (Action == TEXT("Light"))    Char->ToggleFlashlight();
+	else if (Action == TEXT("Grenade"))  Char->ThrowGrenade();
+	else if (Action == TEXT("Perks"))    Char->PerksPressed();
+	else if (Action == TEXT("Ready"))    Char->ReadyPressed();
 }
 
 void ADHPlayerController::ClientNotify_Implementation(const FString& Text, FLinearColor Color)
@@ -150,6 +159,193 @@ void ADHPlayerController::ClientDamaged_Implementation(float Amount)
 {
 	DamageFlashTime = GetWorld()->GetTimeSeconds();
 	DamageFlashAmount = FMath::Clamp(Amount / 40.f, 0.2f, 1.f);
+}
+
+// ============================================================================
+// Progression / loop
+// ============================================================================
+
+void ADHPlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+	if (!Menu.IsValid())
+	{
+		return;
+	}
+	// in-game menus close themselves when they no longer apply
+	const EDHMenuPage Page = Menu->GetPage();
+	if (Page == EDHMenuPage::Perks)
+	{
+		const ADHPlayerState* PS = GetPlayerState<ADHPlayerState>();
+		if (!PS || PS->PerkPoints <= 0)
+		{
+			CloseMenu();
+		}
+	}
+	else if (Page == EDHMenuPage::Shop)
+	{
+		const ADHCharacter* Char = Cast<ADHCharacter>(GetPawn());
+		if (!Char || Char->bDead || !ADHTrader::IsNearAny(GetWorld(), Char->GetActorLocation()))
+		{
+			CloseMenu();
+		}
+	}
+}
+
+void ADHPlayerController::ShowBanner(const FString& Title, const FString& Subtitle, const FLinearColor& Color)
+{
+	BannerTitle = Title;
+	BannerSub = Subtitle;
+	BannerColor = Color;
+	BannerTime = GetWorld()->GetTimeSeconds();
+}
+
+void ADHPlayerController::ClientLevelUp_Implementation(int32 NewLevel)
+{
+	ShowBanner(FString::Printf(TEXT("LEVEL %d"), NewLevel), TEXT("Press [U] to pick a perk"), FLinearColor(1.f, 0.8f, 0.25f));
+	if (USoundBase* Sound = DHAssets::Load(UDHAssetSettings::Get()->LevelUpSound))
+	{
+		UGameplayStatics::PlaySound2D(this, Sound);
+	}
+}
+
+void ADHPlayerController::ClientPickup_Implementation(const FString& Text, FLinearColor Color)
+{
+	PushMessage(Text, Color);
+	if (USoundBase* Sound = DHAssets::Load(UDHAssetSettings::Get()->PickupSound))
+	{
+		UGameplayStatics::PlaySound2D(this, Sound, 0.8f);
+	}
+}
+
+void ADHPlayerController::ClientReward_Implementation(int32 Cash, int32 XP, bool bHead)
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	FDHRewardPop Pop;
+	Pop.Text = bHead ? FString::Printf(TEXT("HEADSHOT  +$%d  +%d XP"), Cash, XP) : FString::Printf(TEXT("+$%d  +%d XP"), Cash, XP);
+	Pop.Color = bHead ? FLinearColor(1.f, 0.55f, 0.2f) : FLinearColor(1.f, 0.85f, 0.3f);
+	Pop.Time = Now;
+	Pops.Add(Pop);
+	if (Pops.Num() > 5)
+	{
+		Pops.RemoveAt(0);
+	}
+	// kills in quick succession
+	KillStreak = Now - LastKillTime < 1.8f ? KillStreak + 1 : 1;
+	LastKillTime = Now;
+	if (KillStreak >= 2)
+	{
+		static const TCHAR* Names[] = { TEXT(""), TEXT(""), TEXT("DOUBLE KILL"), TEXT("TRIPLE KILL"), TEXT("MULTI KILL"), TEXT("RAMPAGE") };
+		StreakText = KillStreak < UE_ARRAY_COUNT(Names) ? FString(Names[KillStreak]) : FString::Printf(TEXT("UNSTOPPABLE x%d"), KillStreak);
+		StreakTime = Now;
+	}
+}
+
+void ADHPlayerController::ClientGameOver_Implementation()
+{
+	FDHUserSettings& S = FDHUserSettings::Get();
+	PrevBestNight = S.BestNight;
+	PrevBestScore = S.BestScore;
+	const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
+	const ADHPlayerState* PS = GetPlayerState<ADHPlayerState>();
+	S.BestNight = FMath::Max(S.BestNight, GS ? GS->DayNumber : 1);
+	S.BestScore = FMath::Max(S.BestScore, PS ? PS->TotalScore : 0);
+	S.Save();
+	// let the death sink in, then the stats
+	FTimerHandle Handle;
+	GetWorldTimerManager().SetTimer(Handle, [this]() { OpenMenu(EDHMenuPage::GameOver); }, 2.5f, false);
+}
+
+void ADHPlayerController::ServerChoosePerk_Implementation(int32 Index)
+{
+	ADHPlayerState* PS = GetPlayerState<ADHPlayerState>();
+	if (!PS || !PS->PerkOffer.IsValidIndex(Index))
+	{
+		return;
+	}
+	const EDHPerk Perk = (EDHPerk)PS->PerkOffer[Index];
+	if (PS->ChoosePerk(Index))
+	{
+		const FDHPerkDef& Def = DHData::GetPerk(Perk);
+		ClientNotify(FString::Printf(TEXT("%s %d/%d: %s"), Def.Name, PS->GetPerk(Perk), Def.MaxLevel, Def.Effect), FLinearColor(1.f, 0.85f, 0.3f));
+	}
+}
+
+void ADHPlayerController::ServerSetReady_Implementation(bool bReady)
+{
+	if (ADHGameMode* GM = GetWorld()->GetAuthGameMode<ADHGameMode>())
+	{
+		GM->SetReady(this, bReady);
+	}
+}
+
+FString ADHPlayerController::ShopBlockReason(int32 Index) const
+{
+	const FDHShopDef& Def = DHData::GetShopItem(Index);
+	const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
+	const ADHPlayerState* PS = GetPlayerState<ADHPlayerState>();
+	const ADHCharacter* Char = Cast<ADHCharacter>(GetPawn());
+	if (GS && GS->DayNumber < Def.MinDay)
+	{
+		return FString::Printf(TEXT("ab Nacht %d"), Def.MinDay);
+	}
+	if (Char && Def.bArmor && Char->Survival->Armor >= 99.f)
+	{
+		return TEXT("voll");
+	}
+	if (Char && Def.Weapon != EDHWeaponId::None)
+	{
+		if (Char->Slots[0] == Def.Weapon || Char->Slots[1] == Def.Weapon || Char->Inventory->Has(DHData::ItemFromWeapon(Def.Weapon), 1))
+		{
+			return TEXT("im Besitz");
+		}
+	}
+	if (!PS || PS->Cash < Def.Price)
+	{
+		return TEXT("zu teuer");
+	}
+	return FString();
+}
+
+void ADHPlayerController::ServerBuy_Implementation(int32 Index)
+{
+	ADHCharacter* Char = Cast<ADHCharacter>(GetPawn());
+	ADHPlayerState* PS = GetPlayerState<ADHPlayerState>();
+	if (!Char || Char->bDead || !PS || Index < 0 || Index >= DHData::NumShopItems())
+	{
+		return;
+	}
+	if (!ADHTrader::IsNearAny(GetWorld(), Char->GetActorLocation()))
+	{
+		ClientNotify(TEXT("You need to stand at a trader"), FLinearColor(1.f, 0.5f, 0.4f));
+		return;
+	}
+	const FString Blocked = ShopBlockReason(Index);
+	if (!Blocked.IsEmpty())
+	{
+		return;
+	}
+	const FDHShopDef& Def = DHData::GetShopItem(Index);
+	PS->Cash -= Def.Price;
+	if (Def.bArmor)
+	{
+		Char->Survival->Armor = 100.f;
+	}
+	else if (Def.Weapon != EDHWeaponId::None)
+	{
+		const FDHWeaponDef& W = DHData::GetWeapon(Def.Weapon);
+		Char->ReceiveWeapon(Def.Weapon);
+		Char->Inventory->Add(W.AmmoItem, W.MagSize * 2);
+	}
+	else
+	{
+		Char->Inventory->Add(Def.Item, Def.Count);
+		if (Def.Item == EDHItem::Food && FCString::Strstr(Def.Name, TEXT("Water")))
+		{
+			Char->Inventory->Add(EDHItem::Water, Def.Count);
+		}
+	}
+	ClientPickup(FString::Printf(TEXT("Bought %s  (-$%d)"), Def.Name, Def.Price), FLinearColor(0.6f, 1.f, 0.6f));
 }
 
 void ADHPlayerController::Host()
@@ -267,6 +463,74 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		else if (P == TEXT("scope")) Mods.Optic = EDHMod::SniperScope;
 		else if (P == TEXT("supp")) Mods.Muzzle = EDHMod::Suppressor;
 		else if (P == TEXT("laser")) Mods.Underbarrel = EDHMod::Laser;
+		else if (P == TEXT("ak")) Weapon = EDHWeaponId::AK;
+		else if (P == TEXT("val")) Weapon = EDHWeaponId::Val;
+		else if (P == TEXT("p90")) Weapon = EDHWeaponId::P90;
+		else if (P == TEXT("mac")) Weapon = EDHWeaponId::Mac;
+		else if (P == TEXT("shot12")) Weapon = EDHWeaponId::AutoShotgun;
+		else if (P.StartsWith(TEXT("tier"))) Mods.Tier = (uint8)FMath::Clamp(FCString::Atoi(*P.RightChop(4)), 0, 3);
+	}
+	if (Weapon == EDHWeaponId::P90 && Mods.Optic == EDHMod::None)
+	{
+		Mods.Optic = EDHMod::RedDot;
+	}
+	Char->Inventory->Add(EDHItem::Grenade, 5);
+	ADHPlayerState* PS = GetPlayerState<ADHPlayerState>();
+	if (PS && Parts.Contains(TEXT("cash")))
+	{
+		PS->AddCash(5000);
+	}
+	if (PS && Parts.Contains(TEXT("levelup")))
+	{
+		PS->AddXP(DHData::XPForLevel(PS->Level) + DHData::XPForLevel(PS->Level + 1) + 5);
+	}
+	const FVector Fwd = Char->GetActorForwardVector();
+	const FVector Right = Char->GetActorRightVector();
+	if (Parts.Contains(TEXT("shop")))
+	{
+		// stand in front of the nearest trader
+		ADHTrader* Best = nullptr;
+		float BestDist = TNumericLimits<float>::Max();
+		for (TActorIterator<ADHTrader> It(GetWorld()); It; ++It)
+		{
+			const float D = FVector::Dist(It->GetActorLocation(), Char->GetActorLocation());
+			if (D < BestDist) { BestDist = D; Best = *It; }
+		}
+		if (Best)
+		{
+			const FVector Front = Best->GetActorForwardVector();
+			const FVector Loc = Best->GetActorLocation() + Front * 180.f + FVector(0.f, 0.f, 60.f);
+			Char->TeleportTo(Loc, FRotator(0.f, (-Front).Rotation().Yaw, 0.f));
+			ClientSetRotation(FRotator(-10.f, (-Front).Rotation().Yaw, 0.f));
+		}
+	}
+	ADHHordeDirector* Director = ADHHordeDirector::Get(Char);
+	const bool bZoo = Parts.Contains(TEXT("zoo"));
+	if (bZoo && Director)
+	{
+		// one of every infected in a row in front of you, frozen for screenshots
+		const int32 Num = (int32)EDHZombieType::MAX;
+		for (int32 i = 0; i < Num; ++i)
+		{
+			FVector Ground;
+			const FVector XY = Char->GetActorLocation() + Fwd * (i == (int32)EDHZombieType::Boss ? 1700.f : 1000.f) + Right * (i - (Num - 1) * 0.5f) * 260.f;
+			if (Director->FindGround(XY, Ground))
+			{
+				if (ADHZombie* Z = Director->SpawnZombie(Ground, false, (EDHZombieType)i))
+				{
+					Z->SetActorRotation(FRotator(0.f, (-Fwd).Rotation().Yaw, 0.f));
+					Z->CustomTimeDilation = Parts.Contains(TEXT("live")) ? 1.f : 0.f;
+				}
+			}
+		}
+	}
+	if (Parts.Contains(TEXT("airdrop")))
+	{
+		FVector Ground;
+		if (Director && Director->FindGround(Char->GetActorLocation() + Fwd * 1200.f, Ground))
+		{
+			ADHAirdrop::Drop(GetWorld(), Ground);
+		}
 	}
 	Char->Inventory->Add(EDHItem::AmmoRifle, 120);
 	Char->Inventory->Add(EDHItem::AmmoPistol, 120);
@@ -284,6 +548,10 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		}
 	}
 	Char->ForceNetUpdate();
+	if (bZoo || Parts.Contains(TEXT("live")))
+	{
+		return;
+	}
 	// keep the infected away while testing
 	FTimerHandle& Clear = CheatTimer;
 	GetWorldTimerManager().SetTimer(Clear, [this]()
@@ -309,6 +577,33 @@ void ADHPlayerController::RunClientTest()
 	if (Spec.Contains(TEXT("ads")))
 	{
 		Char->AimPressed();
+	}
+	if (Spec.Contains(TEXT("shop")))
+	{
+		OpenMenu(EDHMenuPage::Shop);
+	}
+	if (Spec.Contains(TEXT("perks")))
+	{
+		OpenMenu(EDHMenuPage::Perks);
+	}
+	if (Spec.Contains(TEXT("gameover")))
+	{
+		OpenMenu(EDHMenuPage::GameOver);
+	}
+	if (Spec.Contains(TEXT("banner")))
+	{
+		ShowBanner(TEXT("NIGHT 3"), TEXT("The horde is coming - Spitters and Bloaters"), FLinearColor(1.f, 0.25f, 0.2f));
+	}
+	if (Spec.Contains(TEXT("nade")))
+	{
+		Char->ThrowGrenade();
+	}
+	if (Spec.Contains(TEXT("night")))
+	{
+		// the real loop: ready -> dusk, ready again -> the horde
+		Char->ReadyPressed();
+		FTimerHandle H3;
+		GetWorldTimerManager().SetTimer(H3, [Char]() { if (IsValid(Char)) Char->ReadyPressed(); }, 1.5f, false);
 	}
 	if (Spec.Contains(TEXT("fire")))
 	{
@@ -411,7 +706,7 @@ void ADHPlayerController::PausePressed()
 {
 	if (Menu.IsValid())
 	{
-		if (!IsMainMenuOpen())
+		if (!IsMainMenuOpen() && Menu->GetPage() != EDHMenuPage::GameOver)
 		{
 			CloseMenu();
 		}
@@ -458,6 +753,12 @@ void ADHPlayerController::MenuMainMenu()
 	CloseMenu();
 	// leaving a server or restarting single player: back to a fresh city with the main menu
 	ClientTravel(TEXT("/Engine/Maps/Entry"), TRAVEL_Absolute);
+}
+
+void ADHPlayerController::MenuRestart()
+{
+	CloseMenu();
+	ClientTravel(TEXT("/Engine/Maps/Entry?nomenu"), TRAVEL_Absolute);
 }
 
 void ADHPlayerController::MenuQuit()

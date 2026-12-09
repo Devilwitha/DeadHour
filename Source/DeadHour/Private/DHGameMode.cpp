@@ -8,6 +8,9 @@
 #include "DHLootContainer.h"
 #include "DHPlayerController.h"
 #include "DHPlayerState.h"
+#include "DHSurvivalComponent.h"
+#include "DHInventoryComponent.h"
+#include "DHTrader.h"
 
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
@@ -50,8 +53,90 @@ void ADHGameMode::StartPlay()
 		GS->HoursPerSecond = HoursPerSecondFor(GS->Phase);
 		GS->bBuildingAllowed = GS->Phase == EDHPhase::Dusk || GS->Phase == EDHPhase::Horde;
 	}
+	if (PhaseForTime(StartTimeOfDay) == EDHPhase::Day)
+	{
+		ScheduleAirdrop();
+	}
 
 	Super::StartPlay();
+}
+
+bool ADHGameMode::IsSoloRun() const
+{
+	return GetNetMode() == NM_Standalone && bSoloPermadeath;
+}
+
+void ADHGameMode::ScheduleAirdrop()
+{
+	const ADHGameState* GS = GetGameState<ADHGameState>();
+	const float Now = GS ? GS->TimeOfDay : 6.f;
+	AirdropHour = FMath::Max(Now + 0.75f, FMath::FRandRange(9.5f, 14.f));
+}
+
+void ADHGameMode::TrySpawnAirdrop()
+{
+	ADHGameState* GS = GetGameState<ADHGameState>();
+	if (!Director || !City || !GS)
+	{
+		return;
+	}
+	TArray<ADHCharacter*> Players;
+	for (TActorIterator<ADHCharacter> It(GetWorld()); It; ++It)
+	{
+		if (!It->bDead) Players.Add(*It);
+	}
+	if (Players.Num() == 0)
+	{
+		return;
+	}
+	// on open ground a fair walk away from someone, inside the city
+	const float Half = City->GetHalfExtent() * 0.85f;
+	for (int32 Attempt = 0; Attempt < 40; ++Attempt)
+	{
+		const ADHCharacter* P = Players[FMath::RandRange(0, Players.Num() - 1)];
+		const float Angle = FMath::FRandRange(0.f, 2.f * PI);
+		const float Dist = FMath::FRandRange(2500.f, 6000.f);
+		FVector XY = P->GetActorLocation() + FVector(FMath::Cos(Angle) * Dist, FMath::Sin(Angle) * Dist, 0.f);
+		if (FMath::Abs(XY.X) > Half || FMath::Abs(XY.Y) > Half)
+		{
+			continue;
+		}
+		FVector Ground;
+		if (Director->FindGround(XY, Ground))
+		{
+			Ground.Z -= 100.f; // FindGround returns a spawn point for a standing zombie
+			ADHAirdrop::Drop(GetWorld(), Ground);
+			Director->SpawnGuards(Ground, 3 + GS->DayNumber);
+			GS->MulticastBanner(TEXT("SUPPLY DROP"), TEXT("A crate is coming down. Follow the red flare - rare weapons inside."), FLinearColor(0.4f, 0.7f, 1.f));
+			return;
+		}
+	}
+}
+
+void ADHGameMode::SkipTo(float Hour)
+{
+	if (ADHGameState* GS = GetGameState<ADHGameState>())
+	{
+		GS->TimeOfDay = FMath::Fmod(Hour + 0.001f, 24.f);
+		for (APlayerState* PS : GS->PlayerArray)
+		{
+			if (ADHPlayerState* DHPS = Cast<ADHPlayerState>(PS))
+			{
+				DHPS->bReady = false;
+			}
+		}
+	}
+}
+
+void ADHGameMode::SetReady(AController* Player, bool bReady)
+{
+	ADHGameState* GS = GetGameState<ADHGameState>();
+	ADHPlayerState* PS = Player ? Player->GetPlayerState<ADHPlayerState>() : nullptr;
+	if (!GS || !PS || (GS->Phase != EDHPhase::Day && GS->Phase != EDHPhase::Dusk))
+	{
+		return;
+	}
+	PS->bReady = bReady;
 }
 
 void ADHGameMode::PostLogin(APlayerController* NewPlayer)
@@ -118,6 +203,51 @@ void ADHGameMode::Tick(float DeltaSeconds)
 	float HoursLeft = PhaseEndHour(GS->Phase) - GS->TimeOfDay;
 	if (HoursLeft < 0.f) HoursLeft += 24.f;
 	GS->PhaseTimeRemaining = HoursLeft / FMath::Max(KINDA_SMALL_NUMBER, HoursPerSecondFor(GS->Phase));
+
+	// everyone alive ready -> skip ahead
+	int32 Living = 0, Ready = 0;
+	for (APlayerState* PS : GS->PlayerArray)
+	{
+		ADHPlayerState* DHPS = Cast<ADHPlayerState>(PS);
+		const ADHCharacter* Pawn = DHPS ? Cast<ADHCharacter>(DHPS->GetPawn()) : nullptr;
+		if (Pawn && !Pawn->bDead)
+		{
+			++Living;
+			Ready += DHPS->bReady ? 1 : 0;
+		}
+	}
+	GS->LivingPlayers = Living;
+	GS->ReadyCount = Ready;
+	if (Living > 0 && Ready == Living && (GS->Phase == EDHPhase::Day || GS->Phase == EDHPhase::Dusk))
+	{
+		Announce(GS->Phase == EDHPhase::Day ? TEXT("Everyone is ready - skipping to dusk") : TEXT("Everyone is ready - here they come"), FLinearColor(1.f, 0.8f, 0.4f));
+		SkipTo(PhaseEndHour(GS->Phase));
+	}
+
+	// supply drop during the day
+	if (GS->Phase == EDHPhase::Day && AirdropHour > 0.f && GS->TimeOfDay >= AirdropHour)
+	{
+		AirdropHour = -1.f;
+		TrySpawnAirdrop();
+	}
+
+	// the whole horde is dead: the night is won early
+	if (GS->Phase == EDHPhase::Horde && !bNightCleared && Director && Director->IsHordeCleared() && GetWorld()->GetTimeSeconds() - HordeStartTime > 15.f)
+	{
+		bNightCleared = true;
+		const int32 Bonus = 100 + 50 * GS->DayNumber;
+		for (APlayerState* PS : GS->PlayerArray)
+		{
+			ADHPlayerState* DHPS = Cast<ADHPlayerState>(PS);
+			const ADHCharacter* Pawn = DHPS ? Cast<ADHCharacter>(DHPS->GetPawn()) : nullptr;
+			if (Pawn && !Pawn->bDead)
+			{
+				DHPS->AddCash(Bonus);
+			}
+		}
+		GS->MulticastBanner(TEXT("HORDE DESTROYED"), FString::Printf(TEXT("Every last one of them. Clear bonus +$%d"), Bonus), FLinearColor(0.5f, 1.f, 0.5f));
+		SkipTo(5.f);
+	}
 }
 
 void ADHGameMode::EnterPhase(EDHPhase NewPhase)
@@ -132,24 +262,44 @@ void ADHGameMode::EnterPhase(EDHPhase NewPhase)
 		GS->DayNumber++;
 		for (TActorIterator<ADHLootContainer> It(GetWorld()); It; ++It)
 		{
-			if (It->Kind != EDHContainer::Bag)
+			if (It->Kind != EDHContainer::Bag && It->Kind != EDHContainer::Airdrop)
 			{
 				It->Refill();
 			}
 		}
-		Announce(FString::Printf(TEXT("DAY %d - The city has been restocked. Go loot."), GS->DayNumber), FLinearColor(1.f, 0.9f, 0.5f));
+		ScheduleAirdrop();
+		GS->MulticastBanner(FString::Printf(TEXT("DAY %d"), GS->DayNumber), TEXT("The city has been restocked. Loot, earn cash, upgrade your guns."), FLinearColor(1.f, 0.9f, 0.5f));
 		break;
 
 	case EDHPhase::Dusk:
-		Announce(TEXT("DUSK - Build your defences! The horde arrives at midnight."), FLinearColor(1.f, 0.55f, 0.2f));
+	{
+		// warn about the infected that join the horde tonight
+		TArray<FString> New;
+		for (int32 i = 0; i < (int32)EDHZombieType::MAX; ++i)
+		{
+			const FDHZombieDef& Z = DHData::GetZombie((EDHZombieType)i);
+			if (Z.FirstNight == GS->DayNumber && GS->DayNumber > 1)
+			{
+				New.Add(FString(Z.Name).ToUpper() + TEXT("S"));
+			}
+		}
+		const FString Sub = New.Num() > 0
+			? FString::Printf(TEXT("New tonight: %s. Build barricades and stock up at the trader."), *FString::Join(New, TEXT(", ")))
+			: TEXT("Build barricades [B] and stock up at the trader. The horde comes at midnight.");
+		GS->MulticastBanner(TEXT("DUSK"), Sub, FLinearColor(1.f, 0.55f, 0.2f));
 		break;
+	}
 
 	case EDHPhase::Horde:
 		if (Director)
 		{
 			Director->BeginHorde(GS->DayNumber);
 		}
-		Announce(TEXT("MIDNIGHT - THE HORDE IS COMING"), FLinearColor(1.f, 0.15f, 0.1f));
+		HordeStartTime = GetWorld()->GetTimeSeconds();
+		bNightCleared = false;
+		GS->MulticastBanner(FString::Printf(TEXT("NIGHT %d"), GS->DayNumber),
+			GS->DayNumber % 3 == 0 ? TEXT("The horde is coming - and something big walks with it.") : TEXT("The horde is coming. Kill them all to end the night early."),
+			FLinearColor(1.f, 0.15f, 0.1f));
 		GS->MulticastHordeStart();
 		break;
 
@@ -158,16 +308,28 @@ void ADHGameMode::EnterPhase(EDHPhase NewPhase)
 		{
 			Director->EndHorde();
 		}
-		for (APlayerState* PS : GS->PlayerArray)
 		{
-			ADHPlayerState* DHPS = Cast<ADHPlayerState>(PS);
-			APawn* Pawn = PS ? PS->GetPawn() : nullptr;
-			if (DHPS && Pawn)
+			const int32 Cash = 100 + 75 * GS->DayNumber;
+			const int32 XP = 40 * GS->DayNumber;
+			for (APlayerState* PS : GS->PlayerArray)
 			{
-				DHPS->NightsSurvived++;
+				ADHPlayerState* DHPS = Cast<ADHPlayerState>(PS);
+				ADHCharacter* Pawn = DHPS ? Cast<ADHCharacter>(DHPS->GetPawn()) : nullptr;
+				if (DHPS && Pawn && !Pawn->bDead)
+				{
+					DHPS->NightsSurvived++;
+					DHPS->AddCash(Cash);
+					DHPS->AddXP(XP);
+					DHPS->bSecondWindUsed = false;
+					if (const int32 Demo = DHPS->GetPerk(EDHPerk::Demolition))
+					{
+						Pawn->Inventory->Add(EDHItem::Grenade, Demo);
+					}
+				}
 			}
+			GS->MulticastBanner(FString::Printf(TEXT("NIGHT %d SURVIVED"), GS->DayNumber),
+				FString::Printf(TEXT("The sun burns the rest of them.  +$%d  +%d XP"), Cash, XP), FLinearColor(0.6f, 0.85f, 1.f));
 		}
-		Announce(TEXT("DAWN - The sun burns the remaining infected. You survived."), FLinearColor(0.6f, 0.85f, 1.f));
 		break;
 	}
 }
@@ -233,6 +395,15 @@ void ADHGameMode::OnPlayerKilled(AController* Victim, AController* Killer, ADHCh
 		Announce(FString::Printf(TEXT("%s died"), *VictimName), FLinearColor(0.8f, 0.8f, 0.8f));
 	}
 
+	if (IsSoloRun())
+	{
+		// the run is over: the game over screen shows the record
+		if (ADHPlayerController* PC = Cast<ADHPlayerController>(Victim))
+		{
+			PC->ClientGameOver();
+		}
+		return;
+	}
 	if (Victim)
 	{
 		TWeakObjectPtr<AController> WeakVictim = Victim;
@@ -247,14 +418,42 @@ void ADHGameMode::OnPlayerKilled(AController* Victim, AController* Killer, ADHCh
 	}
 }
 
-void ADHGameMode::OnZombieKilled(AController* Killer)
+void ADHGameMode::OnZombieKilled(AController* Killer, EDHZombieType Type, bool bHeadshot, bool bMelee)
 {
-	if (Killer)
+	ADHPlayerState* PS = Killer ? Killer->GetPlayerState<ADHPlayerState>() : nullptr;
+	if (!PS)
 	{
-		if (ADHPlayerState* PS = Killer->GetPlayerState<ADHPlayerState>())
+		return;
+	}
+	const FDHZombieDef& Def = DHData::GetZombie(Type);
+	PS->ZombieKills++;
+	PS->Headshots += bHeadshot ? 1 : 0;
+	float Cash = Def.Cash * (bHeadshot ? 1.5f : 1.f);
+	if (bMelee && PS->GetPerk(EDHPerk::IronFist) > 0)
+	{
+		Cash *= 2.f;
+	}
+	const int32 Paid = PS->AddCash(FMath::RoundToInt(Cash), true);
+	const int32 XP = FMath::RoundToInt(Def.XP * (bHeadshot ? 1.25f : 1.f));
+	PS->AddXP(XP);
+	if (Type == EDHZombieType::Boss)
+	{
+		PS->BossKills++;
+		if (ADHGameState* GS = GetGameState<ADHGameState>())
 		{
-			PS->ZombieKills++;
+			GS->MulticastBanner(TEXT("BEHEMOTH DOWN"), FString::Printf(TEXT("%s killed it.  +$%d"), *PS->GetPlayerName(), Paid), FLinearColor(1.f, 0.85f, 0.2f));
 		}
+	}
+	if (ADHCharacter* Char = Cast<ADHCharacter>(Killer->GetPawn()))
+	{
+		if (const int32 Vamp = PS->GetPerk(EDHPerk::Vampire))
+		{
+			Char->Survival->Heal(4.f * Vamp);
+		}
+	}
+	if (ADHPlayerController* PC = Cast<ADHPlayerController>(Killer))
+	{
+		PC->ClientReward(Paid, XP, bHeadshot);
 	}
 }
 

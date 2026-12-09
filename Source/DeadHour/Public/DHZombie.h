@@ -6,6 +6,7 @@
 #include "DHZombie.generated.h"
 
 class UStaticMeshComponent;
+class UPointLightComponent;
 class ADHCharacter;
 class ADHBuildable;
 
@@ -13,6 +14,8 @@ class ADHBuildable;
  * Infected. Lightweight steering AI (no navmesh needed) so hundreds can run at once:
  * seek target + separation from the pack + wall avoidance. Blocked by a player barricade -> smash it.
  * Hordes flow through the streets like in a "Days Gone" freaker horde.
+ * Special infected: Spitter (ranged acid), Bloater (explodes), Screamer (calls and enrages the horde),
+ * Armored (only headshots hurt) and the Behemoth boss (charge, ground slam).
  */
 UCLASS()
 class DEADHOUR_API ADHZombie : public ACharacter
@@ -32,18 +35,28 @@ public:
 	UPROPERTY(VisibleAnywhere) UStaticMeshComponent* HeadMesh;
 	UPROPERTY(VisibleAnywhere) UStaticMeshComponent* ArmL;
 	UPROPERTY(VisibleAnywhere) UStaticMeshComponent* ArmR;
+	/** Riot vest, bloater belly. */
+	UPROPERTY(VisibleAnywhere) UStaticMeshComponent* Extra;
+	/** Bloater pulse, spitter / boss eyes. */
+	UPROPERTY(VisibleAnywhere) UPointLightComponent* Glow;
 
 	UPROPERTY(ReplicatedUsing = OnRep_Type) EDHZombieType Type = EDHZombieType::Shambler;
 	UPROPERTY(ReplicatedUsing = OnRep_Dead) bool bDead = false;
+	/** Bloater about to blow. */
+	UPROPERTY(Replicated) bool bFuseLit = false;
 
-	/** Server: configure after spawn. */
-	void Init(EDHZombieType InType, bool bInHorde);
+	/** Server: configure after spawn. Night scales health and damage. */
+	void Init(EDHZombieType InType, bool bInHorde, int32 Night = 1);
 	/** Server: something loud happened. */
 	void HearNoise(const FVector& Location);
 	/** Server: sunrise. */
 	void Burn();
+	/** Server: a screamer's call - faster for a while. */
+	void Enrage(float Seconds);
 
 	bool IsHorde() const { return bHorde; }
+	bool IsBoss() const { return Type == EDHZombieType::Boss; }
+	float GetHealthPct() const { return MaxHealth > 0.f ? FMath::Clamp(Health / MaxHealth, 0.f, 1.f) : 0.f; }
 
 	/** Index into UDHAssetSettings::ZombieMeshes, -1 = placeholder shapes. Replicated so every client shows the same model. */
 	UPROPERTY(ReplicatedUsing = OnRep_Type) int32 MeshIndex = -1;
@@ -53,16 +66,26 @@ protected:
 	UFUNCTION() void OnRep_Dead();
 	void ApplyVisuals();
 	UFUNCTION(NetMulticast, Unreliable) void MulticastAttackFX();
+	UFUNCTION(NetMulticast, Unreliable) void MulticastScream();
 	bool bHasCustomMesh = false;
 	float NextGrowlTime = 0.f;
 	void Think();
+	void ThinkSpecial(float Now, float Dist, bool bSees, FVector& Desired);
 	void Die(AController* Killer);
+	void BlowUp(AController* Credit);
+	void DropLoot(AController* Killer);
 	bool IsBlocked(const FVector& Dir, AActor*& OutBlocker) const;
+	bool CanSee(const AActor* Other) const;
+	float CurrentSpeed() const;
 
 	float Health = 100.f;
+	float MaxHealth = 100.f;
 	float Damage = 18.f;
 	float MoveSpeed = 250.f;
 	bool bHorde = false;
+	bool bExploded = false;
+	bool bLastHitHead = false;
+	bool bLastHitMelee = false;
 
 	TWeakObjectPtr<ADHCharacter> Target;
 	TWeakObjectPtr<AActor> SmashTarget;
@@ -77,4 +100,14 @@ protected:
 	FVector LastPos = FVector::ZeroVector;
 	float StuckTime = 0.f;
 	float AnimTime = 0.f;
+
+	// special infected
+	float NextSpecialTime = 0.f;
+	float FuseTime = 0.f;
+	float EnragedUntil = 0.f;
+	float StaggerUntil = 0.f;
+	float HoldUntil = 0.f;      // screamer / spitter stand still while acting
+	float ChargeUntil = 0.f;
+	FVector ChargeDir = FVector::ZeroVector;
+	bool bChargeHit = false;
 };

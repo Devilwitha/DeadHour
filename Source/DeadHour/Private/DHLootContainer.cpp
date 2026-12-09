@@ -3,6 +3,8 @@
 #include "DHCharacter.h"
 #include "DHInventoryComponent.h"
 #include "DHPlayerController.h"
+#include "DHPlayerState.h"
+#include "DHTrader.h"
 #include "DHAssetSettings.h"
 #include "Engine/StaticMesh.h"
 
@@ -64,6 +66,7 @@ void ADHLootContainer::ApplyVisuals()
 	case EDHContainer::Medical:  Scale = FVector(0.8f, 0.5f, 0.5f);  Color = FLinearColor(0.85f, 0.85f, 0.85f); break;
 	case EDHContainer::Military: Scale = FVector(1.4f, 0.6f, 0.55f); Color = FLinearColor(0.22f, 0.27f, 0.12f); break;
 	case EDHContainer::Bag:      Scale = FVector(0.6f, 0.6f, 0.35f); Color = FLinearColor(0.15f, 0.12f, 0.08f); Shape = EDHShape::Sphere; break;
+	case EDHContainer::Airdrop:  Scale = FVector(1.3f, 1.3f, 1.1f);  Color = FLinearColor(0.15f, 0.25f, 0.45f); break;
 	}
 	if (Kind == EDHContainer::Medical && !bEmpty)
 	{
@@ -78,6 +81,10 @@ void ADHLootContainer::ApplyVisuals()
 	DHAssets::Setup(Mesh, Shape, Color);
 
 	const TSoftObjectPtr<UStaticMesh>* Custom = UDHAssetSettings::Get()->ContainerMeshes.Find(Kind);
+	if (!Custom && Kind == EDHContainer::Airdrop)
+	{
+		Custom = UDHAssetSettings::Get()->ContainerMeshes.Find(EDHContainer::Crate); // a big crate
+	}
 	UStaticMesh* Model = Custom ? DHAssets::Load(*Custom) : nullptr;
 	Mesh->SetHiddenInGame(Model != nullptr);
 	Visual->SetStaticMesh(Model);
@@ -118,6 +125,8 @@ void ADHLootContainer::Refill()
 		Roll(EDHItem::AmmoSMG, 0.15f, 20, 40);
 		Roll(EDHItem::WeaponPistol, 0.05f, 1, 1);
 		Roll(EDHItem::WeaponSMG, 0.04f, 1, 1);
+		Roll(EDHItem::WeaponMac, 0.04f, 1, 1);
+		Roll(EDHItem::Cash, 0.25f, 15, 40);
 		break;
 	case EDHContainer::Dumpster:
 		Roll(EDHItem::Scrap, 0.75f, 2, 4);
@@ -134,6 +143,9 @@ void ADHLootContainer::Refill()
 		Roll(EDHItem::AmmoSMG, 0.15f, 20, 40);
 		Roll(EDHItem::WeaponShotgun, 0.07f, 1, 1);
 		Roll(EDHItem::WeaponSMG, 0.05f, 1, 1);
+		Roll(EDHItem::WeaponP90, 0.03f, 1, 1);
+		Roll(EDHItem::Grenade, 0.08f, 1, 1);
+		Roll(EDHItem::Cash, 0.3f, 20, 50);
 		break;
 	case EDHContainer::Medical:
 		Roll(EDHItem::Bandage, 0.75f, 1, 3);
@@ -147,11 +159,28 @@ void ADHLootContainer::Refill()
 		Roll(EDHItem::WeaponRifle, 0.28f, 1, 1);
 		Roll(EDHItem::WeaponSniper, 0.10f, 1, 1);
 		Roll(EDHItem::WeaponSMG, 0.12f, 1, 1);
+		Roll(EDHItem::WeaponAK, 0.10f, 1, 1);
+		Roll(EDHItem::WeaponAutoShotgun, 0.06f, 1, 1);
+		Roll(EDHItem::Grenade, 0.40f, 1, 2);
 		Roll(EDHItem::Medkit, 0.30f, 1, 1);
 		Roll(EDHItem::Scrap, 0.55f, 3, 6);
 		break;
 	case EDHContainer::Bag:
 		break;
+	case EDHContainer::Airdrop:
+	{
+		// one rare weapon with ammo, explosives, armor and cash
+		static const EDHItem Rare[] = { EDHItem::WeaponAK, EDHItem::WeaponVal, EDHItem::WeaponP90, EDHItem::WeaponAutoShotgun, EDHItem::WeaponSniper, EDHItem::WeaponRifle };
+		const EDHItem Gun = Rare[FMath::RandRange(0, UE_ARRAY_COUNT(Rare) - 1)];
+		const FDHWeaponDef& W = DHData::GetWeapon(DHData::WeaponFromItem(Gun));
+		Contents.Add(FDHItemStack(Gun, 1));
+		Contents.Add(FDHItemStack(W.AmmoItem, W.MagSize * 3));
+		Contents.Add(FDHItemStack(EDHItem::Grenade, FMath::RandRange(2, 3)));
+		Contents.Add(FDHItemStack(EDHItem::Medkit, 1));
+		Contents.Add(FDHItemStack(EDHItem::Scrap, FMath::RandRange(5, 9)));
+		Contents.Add(FDHItemStack(EDHItem::Cash, FMath::RandRange(5, 9) * 50));
+		break;
+	}
 	}
 	// never completely empty, there is always some junk to build with
 	if (Contents.Num() == 0 && Kind != EDHContainer::Bag)
@@ -168,10 +197,26 @@ void ADHLootContainer::LootBy(ADHCharacter* Looter)
 	{
 		return;
 	}
+	if (const ADHAirdrop* Drop = Cast<ADHAirdrop>(this))
+	{
+		if (!Drop->bLanded)
+		{
+			return;
+		}
+	}
 	TArray<FString> Parts;
 	for (const FDHItemStack& Stack : Contents)
 	{
 		const EDHWeaponId WeaponId = DHData::WeaponFromItem(Stack.Item);
+		if (Stack.Item == EDHItem::Cash)
+		{
+			if (ADHPlayerState* PS = Looter->GetPlayerState<ADHPlayerState>())
+			{
+				PS->AddCash(Stack.Count);
+			}
+			Parts.Add(FString::Printf(TEXT("$%d"), Stack.Count));
+			continue;
+		}
 		if (WeaponId != EDHWeaponId::None)
 		{
 			for (int32 i = 0; i < Stack.Count; ++i)
@@ -209,6 +254,7 @@ FString ADHLootContainer::GetLabel() const
 	case EDHContainer::Medical:  return TEXT("Medical Box");
 	case EDHContainer::Military: return TEXT("Military Crate");
 	case EDHContainer::Bag:      return TEXT("Backpack");
+	case EDHContainer::Airdrop:  return TEXT("Supply Drop");
 	default:                     return TEXT("Container");
 	}
 }

@@ -6,6 +6,7 @@
 class ADHPlayerController;
 class SWidgetSwitcher;
 class SEditableTextBox;
+class ADHPlayerState;
 
 /** Player options, saved in GameUserSettings.ini [DeadHour.Settings]. */
 struct DEADHOUR_API FDHUserSettings
@@ -16,6 +17,9 @@ struct DEADHOUR_API FDHUserSettings
 	bool bInvertY = false;
 	bool bFullscreen = false;
 	FString LastAddress = TEXT("127.0.0.1");
+	/** Best solo run. */
+	int32 BestNight = 0;
+	int32 BestScore = 0;
 
 	static FDHUserSettings& Get();
 	void Load();
@@ -24,9 +28,10 @@ struct DEADHOUR_API FDHUserSettings
 	void ApplyEngine(bool bWindowMode = false) const;
 };
 
-enum class EDHMenuPage : uint8 { Main, Pause, Settings, Join };
+/** Order = order of the pages in the widget switcher. */
+enum class EDHMenuPage : uint8 { Main, Pause, Settings, Join, Perks, Shop, GameOver };
 
-/** Code-only menu (no UMG assets): main menu, pause menu, settings and join-by-IP. */
+/** Code-only menu (no UMG assets): main, pause, settings, join-by-IP, perk pick, trader and game over. */
 class DEADHOUR_API SDHMenu : public SCompoundWidget
 {
 public:
@@ -46,9 +51,18 @@ private:
 	TSharedRef<SWidget> MakeButton(const FText& Label, FOnClicked OnClicked, bool bPrimary = false);
 	TSharedRef<SWidget> MakeSlider(const FText& Label, TFunction<float()> Get, TFunction<void(float)> Set, TFunction<FText()> ValueText);
 	TSharedRef<SWidget> MakeCheck(const FText& Label, TFunction<bool()> Get, TFunction<void(bool)> Set);
-	TSharedRef<SWidget> MakePanel(const FText& Title, const FText& Subtitle, TSharedRef<SWidget> Content);
+	TSharedRef<SWidget> MakePanel(const FText& Title, const FText& Subtitle, TSharedRef<SWidget> Content, float Width = 460.f);
+	TSharedRef<SWidget> MakePerkButton(int32 Index);
+	TSharedRef<SWidget> MakeShopRow(int32 Index);
 	void Click() const;
 	FReply Back();
+	ADHPlayerState* GetPS() const;
+	/** EDHPerk offered at Index, or MAX. */
+	uint8 GetOffer(int32 Index) const;
+	void PickPerk(int32 Index);
+	FText GameOverStats() const;
+	FText GameOverRecord() const;
+	double LastPickTime = 0.0;
 
 	TWeakObjectPtr<ADHPlayerController> Owner;
 	TSharedPtr<SWidgetSwitcher> Switcher;

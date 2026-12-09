@@ -35,6 +35,7 @@ void ADHBuildable::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ADHBuildable, Piece);
 	DOREPLIFETIME(ADHBuildable, Health);
+	DOREPLIFETIME(ADHBuildable, HealthScale);
 }
 
 void ADHBuildable::BeginPlay()
@@ -42,7 +43,7 @@ void ADHBuildable::BeginPlay()
 	Super::BeginPlay();
 	if (HasAuthority())
 	{
-		MaxHealth = DHData::GetBuild(Piece).Health;
+		MaxHealth = DHData::GetBuild(Piece).Health * HealthScale;
 		Health = MaxHealth;
 	}
 	ApplyVisuals();
@@ -61,7 +62,7 @@ void ADHBuildable::OnRep_Health()
 void ADHBuildable::ApplyVisuals()
 {
 	const FDHBuildDef& Def = DHData::GetBuild(Piece);
-	MaxHealth = Def.Health;
+	MaxHealth = Def.Health * HealthScale;
 	Mesh->SetWorldScale3D(Def.Size / 100.f);
 
 	// darken as it takes damage

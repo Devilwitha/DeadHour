@@ -14,6 +14,10 @@
 #include "DHWorkbench.h"
 #include "DHHUD.h"
 #include "DHFPAnimInstance.h"
+#include "DHTrader.h"
+#include "DHProjectile.h"
+#include "DHPlayerState.h"
+#include "DHDamageTypes.h"
 
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
@@ -48,6 +52,17 @@ namespace
 
 	const FVector HipOffset(28.f, 14.f, -16.f);
 	const FVector AdsOffset(22.f, 0.f, -7.5f);
+
+	/** Parts a weapon comes with (the SMG-90 has its sight built into the frame). */
+	FDHWeaponMods FactoryMods(EDHWeaponId Id)
+	{
+		FDHWeaponMods M;
+		if (Id == EDHWeaponId::P90)
+		{
+			M.Optic = EDHMod::RedDot;
+		}
+		return M;
+	}
 }
 
 ADHCharacter::ADHCharacter()
@@ -275,6 +290,9 @@ void ADHCharacter::SetupPlayerInputComponent(UInputComponent* PIC)
 	PIC->BindAction(TEXT("Medkit"), IE_Pressed, this, &ADHCharacter::UseMedkit);
 	PIC->BindAction(TEXT("Antibiotics"), IE_Pressed, this, &ADHCharacter::UseAntibiotics);
 	PIC->BindAction(TEXT("CloseMenu"), IE_Pressed, this, &ADHCharacter::CloseMenuPressed);
+	PIC->BindAction(TEXT("Grenade"), IE_Pressed, this, &ADHCharacter::ThrowGrenade);
+	PIC->BindAction(TEXT("Ready"), IE_Pressed, this, &ADHCharacter::ReadyPressed);
+	PIC->BindAction(TEXT("Perks"), IE_Pressed, this, &ADHCharacter::PerksPressed);
 }
 
 void ADHCharacter::MoveForward(float Value)
@@ -460,7 +478,7 @@ void ADHCharacter::TickSlide()
 void ADHCharacter::UpdateMoveSpeed()
 {
 	float Speed = WalkSpeed;
-	if (bSprinting) Speed = SprintSpeed;
+	if (bSprinting) Speed = SprintSpeed * (1.f + 0.12f * GetPerk(EDHPerk::Marathon));
 	if (bAiming)    Speed = AimWalkSpeed;
 	GetCharacterMovement()->MaxWalkSpeed = Speed;
 }
@@ -543,7 +561,7 @@ void ADHCharacter::Tick(float DeltaSeconds)
 	if (MuzzleFlashTimer > 0.f)
 	{
 		MuzzleFlashTimer -= DeltaSeconds;
-		const bool bSuppressed = GetInstalledMods().Muzzle == EDHMod::Suppressor;
+		const bool bSuppressed = DHData::IsSuppressed(GetActiveWeaponId(), GetInstalledMods());
 		MuzzleLight->SetIntensity(MuzzleFlashTimer > 0.f && !bSuppressed ? 6000.f : 0.f);
 	}
 
@@ -555,6 +573,7 @@ void ADHCharacter::Tick(float DeltaSeconds)
 			StopSprintInternal();
 		}
 		TickAim(DeltaSeconds);
+		TickCameraShake(DeltaSeconds);
 		TickFire(DeltaSeconds);
 		TickWeaponVisual(DeltaSeconds);
 		TickBuildGhost();
@@ -849,7 +868,7 @@ void ADHCharacter::SpawnFireFX(bool bFirstPerson) const
 	{
 		return;
 	}
-	const bool bSuppressed = GetInstalledMods().Muzzle == EDHMod::Suppressor;
+	const bool bSuppressed = DHData::IsSuppressed(GetActiveWeaponId(), GetInstalledMods());
 	if (UNiagaraSystem* Flash = bSuppressed ? nullptr : DHAssets::Load(V->MuzzleFlashFX))
 	{
 		const FName Socket = Gun->DoesSocketExist(V->MuzzleFlashSocket) ? V->MuzzleFlashSocket : V->MuzzleSocket;
@@ -926,7 +945,8 @@ void ADHCharacter::ServerMelee_Implementation(FVector_NetQuantize Start, FVector
 		if (Target && Target->CanBeDamaged() && !IsActorDead(Target))
 		{
 			const bool bIsHead = Hit.GetComponent() && Hit.GetComponent()->ComponentHasTag(TEXT("Head"));
-			UGameplayStatics::ApplyPointDamage(Target, bIsHead ? 110.f : 55.f, Dir, Hit, GetController(), this, UDamageType::StaticClass());
+			const float Fist = GetPerk(EDHPerk::IronFist) > 0 ? 2.5f : 1.f;
+			UGameplayStatics::ApplyPointDamage(Target, (bIsHead ? 110.f : 55.f) * Fist, Dir, Hit, GetController(), this, UDHMeleeDamage::StaticClass());
 			if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
 			{
 				if (Target->IsA<ADHCharacter>() || Target->IsA<ADHZombie>())
@@ -1012,6 +1032,14 @@ void ADHCharacter::TickWeaponVisual(float DeltaSeconds)
 	if (bBuildMode)
 	{
 		Offset += FVector(0.f, 0.f, -30.f);
+	}
+	// grenade throw: the gun dips out of the way for a moment
+	ThrowAnim = FMath::FInterpTo(ThrowAnim, 0.f, DeltaSeconds, 5.f);
+	if (ThrowAnim > 0.01f)
+	{
+		const float T = FMath::Sin(ThrowAnim * PI);
+		Offset += FVector(-4.f, 2.f, -22.f) * T;
+		Rot += FRotator(-28.f, 6.f, 14.f) * T;
 	}
 
 	FVector FinalLoc = Base.GetLocation() + Offset;
@@ -1111,8 +1139,8 @@ void ADHCharacter::ComputeSightRoots(FTransform& OutHip, FTransform& OutAds)
 
 	float Eye = V->AimEyeDistance;
 	const EDHMod Mod = GetInstalledMods().Optic;
-	if (Mod == EDHMod::RedDot || Mod == EDHMod::PrismScope) Eye += 4.f;
-	if (Mod == EDHMod::SniperScope) Eye += 2.f;
+	if (Mod == EDHMod::RedDot || Mod == EDHMod::PrismScope) Eye += 4.f + V->OpticEyeOffset;
+	if (Mod == EDHMod::SniperScope) Eye += 2.f + V->OpticEyeOffset;
 	// sight point on the camera axis, barrel along the view, sights upright (no cant)
 	OutAds = (Optic * ArmsInRoot).Inverse() * FTransform(FVector(Eye, 0.f, 0.f));
 
@@ -1188,7 +1216,7 @@ void ADHCharacter::PlayWeaponSound(bool bReload) const
 	if (const FDHWeaponVisual* V = UDHAssetSettings::Get()->FindWeapon(CurrentWeapon().Id))
 	{
 		USoundBase* Sound = DHAssets::Load(bReload ? V->ReloadSound : V->FireSound);
-		const bool bSuppressed = !bReload && GetInstalledMods().Muzzle == EDHMod::Suppressor;
+		const bool bSuppressed = !bReload && DHData::IsSuppressed(GetActiveWeaponId(), GetInstalledMods());
 		DHAssets::PlaySound3D(this, Sound, GetActorLocation(), bReload ? 1500.f : CurrentWeapon().NoiseRadius, bSuppressed ? 0.45f : 1.f);
 	}
 }
@@ -1469,6 +1497,18 @@ const FDHWeaponDef& ADHCharacter::CurrentWeapon() const
 {
 	const uint8 S = ActiveSlot < 2 ? ActiveSlot : 0;
 	CachedWeapon = DHData::ApplyMods(DHData::GetWeapon(Slots[S]), Mods[S]);
+	if (const ADHPlayerState* PS = GetPlayerState<ADHPlayerState>())
+	{
+		FDHWeaponDef& W = CachedWeapon;
+		W.Damage *= 1.f + 0.12f * PS->GetPerk(EDHPerk::HollowPoints);
+		W.HeadMultiplier *= 1.f + 0.25f * PS->GetPerk(EDHPerk::Deadeye);
+		W.ReloadTime *= 1.f - 0.2f * PS->GetPerk(EDHPerk::QuickHands);
+		const float Steady = 1.f - 0.2f * PS->GetPerk(EDHPerk::SteadyAim);
+		W.RecoilPitch *= Steady;
+		W.RecoilYaw *= Steady;
+		W.HipSpread *= Steady;
+		W.AdsSpread *= Steady;
+	}
 	return CachedWeapon;
 }
 
@@ -1578,7 +1618,7 @@ void ADHCharacter::ServerCycleSpare_Implementation()
 	Inventory->Remove(Spare, 1);
 	Slots[ActiveSlot] = DHData::WeaponFromItem(Spare);
 	MagAmmo[ActiveSlot] = 0;
-	Mods[ActiveSlot] = FDHWeaponMods(); // the stored weapon is just an item, its attachments are lost
+	Mods[ActiveSlot] = FactoryMods(Slots[ActiveSlot]); // the stored weapon is just an item, its attachments are lost
 	ApplyWeaponVisuals();
 	if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
 	{
@@ -1603,7 +1643,7 @@ void ADHCharacter::ReceiveWeapon(EDHWeaponId Id)
 		{
 			Slots[i] = Id;
 			MagAmmo[i] = W.MagSize / 2;
-			Mods[i] = FDHWeaponMods();
+			Mods[i] = FactoryMods(Id);
 			ApplyWeaponVisuals();
 			return;
 		}
@@ -1627,6 +1667,9 @@ void ADHCharacter::GiveStarterKit()
 	Inventory->Add(EDHItem::Bandage, 1);
 	Inventory->Add(EDHItem::Wood, 4);
 	Inventory->Add(EDHItem::Scrap, 2);
+	Inventory->Add(EDHItem::Grenade, 1);
+	ApplyPerks();
+	Survival->Heal(1000.f);
 	ApplyWeaponVisuals();
 }
 
@@ -1679,6 +1722,7 @@ void ADHCharacter::TickInteractTrace()
 {
 	FocusedLoot = nullptr;
 	FocusedBench = nullptr;
+	FocusedTrader = nullptr;
 	FHitResult Hit;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(DHInteract), false, this);
 	const FVector Start = Camera->GetComponentLocation();
@@ -1690,6 +1734,7 @@ void ADHCharacter::TickInteractTrace()
 			FocusedLoot = Loot;
 		}
 		FocusedBench = Cast<ADHWorkbench>(Hit.GetActor());
+		FocusedTrader = Cast<ADHTrader>(Hit.GetActor());
 	}
 }
 
@@ -1707,6 +1752,11 @@ void ADHCharacter::InteractPressed()
 	if (FocusedBench)
 	{
 		OpenWeaponEditor();
+		return;
+	}
+	if (FocusedTrader)
+	{
+		OpenShop();
 		return;
 	}
 	if (FocusedLoot)
@@ -1854,8 +1904,13 @@ void ADHCharacter::ServerInstallMod_Implementation(uint8 WeaponSlot, EDHModSlot 
 	{
 		return;
 	}
+	if (Slot == EDHModSlot::Tier && Value < Mods[WeaponSlot].Tier)
+	{
+		Notify(TEXT("Upgrades can't be undone"), FLinearColor(1.f, 0.5f, 0.4f));
+		return;
+	}
 	int32 Scrap = 0, Wood = 0;
-	DHData::ModCost(Slot, Value, Scrap, Wood);
+	DHData::ModCostFrom(Slot, Mods[WeaponSlot].Get(Slot), Value, Scrap, Wood);
 	if (!Inventory->Has(EDHItem::Scrap, Scrap) || !Inventory->Has(EDHItem::Wood, Wood))
 	{
 		Notify(FString::Printf(TEXT("Not enough materials: needs %d scrap, %d wood"), Scrap, Wood), FLinearColor(1.f, 0.5f, 0.4f));
@@ -1878,7 +1933,11 @@ void ADHCharacter::ServerInstallMod_Implementation(uint8 WeaponSlot, EDHModSlot 
 	MulticastCraftFX();
 
 	const FString Weap = DHData::GetWeapon(Weapon).Name;
-	if (Value == 0)
+	if (Slot == EDHModSlot::Tier)
+	{
+		Notify(FString::Printf(TEXT("%s upgraded to %s"), *Weap, *DHData::TierName(Value)), FLinearColor(1.f, 0.85f, 0.3f));
+	}
+	else if (Value == 0)
 	{
 		Notify(FString::Printf(TEXT("Removed %s from %s"), *DHData::ModChoiceName(Slot, Old), *Weap), FLinearColor::White);
 	}
@@ -2056,6 +2115,7 @@ void ADHCharacter::ServerBuild_Implementation(EDHBuildPiece Piece, FVector_NetQu
 	if (Piece_)
 	{
 		Piece_->Piece = Piece;
+		Piece_->HealthScale = GetPerk(EDHPerk::Engineer) > 0 ? 1.6f : 1.f;
 		Piece_->FinishSpawning(Xform);
 	}
 }
@@ -2070,8 +2130,28 @@ float ADHCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
 	{
 		return 0.f;
 	}
-	const float Applied = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
-	if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
+	float Applied = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+	ADHPlayerController* PC = Cast<ADHPlayerController>(GetController());
+	ADHPlayerState* PS = GetPlayerState<ADHPlayerState>();
+
+	// Thick Skin, then the vest soaks most of what is left until it is used up
+	Applied *= 1.f - 0.1f * GetPerk(EDHPerk::ThickSkin);
+	if (Survival->Armor > 0.f)
+	{
+		const float Soak = FMath::Min(Survival->Armor, Applied * 0.6f);
+		Survival->Armor -= Soak;
+		Applied -= Soak;
+	}
+	// Second Wind: once per night a deadly hit leaves you standing
+	if (PS && Applied >= Survival->Health && GetPerk(EDHPerk::SecondWind) > 0 && !PS->bSecondWindUsed)
+	{
+		PS->bSecondWindUsed = true;
+		Applied = FMath::Max(0.f, Survival->Health - 40.f);
+		Survival->Heal(FMath::Max(0.f, 40.f - Survival->Health));
+		Survival->StopBleeding();
+		if (PC) PC->ClientNotify(TEXT("SECOND WIND!"), FLinearColor(0.4f, 1.f, 0.6f));
+	}
+	if (PC)
 	{
 		PC->ClientDamaged(Applied);
 	}
@@ -2150,4 +2230,161 @@ void ADHCharacter::OnRep_Dead()
 	{
 		HeadMesh->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
 	}
+}
+
+// ============================================================================
+// Progression / grenades / feedback
+// ============================================================================
+
+int32 ADHCharacter::GetPerk(EDHPerk Perk) const
+{
+	const ADHPlayerState* PS = GetPlayerState<ADHPlayerState>();
+	return PS ? PS->GetPerk(Perk) : 0;
+}
+
+void ADHCharacter::ApplyPerks()
+{
+	Survival->SetMaxHealth(100.f + 25.f * GetPerk(EDHPerk::Juggernaut));
+	Survival->StaminaDrainScale = 1.f - 0.35f * GetPerk(EDHPerk::Marathon);
+	UpdateMoveSpeed();
+}
+
+int32 ADHCharacter::GrenadeCount() const
+{
+	return Inventory->GetCount(EDHItem::Grenade);
+}
+
+void ADHCharacter::AddCameraShake(float Strength)
+{
+	if (IsLocallyControlled() && !bDead)
+	{
+		ShakeAmount = FMath::Min(ShakeAmount + Strength, 1.5f);
+	}
+}
+
+void ADHCharacter::TickCameraShake(float DeltaSeconds)
+{
+	// zero-mean jitter of the view: when it has died down the aim is back where it was
+	FVector2D Target = FVector2D::ZeroVector;
+	if (ShakeAmount > 0.001f)
+	{
+		ShakeTime += DeltaSeconds * 15.f;
+		const float Amp = ShakeAmount * ShakeAmount * 1.3f;
+		Target = FVector2D(FMath::PerlinNoise1D(ShakeTime), FMath::PerlinNoise1D(ShakeTime + 37.f)) * Amp;
+		ShakeAmount = FMath::FInterpConstantTo(ShakeAmount, 0.f, DeltaSeconds, 1.6f);
+	}
+	const FVector2D Delta = Target - ShakePrev;
+	ShakePrev = Target;
+	if (Controller && !Delta.IsNearlyZero(1e-5f))
+	{
+		FRotator Rot = Controller->GetControlRotation();
+		Rot.Yaw += Delta.X;
+		Rot.Pitch += Delta.Y;
+		Controller->SetControlRotation(Rot);
+	}
+}
+
+void ADHCharacter::ThrowGrenade()
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (bDead || bEditorOpen || bBuildMode || Now - LastGrenadeTime < 1.f)
+	{
+		return;
+	}
+	if (!Inventory->Has(EDHItem::Grenade, 1))
+	{
+		if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
+		{
+			PC->PushMessage(TEXT("No grenades - buy some at the trader"), FLinearColor(1.f, 0.6f, 0.4f));
+		}
+		return;
+	}
+	LastGrenadeTime = Now;
+	ThrowAnim = 1.f;
+	bTriggerHeld = false;
+	StopSprintInternal();
+	ServerThrowGrenade(Camera->GetComponentLocation(), Camera->GetForwardVector());
+}
+
+void ADHCharacter::ServerThrowGrenade_Implementation(FVector_NetQuantize Start, FVector_NetQuantizeNormal Dir)
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (bDead || Now - ServerLastGrenadeTime < 0.8f || Inventory->Remove(EDHItem::Grenade, 1) == 0)
+	{
+		return;
+	}
+	ServerLastGrenadeTime = Now;
+	const FVector Eye = Camera->GetComponentLocation();
+	const FVector D = FVector(Dir).GetSafeNormal();
+	FVector From = Eye + D * 45.f + FVector(0.f, 0.f, -8.f);
+	// standing right at a wall: let go of it on this side
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(DHGrenade), false, this);
+	if (GetWorld()->SweepSingleByChannel(Hit, Eye, From, FQuat::Identity, ECC_WorldStatic, FCollisionShape::MakeSphere(8.f), Params))
+	{
+		From = Hit.Location - D * 5.f;
+	}
+	const FVector Velocity = D * 1500.f + FVector(0.f, 0.f, 300.f) + GetVelocity() * 0.5f;
+	ADHProjectile::Launch(GetWorld(), EDHProjectile::Grenade, From, Velocity, this, GetController());
+	MulticastThrowFX();
+}
+
+void ADHCharacter::MulticastThrowFX_Implementation()
+{
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		DHAssets::PlaySound3D(this, DHAssets::Load(UDHAssetSettings::Get()->GrenadeThrowSound), GetActorLocation(), 1500.f);
+	}
+}
+
+void ADHCharacter::ReadyPressed()
+{
+	ADHPlayerController* PC = Cast<ADHPlayerController>(GetController());
+	const ADHPlayerState* PS = GetPlayerState<ADHPlayerState>();
+	if (PC && PS && !bDead)
+	{
+		PC->ServerSetReady(!PS->bReady);
+	}
+}
+
+void ADHCharacter::PerksPressed()
+{
+	ADHPlayerController* PC = Cast<ADHPlayerController>(GetController());
+	const ADHPlayerState* PS = GetPlayerState<ADHPlayerState>();
+	if (!PC || !PS || bDead)
+	{
+		return;
+	}
+	if (PS->PerkPoints > 0 && PS->PerkOffer.Num() > 0)
+	{
+		CloseWeaponEditor();
+		bTriggerHeld = false;
+		PC->OpenMenu(EDHMenuPage::Perks);
+	}
+	else
+	{
+		PC->PushMessage(TEXT("No level up waiting - kill infected to earn XP"), FLinearColor(0.8f, 0.8f, 0.8f));
+	}
+}
+
+void ADHCharacter::OpenShop()
+{
+	ADHPlayerController* PC = Cast<ADHPlayerController>(GetController());
+	if (!PC || bDead)
+	{
+		return;
+	}
+	CloseWeaponEditor();
+	if (bBuildMode)
+	{
+		ToggleBuildMode();
+	}
+	if (bAiming)
+	{
+		bAimToggled = false;
+		AimReleased();
+	}
+	StopSprintInternal();
+	bTriggerHeld = false;
+	PC->OpenMenu(EDHMenuPage::Shop);
 }

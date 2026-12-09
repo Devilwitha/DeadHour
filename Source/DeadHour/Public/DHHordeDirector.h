@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "DHTypes.h"
 #include "DHHordeDirector.generated.h"
 
 class ADHZombie;
@@ -27,6 +28,15 @@ public:
 	void SetCityExtent(float HalfExtent) { CityHalfExtent = HalfExtent; }
 	void BeginHorde(int32 Day);
 	void EndHorde();
+	/** Horde phase: everything spawned and nothing of it left alive. */
+	bool IsHordeCleared() const { return bHordeActive && HordeToSpawn <= 0 && !bBossPending && HordeAlive() == 0; }
+	int32 HordeAlive() const;
+	/** Server: a few infected around a point (supply drop guards). */
+	void SpawnGuards(const FVector& Center, int32 Count);
+	/** Open ground (street level, not a roof) under XY; OutLocation is a standing spawn point 100 cm up. */
+	bool FindGround(const FVector& XY, FVector& OutLocation) const;
+	/** Which kind of infected to spawn on this night. */
+	static EDHZombieType PickType(int32 Night, bool bHorde);
 	void ReportNoise(const FVector& Location, float Radius);
 
 	void RegisterZombie(ADHZombie* Z);
@@ -40,9 +50,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Horde") int32 HordeCap = 500;
 	UPROPERTY(EditAnywhere, Category = "Ambient") int32 AmbientPerPlayer = 6;
 
+	ADHZombie* SpawnZombie(const FVector& Location, bool bHorde, EDHZombieType Type);
+
 protected:
-	ADHZombie* SpawnZombie(const FVector& Location, bool bHorde);
-	bool FindGround(const FVector& XY, FVector& OutLocation) const;
+	int32 CurrentNight() const;
 	void TickAmbient();
 	void TickHorde(float DeltaSeconds);
 	void RebuildGrid();
@@ -54,6 +65,8 @@ protected:
 	float CityHalfExtent = 15000.f;
 	bool bHordeActive = false;
 	int32 HordeToSpawn = 0;
+	int32 HordeTotal = 0;
+	bool bBossPending = false;
 	TArray<FVector> HordeEntryPoints;
 	float SpawnAccumulator = 0.f;
 	float AmbientTimer = 0.f;

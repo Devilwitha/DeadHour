@@ -7,7 +7,8 @@ Ein Unreal Engine 5 Survival-Shooter in C++:
 - **Zielen über Kimme und Korn**: First-Person-Arme mit Animationen für Sprint, Schuss, Nachladen und Ziehen. Aus der Hüfte liegt die Waffe waagerecht rechts unten wie in den meisten Shootern. Beim ADS liegt die Visierlinie der Waffe (oder der Optik) genau auf der Bildmitte. Red Dot und Prism zeigen ihren Leuchtpunkt, das Sniper-Scope ein Zielfernrohr mit Atem anhalten. Dazu Mündungsfeuer, Hülsenauswurf und Einschläge (Niagara).
 - **Menüs**: Hauptmenü (Solo, Server hosten, Server beitreten, Einstellungen), Pausemenü und Einstellungen für Empfindlichkeit, Sichtfeld, Lautstärke, invertierte Maus und Vollbild.
 - **Survival wie DayZ**: Hunger, Durst, Ausdauer, Blutung, Infektion, Inventar, durchsuchbare Container. Beim Tod lässt du alles in einem Rucksack fallen.
-- **Horden wie in Days Gone**: Hunderte Freaker strömen aus 1 bis 3 Richtungen durch die Straßen, meist Runner, dazu ein paar Brutes. Sie reißen deine Barrikaden ein. Jede Nacht wird die Horde größer.
+- **Horden wie in Days Gone**: Hunderte Freaker strömen aus 1 bis 3 Richtungen durch die Straßen. Sie reißen deine Barrikaden ein. Jede Nacht wird die Horde größer und zäher, neue Zombie-Arten kommen dazu, jede dritte Nacht ein Boss.
+- **Ein Lauf, der zählt**: Geld und XP für jeden Kill, Level-ups mit Perks, ein Händler, Waffen-Upgrades bis Mk IV, Granaten und ein täglicher Versorgungsabwurf. Im Solo-Spiel ist der Tod endgültig, dein bester Lauf wird gespeichert.
 
 > Alles (Stadt, Licht, Waffen, Zombies, HUD) wird **im Code generiert**. Das Projekt braucht keine einzige `.uasset`-Datei und läuft auf der leeren Engine-Map. Das macht das Repo klein. Echte Modelle, Animationen und Sounds kannst du später einsetzen.
 
@@ -15,12 +16,65 @@ Ein Unreal Engine 5 Survival-Shooter in C++:
 
 | Uhrzeit | Phase | Was passiert | Echtzeit (Standard) |
 |---|---|---|---|
-| 06:00–18:00 | **LOOT** | Stadt plündern, PvP gegen andere Spieler, ein paar Zombies streifen umher | 10 min |
-| 18:00–24:00 | **FORTIFY** | Barrikaden, Metallwände, Stachelfallen und Sandsäcke bauen | 4 min |
-| 00:00–05:00 | **HORDE** | Die Horde greift an | 6 min |
-| 05:00–06:00 | **DAWN** | Übrige Zombies verbrennen in der Sonne, um 06:00 werden alle Container neu befüllt | 30 s |
+| 06:00–18:00 | **DAY** | Stadt plündern, PvP, Händler besuchen, ein paar Zombies streifen umher. Gegen Mittag landet ein Versorgungsabwurf | 4 min (Start um 09:00) |
+| 18:00–24:00 | **DUSK** | Barrikaden, Metallwände, Stachelfallen und Sandsäcke bauen. Das Banner nennt die neuen Zombie-Arten der Nacht | 1,5 min |
+| 00:00–05:00 | **HORDE** | Die Horde greift an. Wer alle tötet, beendet die Nacht sofort | 5 min |
+| 05:00–06:00 | **DAWN** | Übrige Zombies verbrennen in der Sonne. Jeder Überlebende bekommt $100 + $75 und 40 XP pro Nacht. Um 06:00 werden alle Container neu befüllt | 20 s |
 
-Die Zeiten stellst du in `Config/DefaultGame.ini` unter `[/Script/DeadHour.DHGameMode]` ein.
+Mit **N** meldest du dich bereit. Sind alle Spieler bereit, springt die Uhr zur nächsten Phase (Tag → Abend → Horde). Die Zeiten stellst du in `Config/DefaultGame.ini` unter `[/Script/DeadHour.DHGameMode]` ein.
+
+**Tod:** Im Solo-Spiel ist der Lauf vorbei. Der Bildschirm zeigt Nacht, Kills, Headshots, Boss-Kills, Level und Punkte, ein neuer Rekord wird gespeichert und im Hauptmenü angezeigt. *Nochmal spielen* startet sofort eine neue Stadt. Im Multiplayer spawnst du neu und lässt deinen Rucksack fallen.
+
+## Fortschritt: Geld, Level, Perks, Händler
+
+**Geld und XP** gibt es für jeden Kill (Headshots zahlen mehr), für Kill-Serien (DOUBLE KILL bis UNSTOPPABLE) und für jede überlebte Nacht. Zombies lassen manchmal Munition, Geld, Medizin oder Granaten fallen, Brutes, Armored und Screamer öfter. Gepanzerte Zombies verlieren oft eine Rüstungsplatte.
+
+**Level-ups** bringen je einen Perk-Punkt. Mit **U** wählst du aus drei zufälligen Perks:
+
+| Perk | Stufen | Wirkung pro Stufe |
+|---|---|---|
+| Juggernaut | 3 | +25 maximale Gesundheit |
+| Quick Hands | 2 | 20 % schneller nachladen |
+| Deadeye | 2 | +25 % Kopfschuss-Schaden |
+| Hollow Points | 3 | +12 % Waffenschaden |
+| Steady Aim | 2 | 20 % weniger Rückstoß und Streuung |
+| Marathon | 2 | 12 % schneller sprinten, Ausdauer hält länger |
+| Vampire | 2 | 4 HP pro Kill |
+| Scavenger | 2 | Zombies lassen 50 % öfter etwas fallen |
+| Bounty Hunter | 2 | +25 % Geld für Kills |
+| Demolition | 2 | +1 Granate jeden Morgen, +30 % Explosionsschaden |
+| Thick Skin | 3 | 10 % weniger Schaden |
+| Second Wind | 1 | Einmal pro Nacht überlebst du einen tödlichen Treffer mit 40 HP |
+| Iron Fist | 1 | Nahkampf macht 2,5-fachen Schaden, Nahkampf-Kills zahlen doppelt |
+| Engineer | 1 | Barrikaden haben 60 % mehr Gesundheit |
+
+**Händler** stehen neben jeder Werkbank (auf der Karte als Marker zu sehen). Mit **F** öffnest du den Shop: Munition, Granaten, eine Schutzweste (100 Rüstung, schluckt bis zu 60 % jedes Treffers), Medizin, Essen, Holz, Schrott und Waffen. Bessere Waffen schaltet der Händler erst nach einigen Nächten frei:
+
+| Ab Nacht | Waffen |
+|---|---|
+| 1 | SMG-11 ($450), MP7 ($650), M870 ($750) |
+| 2 | SMG-90 ($1000), M4 Carbine ($1100) |
+| 3 | KA-5C ($1300), Shot-12 ($1400) |
+| 4 | KA Val ($1500), R700 ($1600) |
+
+**Granaten:** **G** wirft eine Splittergranate (du startest mit einer). Sie prallt ab und explodiert nach kurzer Zeit.
+
+**Versorgungsabwurf:** Jeden Tag zwischen 09:30 und 14:00 fällt eine Kiste mit blinkender Signalfackel in die Stadt. Ein Marker zeigt, wo sie liegt. Drin sind eine seltene Waffe mit drei Magazinen, 2 bis 3 Granaten, ein Medkit, Schrott und Geld.
+
+## Zombies
+
+| Art | Ab Nacht | Verhalten |
+|---|---|---|
+| Shambler | 1 | Langsam, kommen in Massen |
+| Runner | 1 | Schnell und zerbrechlich |
+| Brute | 1 | Viel Gesundheit, reißt Barrikaden dreimal so schnell ein |
+| Bloater | 2 | Langsam, glüht orange und explodiert. Die Explosion reißt Wände auf und trifft andere Zombies, Ketten sind möglich |
+| Spitter | 3 | Hält 8 bis 16 m Abstand und spuckt Säure |
+| Behemoth | 3 (jede 3. Nacht) | Boss mit 3500 HP und eigener Lebensleiste. Stürmt los, überrennt dich und zertrümmert mit einem Bodenschlag Wände |
+| Armored | 4 | Schutzausrüstung: nimmt nur 30 % Explosionsschaden. Ziel auf den Kopf |
+| Screamer | 5 | Kreischt, sobald er dich sieht. Das lockt die Horde an und macht Zombies in der Nähe rasend. Läuft vor dir weg |
+
+Jede Nacht haben Zombies 12 % mehr Gesundheit und 6 % mehr Schaden. Tagsüber bemerkt dich ein Zombie erst, wenn er dich sieht oder du ihm sehr nahe kommst. Geduckt fällst du weniger auf. Schüsse locken Zombies aus der Umgebung an, ein Schalldämpfer verringert das.
 
 **Die Stadt:** Ein 7×7-Block-Raster mit Gebäuden, Gassen, Autowracks, Betonsperren und Schutthaufen. In der **Mitte liegt ein Militär-Checkpoint** mit den besten Waffen (M4, R700). Dort ist der PvP-Hotspot. Bei jedem Match entsteht eine neue Stadt (Seed).
 
@@ -33,7 +87,10 @@ Die Zeiten stellst du in `Config/DefaultGame.ini` unter `[/Script/DeadHour.DHGam
 | Sprinten / Ducken (beim Sprinten = Slide) | Shift / C oder Strg | L3 / B |
 | Springen | Space | A |
 | Nachladen | R | X |
-| Durchsuchen / Werkbank benutzen | F | Y |
+| Durchsuchen / Werkbank / Händler benutzen | F | Y |
+| Granate werfen | G | LB (außerhalb des Baumodus) |
+| Bereit (Phase überspringen) | N | View / Back |
+| Perk wählen | U | – |
 | Nahkampf | V | R3 |
 | Waffe 1 / 2 / wechseln | 1 / 2 / Mausrad | RB |
 | Ersatzwaffe aus dem Inventar ausrüsten | T | D-Pad rechts |
@@ -43,7 +100,7 @@ Die Zeiten stellst du in `Config/DefaultGame.ini` unter `[/Script/DeadHour.DHGam
 | Atem anhalten (beim Zielen mit Sniper-Scope) | Shift halten | L3 halten |
 | Pausemenü | Esc / P | Start |
 
-**Android:** Links ist ein virtueller Stick zum Laufen, rechts einer zum Umsehen, dazu Buttons für FIRE, ADS, R, JUMP, CROUCH, SWAP, MELEE, RUN, LOOT, HEAL, LIGHT und BUILD.
+**Android:** Links ist ein virtueller Stick zum Laufen, rechts einer zum Umsehen, dazu Buttons für FIRE, ADS, R, JUMP, CROUCH, SWAP, MELEE, RUN, LOOT, HEAL, LIGHT, BUILD, NADE, READY und PERK.
 Auf dem PC kannst du die Touch-Buttons mit `DeadHour.exe -touch` testen.
 
 ## Zielen, Waffen und Menüs
@@ -58,7 +115,18 @@ Auf dem PC kannst du die Touch-Buttons mit `DeadHour.exe -touch` testen.
 
 **Menüs:** Beim Start erscheint das Hauptmenü über der Stadt. *Server hosten* startet einen LAN-Server, *Server beitreten* fragt nach der IP und merkt sie sich. Esc öffnet das Pausemenü, im Solo-Spiel hält das das Spiel an. Die Einstellungen landen in `Saved/Config/<Plattform>/GameUserSettings.ini` unter `[DeadHour.Settings]`. Der Startparameter `-nomenu` überspringt das Hauptmenü.
 
-**Testen (nur Development-Build):** Der Konsolenbefehl `DHTest <Spec>` oder der Startparameter `-DHTest=<Spec>` gibt dir eine Waffe mit Anbauteilen und Munition und hält Zombies fern. Die Spec ist eine Komma-Liste aus `rifle` / `smg` / `shotgun` / `pistol` / `sniper`, `reddot` / `prism` / `scope` / `supp` / `laser` sowie `ads` (zielt dauerhaft) und `fire` (schießt jede Sekunde), z. B. `-DHTest=sniper,scope,ads`.
+**Testen (nur Development-Build):** Der Konsolenbefehl `DHTest <Spec>` oder der Startparameter `-DHTest=<Spec>` gibt dir eine Waffe mit Anbauteilen, Munition und 5 Granaten und hält Zombies fern. Die Spec ist eine Komma-Liste:
+
+| Token | Wirkung |
+|---|---|
+| `rifle` (Standard), `smg`, `shotgun`, `pistol`, `sniper`, `ak`, `val`, `p90`, `mac`, `shot12` | Waffe |
+| `reddot`, `prism`, `scope`, `supp`, `laser`, `tier1` bis `tier3` | Anbauteile und Upgrade-Stufe |
+| `ads`, `fire` | Zielt dauerhaft / schießt jede Sekunde |
+| `cash`, `levelup`, `perks`, `shop` | +$5000 / zwei Level / Perk-Auswahl öffnen / zum nächsten Händler und Shop öffnen |
+| `zoo`, `live` | Jede Zombie-Art 10 m vor dir, eingefroren (mit `live` laufen sie los). `live` allein lässt die Zombies in Ruhe |
+| `night`, `airdrop`, `nade`, `banner`, `gameover` | Sofort zur Horde / Abwurf vor dir / Granate werfen / Banner testen / Game-Over-Bildschirm |
+
+Beispiel: `-DHTest=sniper,scope,ads` oder `-DHTest=ak,reddot,night,live`.
 
 ## Waffen-Werkbank
 
@@ -66,13 +134,14 @@ In der Stadt stehen Werkbänke mit einer Arbeitslampe: eine am Militär-Checkpoi
 
 | Teil | Optionen | Wirkung | Kosten |
 |---|---|---|---|
+| Upgrade | Mk II, Mk III, Mk IV | Je Stufe +20 % Schaden, ab Mk III +20 % Magazin, Mk IV +10 % Feuerrate. Nicht rückgängig zu machen | 6 Schrott + 1 Holz / 18 + 3 / 38 + 7 |
 | Optic | Red Dot, Prism 2.5x, Sniper Scope (nur M4 / R700) | Bessere ADS-Genauigkeit und mehr Zoom, größere Optiken zielen langsamer | 3 / 5 / 8 Schrott |
 | Muzzle | Suppressor | Zombies hören dich nur aus einem Drittel der Entfernung, kein Mündungsfeuer, −8 % Schaden | 6 Schrott |
 | Underbarrel | Laser | Hipfire-Streuung −40 % | 4 Schrott |
 | Magazine | Extended Mag | +50 % Magazin, etwas langsameres Nachladen | 4 Schrott, 1 Holz |
 | Paint | Gold, Rust Red, Blackout | Nur Optik | 1 Schrott |
 
-Ausbauen kostet nichts. Rechts siehst du die Werte vorher und nachher, grün heißt besser, rot schlechter. Anbauteile gehören zur Waffe: Wirfst du sie weg (Tod, Tausch mit **T**), sind sie verloren. Im Editor bist du wehrlos, also pass auf Zombies auf.
+Ausbauen kostet nichts (außer beim Upgrade: Das bleibt). Beim Wechsel auf ein höheres Upgrade zahlst du nur die Differenz. Rechts siehst du die Werte vorher und nachher, grün heißt besser, rot schlechter. Anbauteile gehören zur Waffe: Wirfst du sie weg (Tod, Tausch mit **T**), sind sie verloren. Im Editor bist du wehrlos, also pass auf Zombies auf.
 
 | Aktion | PC | Gamepad | Touch |
 |---|---|---|---|
@@ -164,13 +233,15 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | First-Person-Arme | `SKM_Manny` mit den FPP-Sets AR, SMG, Shotgun, Pistol, Rifle | FPS Multiplayer Template 6 (`/Game/FPS/Demo`, `/Game/FPS/Animations/FPP`) |
 | Effekte | Mündungsfeuer, Hülsen, `NS_ImpactConcrete`, `SC_BulletImpact_05`, Menümusik `Starter_Music01` | FPS Multiplayer Template 6 |
 | Waffen | AssaultRifle, SMG, Shotgun, Pistol, Mk11 (Sniper) mit MetaSound-Schüssen und Magazin-Sounds | FPS Multiplayer Template 6 (`/Game/FPS`) |
+| Waffen | KA5c (KA-5C), KA Val, SMG90 (SMG-90, mit eingebautem Red Dot), SMG11, Shot12 | FPS Weapon Pack Vol 2 (`/Game/FPSWeaponPackVol2/Weapons`) |
+| Granaten / Effekte | `SM_FragGrenade`, `NS_Grenade_Explosion`, Wurf-, Abprall- und Explosions-Sounds, `SC_PickUp_Cue` | FPS Multiplayer Template 6 |
 | Gebäude | Warehouse, Tower, Tower_01, Tower_03, Background_Building_01 | FPS Multiplayer Template 6 |
 | Container / Bauteile | LargeBox, Dumpster, Medkit, AmmoBox / Container (Metallwand), Jersey Barrier (Sandsäcke) | FPS Multiplayer Template 6 |
 | Anbauteile / Lackierungen | RedDot, PrismScope, SniperScope, Suppressor, Laser / MI_Skin_01–03 | FPS Multiplayer Template 6 |
 | Autowracks | `SM_SportsCar`, `SM_Offroad_Body` (Karosserie ohne Räder) | UE-Fahrzeug-Template (`/Game/Vehicles`) |
 | Platzhalter | Werkbank, Holzbarrikade, Stachelfalle, Rucksack, Kofferraum | Formen aus der Engine, es gibt keine passenden Assets |
 
-Ebenfalls im Projekt, aber noch nicht zugewiesen: **FPS Weapon Pack Vol 2** (`/Game/FPSWeaponPackVol2`: KA5c, KA Val, SMG11, SMG90, Shot12, 1911). Diese Modelle zeigen entlang X, brauchen also Yaw 0 statt −90.
+Die Vol-2-Waffen haben keine Sockets für Visier, Mündung und Anbauteile. `Scripts/SetupAssets.py` legt sie in Schritt 3 an (über `UDHEditorLibrary::SetMeshSocket`, das Werte im Mesh-Raum in den gedrehten Wurzelknochen `b_gun_Root` umrechnet). Die Modelle zeigen entlang +Y.
 
 Was leer bleibt, wird weiter als Platzhalter-Form gezeigt. Die Hitboxen bleiben unsichtbar erhalten, damit Headshots weiter funktionieren. Hat ein Modell ein Physics Asset, fällt es beim Tod als Ragdoll um.
 
@@ -189,8 +260,14 @@ Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committ
 | `DHInventoryComponent` | Inventar mit Stapeln |
 | `DHLootContainer` | Kisten, Container, Kofferräume, Medizin- und Militärkisten mit Loot-Tabellen |
 | `DHBuildable` | Barrikaden mit HP, Stachelfallen |
-| `DHZombie` | Shambler / Runner / Brute, Steering-KI ohne Navmesh, zerstört Barrikaden |
-| `DHHordeDirector` | Umherstreifende Zombies am Tag, die Mitternachtshorde, Lärm-System (Schüsse locken an) |
+| `DHZombie` | Acht Zombie-Arten mit Spezialfähigkeiten, Steering-KI ohne Navmesh, zerstört Barrikaden, Loot-Drops |
+| `DHHordeDirector` | Umherstreifende Zombies am Tag, die Mitternachtshorde mit Boss-Nächten, Lärm-System (Schüsse locken an) |
+| `DHPlayerState` | Geld, XP, Level, Perks, Punkte und Statistiken |
+| `DHTrader` | Händler-Automat neben den Werkbänken und der tägliche Versorgungsabwurf (`ADHAirdrop`) |
+| `DHProjectile`, `DHExplosion` | Granaten und Säure-Spucke, Explosionen mit Flächenschaden und Kamerawackeln |
+| `DHPickup` | Beute, die Zombies fallen lassen |
+| `DHDamageTypes` | Schadensarten für Nahkampf und Explosionen |
+| `DHEditorLibrary` | Editor-Helfer für Skripte, z. B. Sockets an Skeletal Meshes setzen |
 | `DHCityGenerator` | Prozedurale Stadt aus instanzierten Meshes |
 | `DHEnvironment` | Sonne und Mond, Himmel, Nebel (bei der Horde rot) |
 | `DHHUD` | Canvas-HUD, Touch-Buttons und das Waffen-Editor-Panel |
@@ -198,9 +275,9 @@ Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committ
 | `DHAssetSettings` | Projekteinstellung „Dead Hour Assets“ für eigene Modelle, Animationen und Sounds |
 | `DHFPAnimInstance` | Anim-Instanz der First-Person-Arme: mischt Idle, Laufen, Sprint, ADS, Schuss, Nachladen und Ziehen ohne Anim-Blueprint |
 | `DHPlayerController` | Eingaben, Haupt- und Pausemenü, Host / Join, Test-Befehle (`DHBench`, `DHTest`) |
-| `DHMenu` | Slate-Menüs (Haupt, Pause, Einstellungen, Beitreten) und gespeicherte Spieler-Einstellungen |
+| `DHMenu` | Slate-Menüs (Haupt, Pause, Einstellungen, Beitreten, Perks, Händler, Game Over), gespeicherte Einstellungen und Rekord |
 
-Die Waffenwerte änderst du in `Source/DeadHour/Private/DHTypes.cpp` (`GWeapons`).
+Die Werte für Waffen, Perks, Zombies und den Händler änderst du in `Source/DeadHour/Private/DHTypes.cpp` (`GWeapons`, `GPerks`, `GZombies`, `GShop`).
 
 ## Nächste Schritte
 - Third-Person-Animationen mit Waffe für die anderen Spieler

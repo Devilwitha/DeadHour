@@ -14,6 +14,16 @@ struct FDHMessage
 	float Time = 0.f;
 };
 
+/** "+$25 +10 XP" popping up next to the crosshair after a kill. */
+USTRUCT()
+struct FDHRewardPop
+{
+	GENERATED_BODY()
+	FString Text;
+	FLinearColor Color = FLinearColor::White;
+	float Time = 0.f;
+};
+
 UCLASS()
 class DEADHOUR_API ADHPlayerController : public APlayerController
 {
@@ -29,6 +39,34 @@ public:
 
 	void PushMessage(const FString& Text, const FLinearColor& Color);
 
+	// ---------------- Progression / loop ----------------
+	UFUNCTION(Client, Reliable) void ClientLevelUp(int32 NewLevel);
+	UFUNCTION(Client, Unreliable) void ClientPickup(const FString& Text, FLinearColor Color);
+	UFUNCTION(Client, Unreliable) void ClientReward(int32 Cash, int32 XP, bool bHead);
+	/** Solo run is over: stats screen, best run saved. */
+	UFUNCTION(Client, Reliable) void ClientGameOver();
+	UFUNCTION(Server, Reliable) void ServerChoosePerk(int32 Index);
+	UFUNCTION(Server, Reliable) void ServerBuy(int32 Index);
+	UFUNCTION(Server, Reliable) void ServerSetReady(bool bReady);
+	/** Local: big centered title (called by the game state on every machine). */
+	void ShowBanner(const FString& Title, const FString& Subtitle, const FLinearColor& Color);
+	/** Why a shop entry can't be bought right now (empty = can buy). */
+	FString ShopBlockReason(int32 Index) const;
+
+	UPROPERTY() TArray<FDHRewardPop> Pops;
+	FString BannerTitle;
+	FString BannerSub;
+	FLinearColor BannerColor = FLinearColor::White;
+	float BannerTime = -100.f;
+	FString StreakText;
+	float StreakTime = -100.f;
+	int32 KillStreak = 0;
+	float LastKillTime = -100.f;
+	/** Best run before this one ended (for "new record" on the game over screen). */
+	int32 PrevBestNight = 0;
+	int32 PrevBestScore = 0;
+	virtual void PlayerTick(float DeltaTime) override;
+
 	// ---------------- Menus ----------------
 	void OpenMenu(EDHMenuPage Page);
 	void CloseMenu();
@@ -40,6 +78,8 @@ public:
 	void MenuHost();
 	void MenuJoin(const FString& Address);
 	void MenuMainMenu();
+	/** Fresh solo run without the main menu. */
+	void MenuRestart();
 	void MenuQuit();
 	/** Pushes sensitivity / FOV / invert from the settings to the pawn. */
 	void ApplyUserSettings();

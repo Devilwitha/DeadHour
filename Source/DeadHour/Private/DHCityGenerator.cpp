@@ -3,6 +3,7 @@
 #include "DHEnvironment.h"
 #include "DHLootContainer.h"
 #include "DHWorkbench.h"
+#include "DHTrader.h"
 #include "DHTypes.h"
 #include "DHAssetSettings.h"
 #include "Engine/StaticMesh.h"
@@ -349,6 +350,10 @@ void ADHCityGenerator::SpawnGameplayActors()
 	for (const FTransform& Spot : WorkbenchSpots)
 	{
 		ADHWorkbench::Spawn(GetWorld(), Spot);
+		// trader locker beside the bench, its screen facing the same way as the bench front (+Y)
+		const FVector Side = Spot.GetRotation().GetForwardVector();
+		const FRotator Face(0.f, Spot.Rotator().Yaw + 90.f, 0.f);
+		ADHTrader::Spawn(GetWorld(), FTransform(Face, Spot.GetLocation() + Side * 230.f + FVector(0.f, 0.f, 100.f)));
 	}
 	FActorSpawnParameters P;
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;

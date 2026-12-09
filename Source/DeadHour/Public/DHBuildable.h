@@ -27,6 +27,8 @@ public:
 	UPROPERTY(ReplicatedUsing = OnRep_Piece, BlueprintReadOnly) EDHBuildPiece Piece = EDHBuildPiece::WoodWall;
 	UPROPERTY(ReplicatedUsing = OnRep_Health, BlueprintReadOnly) float Health = 100.f;
 	float MaxHealth = 100.f;
+	/** Engineer perk: more health than the plain piece. */
+	UPROPERTY(Replicated) float HealthScale = 1.f;
 
 	bool BlocksPath() const { return DHData::GetBuild(Piece).bBlocksPath; }
 

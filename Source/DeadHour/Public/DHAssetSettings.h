@@ -44,6 +44,9 @@ struct FDHWeaponVisual
 	UPROPERTY(EditAnywhere, Category = "Weapon") FVector FPHipOffset = FVector::ZeroVector;
 	/** Hip fire: added to the project's First Person Hip Rotation for this weapon. */
 	UPROPERTY(EditAnywhere, Category = "Weapon") FRotator FPHipRotation = FRotator::ZeroRotator;
+	/** Aiming through an optic: added to the eye distance, for guns whose optic rail sits further
+	 *  from the iron sight than on the FPS template guns (optic socket - aim socket + 5.4 cm along the barrel). */
+	UPROPERTY(EditAnywhere, Category = "Weapon") float OpticEyeOffset = 0.f;
 	UPROPERTY(EditAnywhere, Category = "Weapon") TSoftObjectPtr<UNiagaraSystem> MuzzleFlashFX;
 	UPROPERTY(EditAnywhere, Category = "Weapon") FName MuzzleFlashSocket = TEXT("muzzleFlash");
 	UPROPERTY(EditAnywhere, Category = "Weapon") TSoftObjectPtr<UNiagaraSystem> ShellEjectFX;
@@ -114,6 +117,16 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Weapons") TSoftObjectPtr<UNiagaraSystem> ImpactFX;
 	UPROPERTY(Config, EditAnywhere, Category = "Weapons") TSoftObjectPtr<UNiagaraSystem> FleshImpactFX;
 	UPROPERTY(Config, EditAnywhere, Category = "Weapons") TSoftObjectPtr<USoundBase> ImpactSound;
+
+	// ---------- Gameplay ----------
+	UPROPERTY(Config, EditAnywhere, Category = "Gameplay") TSoftObjectPtr<UStaticMesh> GrenadeMesh;
+	UPROPERTY(Config, EditAnywhere, Category = "Gameplay") TSoftObjectPtr<UNiagaraSystem> ExplosionFX;
+	UPROPERTY(Config, EditAnywhere, Category = "Gameplay") TSoftObjectPtr<USoundBase> ExplosionSound;
+	UPROPERTY(Config, EditAnywhere, Category = "Gameplay") TSoftObjectPtr<USoundBase> GrenadeThrowSound;
+	UPROPERTY(Config, EditAnywhere, Category = "Gameplay") TSoftObjectPtr<USoundBase> GrenadeBounceSound;
+	/** Supplies dropped by the infected, cash, level up. */
+	UPROPERTY(Config, EditAnywhere, Category = "Gameplay") TSoftObjectPtr<USoundBase> PickupSound;
+	UPROPERTY(Config, EditAnywhere, Category = "Gameplay") TSoftObjectPtr<USoundBase> LevelUpSound;
 
 	// ---------- UI ----------
 	UPROPERTY(Config, EditAnywhere, Category = "UI") TSoftObjectPtr<USoundBase> MenuMusic;

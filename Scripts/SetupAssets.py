@@ -50,4 +50,48 @@ for path, base in bases.items():
         unreal.EditorAssetLibrary.save_loaded_asset(base, False)
         log("instanced usage on " + path)
 
+# 3) FPS Weapon Pack Vol 2 guns: the sockets Dead Hour uses on the template guns
+#    (sight line, optic rail, muzzle, flash, shell ejection, underbarrel). Positions come from the meshes'
+#    sights and bones, in mesh space (the guns' root bone is rolled 90 degrees, the helper takes that out);
+#    re-running moves existing sockets to these values.
+V2 = "/Game/FPSWeaponPackVol2/Weapons/Meshes/"
+AIM = (0, 90, 0)          # pitch, yaw, roll: X along the barrel
+RAIL = (0, 0, 0)          # attachments are modelled along +Y like the guns
+SHELL = (0, 90, 30)
+UNDER = (90, -90, -90)
+VOL2_SOCKETS = {
+    "KA5c/SK_KA5c_Y": [
+        ("aimSocket", (0, -3.5, 16.1), (0.37, 90, 0)), ("optic", (0, 10, 15.6), RAIL),
+        ("muzzle", (0, 63.5, 11.38), RAIL), ("muzzleFlash", (0, 66.73, 11.38), AIM),
+        ("bulletCaseSocket", (-4.67, 17.66, 13.93), SHELL), ("accessory", (-2.5, 40, 12), UNDER)],
+    "KA_Val/SK_KA_Val_Y": [
+        ("aimSocket", (0, 34.5, 13.0), (-0.5, 90, 0)), ("optic", (0, 8, 12.5), RAIL),
+        ("muzzleFlash", (0, 64.88, 9.09), AIM),
+        ("bulletCaseSocket", (-2.5, 17.12, 9.55), SHELL), ("accessory", (-2.4, 45, 9.5), UNDER)],
+    "Shot12/SK_Shot12_NoStock_Y": [
+        ("aimSocket", (0, 28.5, 13.0), (-0.26, 90, 0)), ("optic", (0, 24, 12.2), RAIL),
+        ("muzzle", (0, 76.0, 9.33), RAIL), ("muzzleFlash", (0, 78.45, 9.33), AIM),
+        ("bulletCaseSocket", (-2.0, 19.63, 9.13), SHELL), ("accessory", (-2.6, 40, 8), UNDER)],
+    "SMG90/SK_SMG90_Y": [
+        ("aimSocket", (0, 0, 16.5), AIM), ("optic", (0, 2, 15.6), RAIL),
+        ("muzzle", (0, 21.5, 7.01), RAIL), ("muzzleFlash", (0, 22.78, 7.01), AIM),
+        ("bulletCaseSocket", (0, 0, 3), (0, 90, 90)), ("accessory", (-2.6, 15, 8), UNDER)],
+    "SMG11/SK_SMG11_Y": [
+        ("aimSocket", (0, -9.6, 11.95), AIM), ("optic", (0, 2, 12.3), RAIL),
+        ("muzzle", (0, 18.5, 8.03), RAIL), ("muzzleFlash", (0, 19.48, 8.03), AIM),
+        ("bulletCaseSocket", (0, 8.53, 11.98), SHELL), ("accessory", (-2.0, 12, 4.5), UNDER)],
+}
+for rel, sockets in VOL2_SOCKETS.items():
+    path = V2 + rel
+    if not exists(path):
+        continue
+    mesh = unreal.load_asset(path)
+    changed = False
+    for name, loc, rot in sockets:
+        # the engine's socket names are read-only from Python, the game module sets them
+        changed |= unreal.DHEditorLibrary.set_mesh_socket(mesh, name, "b_gun_Root", unreal.Vector(*loc), unreal.Rotator(pitch=rot[0], yaw=rot[1], roll=rot[2]))
+    if changed:
+        unreal.EditorAssetLibrary.save_loaded_asset(mesh, False)
+        log("sockets on " + rel)
+
 log("done")

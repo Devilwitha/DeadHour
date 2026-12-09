@@ -8,6 +8,9 @@
 #include "DHPlayerState.h"
 #include "DHSurvivalComponent.h"
 #include "DHWorkbench.h"
+#include "DHTrader.h"
+#include "EngineUtils.h"
+#include "Camera/PlayerCameraManager.h"
 
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -76,6 +79,11 @@ void ADHHUD::DrawHUD()
 	if (GS)
 	{
 		DrawTopBar(GS, W, S);
+		DrawBossBar(GS, W, S);
+	}
+	if (C && !C->bDead && !C->IsWeaponEditorOpen() && !C->IsScoped())
+	{
+		DrawWorldMarkers(C, GS, W, H, S);
 	}
 
 	if (C && !C->bDead)
@@ -98,18 +106,22 @@ void ADHHUD::DrawHUD()
 			DrawVitals(C, W, H, S);
 			DrawWeaponInfo(C, W, H, S);
 			DrawPrompts(C, W, H, S);
+			DrawRewards(PC, W, H, S);
 		}
+		DrawProgress(C, PC, W, H, S);
 	}
 	else
 	{
 		EditorButtons.Reset();
 		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), 0.f, 0.f, W, H);
 		DrawCenteredText(TEXT("YOU DIED"), W * 0.5f, H * 0.42f, FLinearColor(0.9f, 0.1f, 0.1f), 3.f * S, true);
-		DrawCenteredText(TEXT("Your gear is in a bag where you fell. Respawning..."), W * 0.5f, H * 0.5f, FLinearColor::White, 1.4f * S);
+		DrawCenteredText(GetNetMode() == NM_Standalone ? TEXT("The run is over.") : TEXT("Your gear is in a bag where you fell. Respawning..."),
+			W * 0.5f, H * 0.5f, FLinearColor::White, 1.4f * S);
 	}
 
 	if (PC)
 	{
+		DrawBanner(PC, W, H, S);
 		DrawMessages(PC, W, H, S);
 		if (PC->ShouldShowTouchControls())
 		{
@@ -145,6 +157,10 @@ void ADHHUD::DrawTopBar(ADHGameState* GS, float W, float S)
 	else if (GS->ZombiesAlive > 0)
 	{
 		Sub += FString::Printf(TEXT("    Infected nearby: %d"), GS->ZombiesAlive);
+	}
+	if ((GS->Phase == EDHPhase::Day || GS->Phase == EDHPhase::Dusk) && GS->ReadyCount > 0)
+	{
+		Sub += FString::Printf(TEXT("    Ready %d/%d"), GS->ReadyCount, FMath::Max(1, GS->LivingPlayers));
 	}
 	DrawCenteredText(Sub, W * 0.5f, 66.f * S, FLinearColor::White, 1.1f * S);
 }
@@ -274,7 +290,11 @@ void ADHHUD::DrawVitals(ADHCharacter* C, float W, float H, float S)
 	const float X = 24.f * S;
 	float Y = H - 170.f * S;
 	const float BW = 300.f * S, BH = 26.f * S, Pad = 32.f * S;
-	DrawBar(X, Y, BW, BH, V->Health / V->MaxHealth, FLinearColor(0.75f, 0.1f, 0.1f), FString::Printf(TEXT("HEALTH %d"), FMath::CeilToInt(V->Health)), S); Y += Pad;
+	if (V->Armor > 0.f)
+	{
+		DrawBar(X, Y - 22.f * S, BW, 18.f * S, V->Armor / 100.f, FLinearColor(0.25f, 0.55f, 0.95f), FString::Printf(TEXT("ARMOR %d"), FMath::CeilToInt(V->Armor)), S * 0.85f);
+	}
+	DrawBar(X, Y, BW, BH, V->Health / FMath::Max(1.f, V->MaxHealthRep), FLinearColor(0.75f, 0.1f, 0.1f), FString::Printf(TEXT("HEALTH %d / %d"), FMath::CeilToInt(V->Health), FMath::RoundToInt(V->MaxHealthRep)), S); Y += Pad;
 	DrawBar(X, Y, BW, BH, V->Hunger / 100.f, FLinearColor(0.75f, 0.5f, 0.1f), TEXT("FOOD"), S); Y += Pad;
 	DrawBar(X, Y, BW, BH, V->Thirst / 100.f, FLinearColor(0.15f, 0.45f, 0.85f), TEXT("WATER"), S); Y += Pad;
 	DrawBar(X, Y, BW, BH * 0.6f, V->Stamina / 100.f, FLinearColor(0.85f, 0.85f, 0.85f), TEXT(""), S);
@@ -299,7 +319,7 @@ void ADHHUD::DrawVitals(ADHCharacter* C, float W, float H, float S)
 	if (const ADHPlayerState* PS = C->GetPlayerState<ADHPlayerState>())
 	{
 		DrawText(FString::Printf(TEXT("Players killed %d   Infected killed %d   Nights survived %d"), PS->PlayerKills, PS->ZombieKills, PS->NightsSurvived),
-			FLinearColor(0.8f, 0.8f, 0.8f), X, 100.f * S, GEngine->GetSmallFont(), 1.1f * S);
+			FLinearColor(0.8f, 0.8f, 0.8f), X, 150.f * S, GEngine->GetSmallFont(), 1.1f * S);
 	}
 }
 
@@ -318,9 +338,12 @@ void ADHHUD::DrawWeaponInfo(ADHCharacter* C, float W, float H, float S)
 	const FLinearColor MagCol = Mag == 0 ? FLinearColor(1.f, 0.2f, 0.2f) : (Mag <= Wpn.MagSize / 4 ? FLinearColor(1.f, 0.7f, 0.2f) : FLinearColor::White);
 	DrawText(FString::Printf(TEXT("%d"), Mag), MagCol, X, Y, GEngine->GetLargeFont(), 2.4f * S);
 	DrawText(FString::Printf(TEXT("/ %d"), C->ReserveAmmo()), FLinearColor(0.8f, 0.8f, 0.8f), X + 110.f * S, Y + 22.f * S, GEngine->GetMediumFont(), 1.5f * S);
-	DrawText(FString(Wpn.Name).ToUpper(), FLinearColor::White, X, Y + 70.f * S, GEngine->GetMediumFont(), 1.3f * S);
-
 	const FDHWeaponMods& M = C->GetInstalledMods();
+	const FString WeapName = M.Tier > 0 ? FString::Printf(TEXT("%s  %s"), *FString(Wpn.Name).ToUpper(), *DHData::TierName(M.Tier).ToUpper()) : FString(Wpn.Name).ToUpper();
+	DrawText(WeapName, M.Tier > 0 ? FLinearColor(1.f, 0.85f, 0.35f) : FLinearColor::White, X, Y + 70.f * S, GEngine->GetMediumFont(), 1.3f * S);
+	const int32 Nades = C->GrenadeCount();
+	DrawText(FString::Printf(TEXT("[G] FRAG x%d"), Nades), Nades > 0 ? FLinearColor(0.75f, 0.95f, 0.6f) : FLinearColor(0.5f, 0.5f, 0.5f), X + 190.f * S, Y + 6.f * S, GEngine->GetSmallFont(), 1.1f * S);
+
 	TArray<FString> Parts;
 	for (int32 i = 0; i < (int32)EDHModSlot::Skin; ++i)
 	{
@@ -352,11 +375,26 @@ void ADHHUD::DrawPrompts(ADHCharacter* C, float W, float H, float S)
 {
 	if (C->GetFocusedBench())
 	{
-		DrawCenteredText(TEXT("[F] Weapon workbench"), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(1.f, 0.75f, 0.35f), 1.3f * S);
+		DrawCenteredText(TEXT("[F] Weapon workbench - attachments and upgrades"), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(1.f, 0.75f, 0.35f), 1.3f * S);
+	}
+	else if (C->GetFocusedTrader())
+	{
+		DrawCenteredText(TEXT("[F] Trader - buy ammo, grenades, armor and guns"), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(0.45f, 1.f, 0.5f), 1.3f * S);
 	}
 	else if (ADHLootContainer* Loot = C->GetFocusedLoot())
 	{
 		DrawCenteredText(FString::Printf(TEXT("[F] Search %s"), *Loot->GetLabel()), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(1.f, 0.9f, 0.5f), 1.3f * S);
+	}
+	// skip the wait
+	const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
+	const ADHPlayerState* PS = C->GetPlayerState<ADHPlayerState>();
+	if (GS && PS && !C->IsBuildMode() && (GS->Phase == EDHPhase::Day || GS->Phase == EDHPhase::Dusk))
+	{
+		const FString Next = GS->Phase == EDHPhase::Day ? TEXT("dusk") : TEXT("the horde");
+		const FString Line = PS->bReady
+			? FString::Printf(TEXT("READY - waiting for others (%d/%d)   [N] cancel"), GS->ReadyCount, FMath::Max(1, GS->LivingPlayers))
+			: FString::Printf(TEXT("[N] Ready - skip to %s"), *Next);
+		DrawCenteredText(Line, W * 0.5f, H - 28.f * S, PS->bReady ? FLinearColor(0.5f, 1.f, 0.5f) : FLinearColor(0.85f, 0.85f, 0.85f, 0.8f), 1.1f * S);
 	}
 	if (C->IsBuildMode())
 	{
@@ -416,6 +454,13 @@ void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S)
 	Add(TEXT("Heal"),     TEXT("HEAL"),  0.06f, 0.24f, 40.f);
 	Add(TEXT("Light"),    TEXT("LIGHT"), 0.16f, 0.24f, 40.f);
 	Add(TEXT("Build"),    TEXT("BUILD"), 0.62f, 0.12f, 40.f);
+	Add(TEXT("Grenade"),  TEXT("NADE"),  0.65f, 0.30f, 38.f);
+	Add(TEXT("Ready"),    TEXT("READY"), 0.38f, 0.12f, 36.f);
+	const ADHPlayerState* TPS = C ? C->GetPlayerState<ADHPlayerState>() : nullptr;
+	if (TPS && TPS->PerkPoints > 0)
+	{
+		Add(TEXT("Perks"), TEXT("PERK"), 0.30f, 0.12f, 36.f);
+	}
 	if (C && C->IsBuildMode())
 	{
 		Add(TEXT("Piece"),  TEXT("NEXT"),  0.70f, 0.12f, 36.f);
@@ -535,10 +580,14 @@ void ADHHUD::DrawWeaponEditor(ADHCharacter* C, float W, float H, float S)
 			Status = TEXT("remove");
 			StatusCol = FLinearColor(0.9f, 0.9f, 0.9f);
 		}
+		else if (Slot == EDHModSlot::Tier && Val < Inst)
+		{
+			Status = TEXT("can't downgrade");
+		}
 		else
 		{
 			int32 Scrap, Wood;
-			DHData::ModCost(Slot, Val, Scrap, Wood);
+			DHData::ModCostFrom(Slot, Inst, Val, Scrap, Wood);
 			Status = Wood > 0 ? FString::Printf(TEXT("%d scrap %d wood"), Scrap, Wood) : FString::Printf(TEXT("%d scrap"), Scrap);
 			StatusCol = (HaveScrap >= Scrap && HaveWood >= Wood) ? FLinearColor(1.f, 0.85f, 0.3f) : FLinearColor(1.f, 0.35f, 0.3f);
 		}
@@ -554,6 +603,11 @@ void ADHHUD::DrawWeaponEditor(ADHCharacter* C, float W, float H, float S)
 		if (Slot == EDHModSlot::Skin)
 		{
 			Effect = Val == 0 ? TEXT("Factory finish") : TEXT("Cosmetic paint job");
+		}
+		else if (Slot == EDHModSlot::Tier)
+		{
+			static const TCHAR* TierFx[] = { TEXT("Stock weapon"), TEXT("+20% damage"), TEXT("+40% damage, +20% magazine"), TEXT("+60% damage, +20% magazine, +10% fire rate") };
+			Effect = TierFx[FMath::Min<int32>(Val, 3)];
 		}
 		else
 		{
@@ -578,6 +632,7 @@ void ADHHUD::DrawWeaponEditor(ADHCharacter* C, float W, float H, float S)
 		{ TEXT("Zoom"),         (90.f - Cur.AdsFov) / 72.f,         (90.f - New.AdsFov) / 72.f },
 		{ TEXT("Aim speed"),    Acc(Cur.AdsTime, 0.6f),             Acc(New.AdsTime, 0.6f) },
 		{ TEXT("Magazine"),     Cur.MagSize / 60.f,                 New.MagSize / 60.f },
+		{ TEXT("Fire rate"),    Cur.RPM / 1200.f,                   New.RPM / 1200.f },
 		{ TEXT("Stealth"),      Acc(Cur.NoiseRadius, 8500.f),       Acc(New.NoiseRadius, 8500.f) },
 	};
 	const float BarX = PX + 190.f * S;
@@ -600,8 +655,8 @@ void ADHHUD::DrawWeaponEditor(ADHCharacter* C, float W, float H, float S)
 	const EDHModSlot Sel = C->GetEditorSlot();
 	const bool bChanged = Preview.Get(Sel) != Installed.Get(Sel);
 	int32 NeedScrap = 0, NeedWood = 0;
-	DHData::ModCost(Sel, Preview.Get(Sel), NeedScrap, NeedWood);
-	const bool bAfford = HaveScrap >= NeedScrap && HaveWood >= NeedWood;
+	DHData::ModCostFrom(Sel, Installed.Get(Sel), Preview.Get(Sel), NeedScrap, NeedWood);
+	const bool bAfford = HaveScrap >= NeedScrap && HaveWood >= NeedWood && !(Sel == EDHModSlot::Tier && Preview.Tier < Installed.Tier);
 	const FLinearColor InstallCol = !bChanged ? FLinearColor(0.25f, 0.25f, 0.25f, 0.8f) : (bAfford ? FLinearColor(0.2f, 0.55f, 0.2f, 0.95f) : FLinearColor(0.5f, 0.15f, 0.12f, 0.95f));
 	DrawRect(InstallCol, L, BY, BW, BH);
 	DrawCenteredText(Preview.Get(Sel) == 0 && bChanged ? TEXT("[F] REMOVE") : TEXT("[F] INSTALL"), L + BW * 0.5f, BY + BH * 0.5f, FLinearColor::White, 1.3f * S);
@@ -626,5 +681,198 @@ void ADHHUD::DrawWeaponEditor(ADHCharacter* C, float W, float H, float S)
 		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), TX, H * 0.35f + TS + 16.f * S, TS, TS);
 		DrawCenteredText(TEXT("DOWN"), TX + TS * 0.5f, H * 0.35f + TS * 1.5f + 16.f * S, FLinearColor::White, 1.3f * S);
 		AddEditorButton(TEXT("EdDown"), TX, H * 0.35f + TS + 16.f * S, TS, TS);
+	}
+}
+
+// ============================================================================
+// Progression, rewards, banners, markers
+// ============================================================================
+
+void ADHHUD::DrawProgress(ADHCharacter* C, ADHPlayerController* PC, float W, float H, float S)
+{
+	const ADHPlayerState* PS = C->GetPlayerState<ADHPlayerState>();
+	if (!PS)
+	{
+		return;
+	}
+	const float X = 24.f * S;
+	float Y = 18.f * S;
+	UFont* Large = GEngine->GetLargeFont();
+	UFont* Medium = GEngine->GetMediumFont();
+	UFont* Small = GEngine->GetSmallFont();
+
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f), X - 10.f * S, Y - 6.f * S, 300.f * S, 120.f * S);
+	DrawText(FString::Printf(TEXT("$%d"), PS->Cash), FLinearColor(1.f, 0.82f, 0.3f), X, Y, Large, 1.5f * S);
+	Y += 46.f * S;
+
+	// level + XP bar
+	DrawText(FString::Printf(TEXT("LV %d"), PS->Level), FLinearColor::White, X, Y, Medium, 1.2f * S);
+	const float BX = X + 70.f * S, BW = 200.f * S, BH = 10.f * S;
+	DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.12f), BX, Y + 8.f * S, BW, BH);
+	DrawRect(FLinearColor(0.35f, 0.75f, 1.f), BX, Y + 8.f * S, BW * PS->XPProgress(), BH);
+	DrawText(FString::Printf(TEXT("%d / %d XP"), PS->XP, DHData::XPForLevel(PS->Level)), FLinearColor(0.75f, 0.75f, 0.75f), BX, Y + 20.f * S, Small, 0.95f * S);
+	Y += 42.f * S;
+
+	// perk tags
+	FString PerkTags;
+	for (int32 i = 0; i < (int32)EDHPerk::MAX; ++i)
+	{
+		const int32 L = PS->GetPerk((EDHPerk)i);
+		if (L > 0)
+		{
+			const FDHPerkDef& Def = DHData::GetPerk((EDHPerk)i);
+			PerkTags += Def.MaxLevel > 1 ? FString::Printf(TEXT("%s%d "), Def.Tag, L) : FString::Printf(TEXT("%s "), Def.Tag);
+		}
+	}
+	if (PS->PerkPoints > 0)
+	{
+		const float Blink = 0.6f + 0.4f * FMath::Sin(GetWorld()->GetRealTimeSeconds() * 6.f);
+		DrawText(FString::Printf(TEXT("[U] LEVEL UP - PICK A PERK (%d)"), PS->PerkPoints), FLinearColor(1.f, 0.8f, 0.25f, Blink), X, Y, Small, 1.15f * S);
+	}
+	else if (!PerkTags.IsEmpty())
+	{
+		DrawText(PerkTags, FLinearColor(0.6f, 0.9f, 1.f), X, Y, Small, 1.1f * S);
+	}
+}
+
+void ADHHUD::DrawRewards(ADHPlayerController* PC, float W, float H, float S)
+{
+	if (!PC)
+	{
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	float Y = H * 0.5f - 30.f * S;
+	for (int32 i = PC->Pops.Num() - 1; i >= 0; --i)
+	{
+		const FDHRewardPop& Pop = PC->Pops[i];
+		const float Age = Now - Pop.Time;
+		if (Age > 1.6f || Age < 0.f)
+		{
+			continue;
+		}
+		FLinearColor Col = Pop.Color;
+		Col.A = FMath::Clamp((1.6f - Age) / 0.5f, 0.f, 1.f);
+		DrawText(Pop.Text, Col, W * 0.5f + 46.f * S, Y - Age * 30.f * S, GEngine->GetMediumFont(), 1.1f * S);
+		Y -= 26.f * S;
+	}
+	const float StreakAge = Now - PC->StreakTime;
+	if (StreakAge >= 0.f && StreakAge < 2.f && !PC->StreakText.IsEmpty())
+	{
+		const float Pop = 1.f + 0.35f * FMath::Max(0.f, 1.f - StreakAge * 5.f);
+		const float A = FMath::Clamp((2.f - StreakAge) / 0.5f, 0.f, 1.f);
+		DrawCenteredText(PC->StreakText, W * 0.5f, H * 0.36f, FLinearColor(1.f, 0.35f, 0.15f, A), 2.f * S * Pop, true);
+	}
+}
+
+void ADHHUD::DrawBanner(ADHPlayerController* PC, float W, float H, float S)
+{
+	const float Age = GetWorld()->GetTimeSeconds() - PC->BannerTime;
+	const float Life = 4.5f;
+	if (Age < 0.f || Age > Life || PC->BannerTitle.IsEmpty())
+	{
+		return;
+	}
+	const float A = FMath::Min(FMath::Clamp(Age / 0.25f, 0.f, 1.f), FMath::Clamp((Life - Age) / 0.8f, 0.f, 1.f));
+	const float CY = H * 0.24f;
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f * A), 0.f, CY - 48.f * S, W, 104.f * S);
+	FLinearColor Col = PC->BannerColor;
+	Col.A = A;
+	const float Grow = 1.f + 0.15f * FMath::Max(0.f, 1.f - Age * 4.f);
+	DrawCenteredText(PC->BannerTitle, W * 0.5f, CY - 8.f * S, Col, 2.6f * S * Grow, true);
+	if (!PC->BannerSub.IsEmpty())
+	{
+		DrawCenteredText(PC->BannerSub, W * 0.5f, CY + 34.f * S, FLinearColor(1.f, 1.f, 1.f, A * 0.9f), 1.3f * S);
+	}
+}
+
+void ADHHUD::DrawBossBar(ADHGameState* GS, float W, float S)
+{
+	if (!GS->bBossAlive)
+	{
+		return;
+	}
+	const float BW = 640.f * S, BH = 18.f * S;
+	const float X = W * 0.5f - BW * 0.5f, Y = 100.f * S;
+	DrawCenteredText(TEXT("THE BEHEMOTH"), W * 0.5f, Y - 4.f * S, FLinearColor(1.f, 0.3f, 0.2f), 1.3f * S, true);
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.65f), X, Y + 14.f * S, BW, BH);
+	DrawRect(FLinearColor(0.75f, 0.08f, 0.05f), X + 2.f, Y + 14.f * S + 2.f, (BW - 4.f) * FMath::Clamp(GS->BossHealth, 0.f, 1.f), BH - 4.f);
+}
+
+void ADHHUD::DrawMarker(const FVector& World, const FString& Label, const FLinearColor& Color, float W, float H, float S)
+{
+	APlayerController* PC = GetOwningPlayerController();
+	if (!PC || !PC->PlayerCameraManager)
+	{
+		return;
+	}
+	const FVector CamLoc = PC->PlayerCameraManager->GetCameraLocation();
+	const FRotator CamRot = PC->PlayerCameraManager->GetCameraRotation();
+	const FVector Local = CamRot.UnrotateVector(World - CamLoc);
+	const float Dist = FVector::Dist(World, CamLoc) / 100.f;
+	const FString Text = FString::Printf(TEXT("%s  %dm"), *Label, FMath::RoundToInt(Dist));
+	const float Margin = 60.f * S;
+
+	FVector2D P = FVector2D::ZeroVector;
+	bool bOnScreen = false;
+	if (Local.X > 1.f)
+	{
+		const FVector Proj = Project(World, false);
+		P = FVector2D(Proj.X, Proj.Y);
+		bOnScreen = P.X > Margin && P.X < W - Margin && P.Y > Margin && P.Y < H - Margin;
+	}
+	if (bOnScreen)
+	{
+		const float D = 9.f * S;
+		DrawLine(P.X, P.Y - D, P.X + D, P.Y, Color, 3.f);
+		DrawLine(P.X + D, P.Y, P.X, P.Y + D, Color, 3.f);
+		DrawLine(P.X, P.Y + D, P.X - D, P.Y, Color, 3.f);
+		DrawLine(P.X - D, P.Y, P.X, P.Y - D, Color, 3.f);
+		DrawCenteredText(Text, P.X, P.Y - 24.f * S, Color, 1.0f * S);
+		return;
+	}
+	// off screen: on the edge, pointing the way
+	FVector2D Dir(Local.Y, -Local.Z);
+	if (Local.X <= 1.f && Dir.IsNearlyZero())
+	{
+		Dir = FVector2D(1.f, 0.f);
+	}
+	Dir.Normalize();
+	const FVector2D C(W * 0.5f, H * 0.5f);
+	const float HalfW = W * 0.5f - Margin, HalfH = H * 0.5f - Margin;
+	const float T = FMath::Min(HalfW / FMath::Max(KINDA_SMALL_NUMBER, FMath::Abs(Dir.X)), HalfH / FMath::Max(KINDA_SMALL_NUMBER, FMath::Abs(Dir.Y)));
+	P = C + Dir * T;
+	const FVector2D Side(-Dir.Y, Dir.X);
+	const FVector2D Tip = P + Dir * 14.f * S;
+	const FVector2D A = P + Side * 9.f * S;
+	const FVector2D B = P - Side * 9.f * S;
+	DrawLine(Tip.X, Tip.Y, A.X, A.Y, Color, 3.f);
+	DrawLine(Tip.X, Tip.Y, B.X, B.Y, Color, 3.f);
+	DrawLine(A.X, A.Y, B.X, B.Y, Color, 3.f);
+	DrawCenteredText(Text, P.X - Dir.X * 40.f * S, P.Y - Dir.Y * 26.f * S, Color, 0.95f * S);
+}
+
+void ADHHUD::DrawWorldMarkers(ADHCharacter* C, ADHGameState* GS, float W, float H, float S)
+{
+	if (GS && GS->bAirdropActive)
+	{
+		const float Blink = 0.75f + 0.25f * FMath::Sin(GetWorld()->GetRealTimeSeconds() * 5.f);
+		DrawMarker(FVector(GS->AirdropLocation) + FVector(0.f, 0.f, 150.f), TEXT("SUPPLY DROP"), FLinearColor(1.f, 0.35f, 0.25f, Blink), W, H, S);
+	}
+	// nearest trader, when it is a walk away
+	const ADHTrader* Best = nullptr;
+	float BestDist = TNumericLimits<float>::Max();
+	for (TActorIterator<ADHTrader> It(GetWorld()); It; ++It)
+	{
+		const float D = FVector::DistSquared(It->GetActorLocation(), C->GetActorLocation());
+		if (D < BestDist)
+		{
+			BestDist = D;
+			Best = *It;
+		}
+	}
+	if (Best && BestDist > FMath::Square(900.f) && GS && GS->Phase != EDHPhase::Horde)
+	{
+		DrawMarker(Best->GetActorLocation() + FVector(0.f, 0.f, 200.f), TEXT("$ TRADER"), FLinearColor(0.45f, 1.f, 0.5f, 0.75f), W, H, S);
 	}
 }

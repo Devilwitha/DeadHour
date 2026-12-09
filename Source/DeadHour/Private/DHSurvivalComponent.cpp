@@ -18,6 +18,8 @@ void UDHSurvivalComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 	DOREPLIFETIME_CONDITION(UDHSurvivalComponent, Hunger, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(UDHSurvivalComponent, Thirst, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(UDHSurvivalComponent, Stamina, COND_OwnerOnly);
+	DOREPLIFETIME(UDHSurvivalComponent, Armor);
+	DOREPLIFETIME(UDHSurvivalComponent, MaxHealthRep);
 	DOREPLIFETIME(UDHSurvivalComponent, bBleeding);
 	DOREPLIFETIME_CONDITION(UDHSurvivalComponent, bInfected, COND_OwnerOnly);
 }
@@ -30,6 +32,8 @@ void UDHSurvivalComponent::ResetVitals()
 	Stamina = 100.f;
 	bBleeding = false;
 	bInfected = false;
+	Armor = 0.f;
+	MaxHealthRep = MaxHealth;
 }
 
 void UDHSurvivalComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -49,7 +53,7 @@ void UDHSurvivalComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	// Stamina: drains while sprinting, regenerates after a short delay. Low thirst slows regen.
 	if (bDrainStamina)
 	{
-		Stamina = FMath::Max(0.f, Stamina - 16.f * DeltaTime);
+		Stamina = FMath::Max(0.f, Stamina - 16.f * StaminaDrainScale * DeltaTime);
 		StaminaRegenDelay = 1.0f;
 	}
 	else if (StaminaRegenDelay > 0.f)
@@ -102,6 +106,13 @@ bool UDHSurvivalComponent::ApplyDamage(float Amount, AController* InstigatedBy)
 		return true;
 	}
 	return false;
+}
+
+void UDHSurvivalComponent::SetMaxHealth(float NewMax)
+{
+	MaxHealth = FMath::Max(1.f, NewMax);
+	MaxHealthRep = MaxHealth;
+	Health = FMath::Min(Health, MaxHealth);
 }
 
 void UDHSurvivalComponent::Heal(float Amount)

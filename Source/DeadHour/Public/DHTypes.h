@@ -40,6 +40,14 @@ enum class EDHItem : uint8
 	WeaponShotgun,
 	WeaponPistol,
 	WeaponSniper,
+	Grenade,
+	WeaponAK,
+	WeaponVal,
+	WeaponP90,
+	WeaponMac,
+	WeaponAutoShotgun,
+	/** Never stored: picking it up adds money to the player state. */
+	Cash,
 	MAX UMETA(Hidden)
 };
 
@@ -52,6 +60,11 @@ enum class EDHWeaponId : uint8
 	Shotgun,
 	Pistol,
 	Sniper,
+	AK,
+	Val,
+	P90,
+	Mac,
+	AutoShotgun,
 	MAX UMETA(Hidden)
 };
 
@@ -70,7 +83,18 @@ enum class EDHZombieType : uint8
 {
 	Shambler,
 	Runner,
-	Brute
+	Brute,
+	/** Keeps its distance and spits acid that leaves a burning puddle. */
+	Spitter,
+	/** Swollen and slow, explodes when it dies or reaches you. */
+	Bloater,
+	/** Screams to call the horde and enrage the infected around it. */
+	Screamer,
+	/** Riot gear: body shots barely hurt, aim for the head. */
+	Armored,
+	/** Boss of every third night: charges, slams the ground, smashes walls. */
+	Boss,
+	MAX UMETA(Hidden)
 };
 
 UENUM(BlueprintType)
@@ -81,7 +105,9 @@ enum class EDHContainer : uint8
 	CarTrunk,
 	Medical,
 	Military,
-	Bag
+	Bag,
+	/** Supply drop from the sky, once per day. */
+	Airdrop
 };
 
 /** Weapon attachments, crafted at a workbench. */
@@ -107,6 +133,8 @@ enum class EDHModSlot : uint8
 	Underbarrel,
 	Magazine,
 	Skin,
+	/** Upgrade level Mk I..IV (not a part, a number like Skin). */
+	Tier,
 	MAX UMETA(Hidden)
 };
 
@@ -122,14 +150,37 @@ struct FDHWeaponMods
 	UPROPERTY() EDHMod Magazine = EDHMod::None;
 	/** 0 = factory finish, 1..N = WeaponSkins in Dead Hour Assets (or placeholder colors). */
 	UPROPERTY() uint8 Skin = 0;
+	/** 0 = Mk I (stock) .. 3 = Mk IV. */
+	UPROPERTY() uint8 Tier = 0;
 
 	/** Value of a slot as a number: the EDHMod for parts, the skin index for Skin. */
 	uint8 Get(EDHModSlot Slot) const;
 	void Set(EDHModSlot Slot, uint8 Value);
 	bool operator==(const FDHWeaponMods& O) const
 	{
-		return Optic == O.Optic && Muzzle == O.Muzzle && Underbarrel == O.Underbarrel && Magazine == O.Magazine && Skin == O.Skin;
+		return Optic == O.Optic && Muzzle == O.Muzzle && Underbarrel == O.Underbarrel && Magazine == O.Magazine && Skin == O.Skin && Tier == O.Tier;
 	}
+};
+
+/** Level-up perks, picked from three random offers. */
+UENUM(BlueprintType)
+enum class EDHPerk : uint8
+{
+	Juggernaut,
+	QuickHands,
+	Deadeye,
+	HollowPoints,
+	SteadyAim,
+	Marathon,
+	Vampire,
+	Scavenger,
+	BountyHunter,
+	Demolition,
+	ThickSkin,
+	SecondWind,
+	IronFist,
+	Engineer,
+	MAX UMETA(Hidden)
 };
 
 USTRUCT(BlueprintType)
@@ -171,6 +222,44 @@ struct FDHWeaponDef
 	FLinearColor Color;
 };
 
+struct FDHPerkDef
+{
+	const TCHAR* Name;
+	const TCHAR* Tag;      // 3 letters for the HUD
+	int32 MaxLevel;
+	const TCHAR* Effect;   // per level
+};
+
+/** Things the trader sells. Weapon = None means an item stack (Item x Count). */
+struct FDHShopDef
+{
+	const TCHAR* Name;
+	int32 Price;
+	EDHItem Item;
+	int32 Count;
+	EDHWeaponId Weapon;
+	/** Armor vest: refills the armor bar instead of adding an item. */
+	bool bArmor;
+	/** Shown from this night on. */
+	int32 MinDay;
+};
+
+struct FDHZombieDef
+{
+	const TCHAR* Name;
+	float Health;
+	float Damage;
+	float SpeedMin;
+	float SpeedMax;
+	float Scale;
+	int32 Cash;
+	int32 XP;
+	/** First night it shows up in the horde. */
+	int32 FirstNight;
+	FLinearColor Skin;
+	FLinearColor Clothes;
+};
+
 struct FDHBuildDef
 {
 	const TCHAR* Name;
@@ -202,6 +291,8 @@ namespace DHData
 	DEADHOUR_API FString ModChoiceName(EDHModSlot Slot, uint8 Value);
 	/** Cost of putting Value into Slot (removing a part is free). */
 	DEADHOUR_API void ModCost(EDHModSlot Slot, uint8 Value, int32& OutScrap, int32& OutWood);
+	/** What changing a slot from From to To costs (upgrades charge the difference). */
+	DEADHOUR_API void ModCostFrom(EDHModSlot Slot, uint8 From, uint8 To, int32& OutScrap, int32& OutWood);
 	DEADHOUR_API int32 NumSkins();
 	DEADHOUR_API FLinearColor SkinColor(uint8 Skin, const FLinearColor& Factory);
 	/** Weapon stats with the attachments applied. */
@@ -211,6 +302,15 @@ namespace DHData
 	DEADHOUR_API EDHWeaponId WeaponFromItem(EDHItem Item);
 	DEADHOUR_API EDHItem ItemFromWeapon(EDHWeaponId Id);
 	DEADHOUR_API FString PhaseName(EDHPhase Phase);
+	DEADHOUR_API const FDHPerkDef& GetPerk(EDHPerk Perk);
+	DEADHOUR_API const FDHZombieDef& GetZombie(EDHZombieType Type);
+	DEADHOUR_API int32 NumShopItems();
+	DEADHOUR_API const FDHShopDef& GetShopItem(int32 Index);
+	/** Built-in suppressor (KA Val) or a crafted one. */
+	DEADHOUR_API bool IsSuppressed(EDHWeaponId Weapon, const FDHWeaponMods& Mods);
+	/** XP needed to go from Level to Level + 1. */
+	DEADHOUR_API int32 XPForLevel(int32 Level);
+	DEADHOUR_API FString TierName(uint8 Tier);
 }
 
 enum class EDHShape : uint8 { Cube, Cylinder, Sphere };

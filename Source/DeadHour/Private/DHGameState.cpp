@@ -23,6 +23,12 @@ void ADHGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(ADHGameState, ZombiesAlive);
 	DOREPLIFETIME(ADHGameState, HordeRemaining);
 	DOREPLIFETIME(ADHGameState, bBuildingAllowed);
+	DOREPLIFETIME(ADHGameState, bBossAlive);
+	DOREPLIFETIME(ADHGameState, BossHealth);
+	DOREPLIFETIME(ADHGameState, bAirdropActive);
+	DOREPLIFETIME(ADHGameState, AirdropLocation);
+	DOREPLIFETIME(ADHGameState, ReadyCount);
+	DOREPLIFETIME(ADHGameState, LivingPlayers);
 }
 
 void ADHGameState::Tick(float DeltaSeconds)
@@ -60,6 +66,22 @@ void ADHGameState::MulticastAnnounce_Implementation(const FString& Text, FLinear
 		if (PC && PC->IsLocalController())
 		{
 			PC->PushMessage(Text, Color);
+		}
+	}
+}
+
+void ADHGameState::MulticastBanner_Implementation(const FString& Title, const FString& Subtitle, FLinearColor Color)
+{
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		ADHPlayerController* PC = Cast<ADHPlayerController>(It->Get());
+		if (PC && PC->IsLocalController())
+		{
+			PC->ShowBanner(Title, Subtitle, Color);
 		}
 	}
 }

@@ -14,6 +14,8 @@ class UDHSurvivalComponent;
 class UDHInventoryComponent;
 class ADHLootContainer;
 class ADHWorkbench;
+class ADHTrader;
+class ADHPlayerState;
 class UDHFPAnimInstance;
 class UNiagaraSystem;
 
@@ -103,6 +105,16 @@ public:
 	bool IsBuildPlacementValid() const { return bGhostValid; }
 	ADHLootContainer* GetFocusedLoot() const { return FocusedLoot; }
 	ADHWorkbench* GetFocusedBench() const { return FocusedBench; }
+	ADHTrader* GetFocusedTrader() const { return FocusedTrader; }
+
+	// ---------------- Progression ----------------
+	/** Level of a perk of the survivor driving this pawn (0 without a player state). */
+	int32 GetPerk(EDHPerk Perk) const;
+	/** Server: max health / stamina from the perks (after spawn and every pick). */
+	void ApplyPerks();
+	/** Local: shakes the view (explosions, boss slams, heavy hits). */
+	void AddCameraShake(float Strength);
+	int32 GrenadeCount() const;
 
 	// ---------------- Weapon editor (workbench) ----------------
 	bool IsWeaponEditorOpen() const { return bEditorOpen; }
@@ -155,6 +167,13 @@ public:
 	void UseAntibiotics() { RequestUseItem(EDHItem::Antibiotics); }
 	void UseBestHeal();
 	void CloseMenuPressed() { CloseWeaponEditor(); }
+	void ThrowGrenade();
+	/** Toggles "ready" to skip the rest of the day. */
+	void ReadyPressed();
+	/** Opens the perk pick when a level up is waiting. */
+	void PerksPressed();
+	/** Opens the trader menu when standing at one. */
+	void OpenShop();
 
 protected:
 	// Axes
@@ -221,6 +240,8 @@ protected:
 	UFUNCTION(Server, Reliable) void ServerCycleSpare();
 	UFUNCTION(Server, Reliable) void ServerInstallMod(uint8 WeaponSlot, EDHModSlot Slot, uint8 Value);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastCraftFX();
+	UFUNCTION(Server, Reliable) void ServerThrowGrenade(FVector_NetQuantize Start, FVector_NetQuantizeNormal Dir);
+	UFUNCTION(NetMulticast, Unreliable) void MulticastThrowFX();
 
 private:
 	// local-only gunplay state
@@ -252,6 +273,16 @@ private:
 
 	UPROPERTY() ADHLootContainer* FocusedLoot = nullptr;
 	UPROPERTY() ADHWorkbench* FocusedBench = nullptr;
+	UPROPERTY() ADHTrader* FocusedTrader = nullptr;
+
+	// grenades / camera shake (local)
+	float LastGrenadeTime = -100.f;
+	float ServerLastGrenadeTime = -100.f;
+	float ThrowAnim = 0.f;
+	float ShakeAmount = 0.f;
+	float ShakeTime = 0.f;
+	FVector2D ShakePrev = FVector2D::ZeroVector;
+	void TickCameraShake(float DeltaSeconds);
 
 	// weapon editor (local)
 	bool bEditorOpen = false;

@@ -42,6 +42,13 @@ protected:
 	void DrawTouchButtons(ADHCharacter* C, float W, float H, float S);
 	void DrawWeaponEditor(ADHCharacter* C, float W, float H, float S);
 	void AddEditorButton(FName Action, float X, float Y, float BW, float BH);
+	void DrawProgress(ADHCharacter* C, ADHPlayerController* PC, float W, float H, float S);
+	void DrawRewards(ADHPlayerController* PC, float W, float H, float S);
+	void DrawBanner(ADHPlayerController* PC, float W, float H, float S);
+	void DrawBossBar(ADHGameState* GS, float W, float S);
+	void DrawWorldMarkers(ADHCharacter* C, ADHGameState* GS, float W, float H, float S);
+	/** Marker at a world location; off screen it sits on the screen edge with an arrow. */
+	void DrawMarker(const FVector& World, const FString& Label, const FLinearColor& Color, float W, float H, float S);
 	void DrawBar(float X, float Y, float BW, float BH, float Pct, const FLinearColor& Color, const FString& Label, float S);
 	void DrawCenteredText(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale, bool bLarge = false);
 

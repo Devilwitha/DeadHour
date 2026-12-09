@@ -24,6 +24,10 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Survival") float Stamina = 100.f;
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Survival") bool bBleeding = false;
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Survival") bool bInfected = false;
+	/** Armor vest (0..100): soaks 60% of incoming damage until used up. */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Survival") float Armor = 0.f;
+	/** Max health replicated for the HUD (Juggernaut perk raises it). */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Survival") float MaxHealthRep = 100.f;
 
 	UPROPERTY(EditAnywhere, Category = "Survival") float MaxHealth = 100.f;
 	/** Seconds until hunger is fully drained. */
@@ -33,6 +37,10 @@ public:
 
 	/** Set by the owning character every frame on the server while sprinting. */
 	bool bDrainStamina = false;
+	/** Marathon perk: < 1 drains slower. */
+	float StaminaDrainScale = 1.f;
+
+	void SetMaxHealth(float NewMax);
 
 	bool IsDead() const { return Health <= 0.f; }
 

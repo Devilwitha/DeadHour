@@ -25,6 +25,15 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly) int32 ZombiesAlive = 0;
 	UPROPERTY(Replicated, BlueprintReadOnly) int32 HordeRemaining = 0;
 	UPROPERTY(Replicated, BlueprintReadOnly) bool bBuildingAllowed = false;
+	/** Behemoth health bar. */
+	UPROPERTY(Replicated, BlueprintReadOnly) bool bBossAlive = false;
+	UPROPERTY(Replicated, BlueprintReadOnly) float BossHealth = 0.f;
+	/** Supply drop marker. */
+	UPROPERTY(Replicated, BlueprintReadOnly) bool bAirdropActive = false;
+	UPROPERTY(Replicated, BlueprintReadOnly) FVector_NetQuantize AirdropLocation = FVector::ZeroVector;
+	/** Players who want to skip ahead / living players. */
+	UPROPERTY(Replicated, BlueprintReadOnly) int32 ReadyCount = 0;
+	UPROPERTY(Replicated, BlueprintReadOnly) int32 LivingPlayers = 0;
 
 	bool IsNight() const { return TimeOfDay >= 19.5f || TimeOfDay < 5.5f; }
 
@@ -34,4 +43,8 @@ public:
 
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastHordeStart();
+
+	/** Big text in the middle of the screen for everyone (night start, boss, night cleared). */
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastBanner(const FString& Title, const FString& Subtitle, FLinearColor Color);
 };

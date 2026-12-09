@@ -116,7 +116,83 @@ bool ADHHordeDirector::FindGround(const FVector& XY, FVector& OutLocation) const
 	return true;
 }
 
-ADHZombie* ADHHordeDirector::SpawnZombie(const FVector& Location, bool bHorde)
+int32 ADHHordeDirector::CurrentNight() const
+{
+	const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
+	return GS ? GS->DayNumber : 1;
+}
+
+int32 ADHHordeDirector::HordeAlive() const
+{
+	int32 N = 0;
+	for (const TWeakObjectPtr<ADHZombie>& W : Zombies)
+	{
+		if (W.IsValid() && !W->bDead && W->IsHorde()) ++N;
+	}
+	return N;
+}
+
+EDHZombieType ADHHordeDirector::PickType(int32 Night, bool bHorde)
+{
+	// weights per type, specials join the mix on their first night and grow more common after
+	float Weights[(int32)EDHZombieType::MAX] = {};
+	auto Unlocked = [Night](EDHZombieType T) { return Night >= DHData::GetZombie(T).FirstNight; };
+	auto Grow = [Night](EDHZombieType T) { return 1.f + 0.25f * FMath::Max(0, Night - DHData::GetZombie(T).FirstNight); };
+	if (bHorde)
+	{
+		// Freaker-style horde: mostly runners
+		Weights[(int32)EDHZombieType::Runner] = 62.f;
+		Weights[(int32)EDHZombieType::Shambler] = 24.f;
+		Weights[(int32)EDHZombieType::Brute] = 4.f + Night * 0.8f;
+		if (Unlocked(EDHZombieType::Bloater))  Weights[(int32)EDHZombieType::Bloater] = 4.f * Grow(EDHZombieType::Bloater);
+		if (Unlocked(EDHZombieType::Spitter))  Weights[(int32)EDHZombieType::Spitter] = 4.f * Grow(EDHZombieType::Spitter);
+		if (Unlocked(EDHZombieType::Armored))  Weights[(int32)EDHZombieType::Armored] = 4.f * Grow(EDHZombieType::Armored);
+		if (Unlocked(EDHZombieType::Screamer)) Weights[(int32)EDHZombieType::Screamer] = 1.5f * Grow(EDHZombieType::Screamer);
+	}
+	else
+	{
+		Weights[(int32)EDHZombieType::Shambler] = 80.f;
+		Weights[(int32)EDHZombieType::Runner] = 15.f;
+		if (Night >= 3)
+		{
+			Weights[(int32)EDHZombieType::Bloater] = 3.f;
+			Weights[(int32)EDHZombieType::Spitter] = 3.f;
+		}
+		if (Night >= 5)
+		{
+			Weights[(int32)EDHZombieType::Armored] = 3.f;
+			Weights[(int32)EDHZombieType::Screamer] = 1.f;
+		}
+	}
+	float Total = 0.f;
+	for (float W : Weights) Total += W;
+	float R = FMath::FRandRange(0.f, Total);
+	for (int32 i = 0; i < (int32)EDHZombieType::MAX; ++i)
+	{
+		R -= Weights[i];
+		if (R <= 0.f && Weights[i] > 0.f)
+		{
+			return (EDHZombieType)i;
+		}
+	}
+	return EDHZombieType::Shambler;
+}
+
+void ADHHordeDirector::SpawnGuards(const FVector& Center, int32 Count)
+{
+	for (int32 Attempt = 0; Attempt < Count * 3 && Count > 0; ++Attempt)
+	{
+		const float Angle = FMath::FRandRange(0.f, 2.f * PI);
+		const float Dist = FMath::FRandRange(700.f, 1600.f);
+		FVector Loc;
+		if (FindGround(Center + FVector(FMath::Cos(Angle) * Dist, FMath::Sin(Angle) * Dist, 0.f), Loc) && SpawnZombie(Loc, false, PickType(CurrentNight() + 2, false)))
+		{
+			--Count;
+		}
+	}
+}
+
+ADHZombie* ADHHordeDirector::SpawnZombie(const FVector& Location, bool bHorde, EDHZombieType Type)
 {
 	FActorSpawnParameters P;
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding;
@@ -127,18 +203,7 @@ ADHZombie* ADHHordeDirector::SpawnZombie(const FVector& Location, bool bHorde)
 		return nullptr;
 	}
 
-	EDHZombieType Type = EDHZombieType::Shambler;
-	const float R = FMath::FRand();
-	if (bHorde)
-	{
-		// Freaker-style horde: mostly runners, a few brutes
-		Type = R < 0.07f ? EDHZombieType::Brute : (R < 0.75f ? EDHZombieType::Runner : EDHZombieType::Shambler);
-	}
-	else
-	{
-		Type = R < 0.15f ? EDHZombieType::Runner : EDHZombieType::Shambler;
-	}
-	Z->Init(Type, bHorde);
+	Z->Init(Type, bHorde, CurrentNight());
 	RegisterZombie(Z);
 	return Z;
 }
@@ -147,6 +212,9 @@ void ADHHordeDirector::BeginHorde(int32 Day)
 {
 	bHordeActive = true;
 	HordeToSpawn = FMath::Min(HordeBase + HordePerDay * FMath::Max(0, Day - 1), HordeCap);
+	HordeTotal = HordeToSpawn;
+	// every third night the Behemoth comes with the horde
+	bBossPending = Day % 3 == 0;
 	SpawnAccumulator = 0.f;
 
 	// The horde enters from 1-3 sides of the city and flows through the streets
@@ -165,6 +233,7 @@ void ADHHordeDirector::EndHorde()
 {
 	bHordeActive = false;
 	HordeToSpawn = 0;
+	bBossPending = false;
 	// Sunrise: every infected burns (day roamers get respawned by the ambient system)
 	TArray<TWeakObjectPtr<ADHZombie>> Copy = Zombies;
 	for (const TWeakObjectPtr<ADHZombie>& W : Copy)
@@ -229,7 +298,25 @@ void ADHHordeDirector::Tick(float DeltaSeconds)
 
 void ADHHordeDirector::TickHorde(float DeltaSeconds)
 {
-	if (HordeToSpawn <= 0 || HordeEntryPoints.Num() == 0)
+	if (HordeEntryPoints.Num() == 0)
+	{
+		return;
+	}
+	// the boss walks in with the second half of the horde
+	if (bBossPending && HordeToSpawn <= HordeTotal / 2)
+	{
+		const FVector Entry = HordeEntryPoints[FMath::RandRange(0, HordeEntryPoints.Num() - 1)];
+		FVector Loc;
+		if (FindGround(Entry, Loc) && SpawnZombie(Loc + FVector(0.f, 0.f, 120.f), true, EDHZombieType::Boss))
+		{
+			bBossPending = false;
+			if (ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>())
+			{
+				GS->MulticastBanner(TEXT("THE BEHEMOTH"), TEXT("A giant infected leads the horde. Keep your distance, it charges."), FLinearColor(1.f, 0.1f, 0.05f));
+			}
+		}
+	}
+	if (HordeToSpawn <= 0)
 	{
 		return;
 	}
@@ -241,7 +328,7 @@ void ADHHordeDirector::TickHorde(float DeltaSeconds)
 		const FVector Entry = HordeEntryPoints[FMath::RandRange(0, HordeEntryPoints.Num() - 1)];
 		const FVector Jitter(FMath::FRandRange(-900.f, 900.f), FMath::FRandRange(-900.f, 900.f), 0.f);
 		FVector Loc;
-		if (FindGround(Entry + Jitter, Loc) && SpawnZombie(Loc, true))
+		if (FindGround(Entry + Jitter, Loc) && SpawnZombie(Loc, true, PickType(CurrentNight(), true)))
 		{
 			HordeToSpawn--;
 		}
@@ -290,7 +377,7 @@ void ADHHordeDirector::TickAmbient()
 			if (FVector::Dist2D(Other->GetActorLocation(), XY) < 2500.f) bTooClose = true;
 		}
 		FVector Loc;
-		if (!bTooClose && FindGround(XY, Loc) && SpawnZombie(Loc, false))
+		if (!bTooClose && FindGround(XY, Loc) && SpawnZombie(Loc, false, PickType(CurrentNight(), false)))
 		{
 			ToSpawn--;
 		}
