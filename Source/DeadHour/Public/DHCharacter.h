@@ -14,6 +14,8 @@ class UDHSurvivalComponent;
 class UDHInventoryComponent;
 class ADHLootContainer;
 class ADHWorkbench;
+class UDHFPAnimInstance;
+class UNiagaraSystem;
 
 /**
  * First person survivor.
@@ -53,6 +55,8 @@ public:
 	UPROPERTY(VisibleAnywhere, Category = "DH") USkeletalMeshComponent* FPWeaponSkeletal;
 	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* TPWeaponStatic;
 	UPROPERTY(VisibleAnywhere, Category = "DH") USkeletalMeshComponent* TPWeaponSkeletal;
+	/** First person arms holding the weapon (only the owner sees them). */
+	UPROPERTY(VisibleAnywhere, Category = "DH") USkeletalMeshComponent* FPArms;
 	/** Optic, muzzle and underbarrel attachments (first person / what others see). */
 	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* FPAttach[3];
 	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* TPAttach[3];
@@ -77,6 +81,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "DH|Movement") float AimWalkSpeed = 270.f;
 	UPROPERTY(EditAnywhere, Category = "DH|Input")    float MouseSensitivity = 1.0f;
 	UPROPERTY(EditAnywhere, Category = "DH|Input")    float GamepadLookRate = 160.f;
+	UPROPERTY(EditAnywhere, Category = "DH|Input")    bool bInvertMouseY = false;
 	UPROPERTY(EditAnywhere, Category = "DH|Camera")   float HipFov = 90.f;
 
 	// ---------------- Public API (used by HUD / touch controls / game mode) ----------------
@@ -85,6 +90,13 @@ public:
 	int32 ReserveAmmo() const;
 	float CurrentSpread() const;
 	float GetAdsAlpha() const { return AdsAlpha; }
+	/** Looking through a sniper scope: the HUD draws the scope overlay, the gun is hidden. */
+	bool IsScoped() const;
+	/** The weapon model has real iron sights / optics lined up with the camera (no crosshair needed). */
+	bool HasRealSights() const { return bArmsMode; }
+	/** 0..1 breath left while holding it in the scope. */
+	float GetBreath() const { return Breath; }
+	bool IsHoldingBreath() const { return bHoldBreath && Breath > 0.f; }
 	float GetReloadProgress() const;
 	bool IsBuildMode() const { return bBuildMode; }
 	EDHBuildPiece GetBuildPiece() const { return BuildPiece; }
@@ -108,6 +120,7 @@ public:
 	void HandleEditorButton(FName Action);
 
 	void GiveStarterKit();
+	void OnRep_Weapons_Public() { OnRep_Weapons(); }
 	/** Server: picking up a weapon from loot. */
 	void ReceiveWeapon(EDHWeaponId Id);
 	/** Server: called by survival component / damage when health hits zero. */
@@ -179,6 +192,13 @@ protected:
 	void ApplyCharacterArt();
 	FVector GetMuzzleLocation(bool bFirstPerson) const;
 	void PlayWeaponSound(bool bReload) const;
+	UDHFPAnimInstance* GetArmsAnim() const;
+	/** World transform of the sight line point (optic or iron sight), X down the barrel. */
+	bool GetAimPoint(FTransform& OutWorld) const;
+	FTransform ComputeAdsRoot();
+	void TickScopeSway(float DeltaSeconds);
+	void SpawnFireFX(bool bFirstPerson) const;
+	void SpawnImpactFX(const FVector& Location, const FVector& Normal, bool bFlesh) const;
 
 	UFUNCTION() void OnRep_Weapons();
 	UFUNCTION() void OnRep_Flashlight();
@@ -244,4 +264,18 @@ private:
 	FTimerHandle ReloadTimer;
 	bool bHasCustomBody = false;
 	bool bHasCustomWeapon = false;
+
+	// first person arms / aiming down sights (local)
+	bool bArmsMode = false;
+	bool bAimCached = false;
+	FTransform AimCache;
+	EDHWeaponId LastVisualWeapon = EDHWeaponId::None;
+	EDHMod LastVisualOptic = EDHMod::None;
+	bool bWasReloading = false;
+	float SprintVis = 0.f;
+	float ScopeSwayTime = 0.f;
+	FVector2D ScopeSwayPrev = FVector2D::ZeroVector;
+	bool bHoldBreath = false;
+	float Breath = 1.f;
+	bool bBreathExhausted = false;
 };

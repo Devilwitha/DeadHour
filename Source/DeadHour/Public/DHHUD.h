@@ -32,6 +32,7 @@ public:
 
 protected:
 	void DrawTopBar(ADHGameState* GS, float W, float S);
+	void DrawScope(ADHCharacter* C, float W, float H, float S);
 	void DrawCrosshair(ADHCharacter* C, float W, float H, float S);
 	void DrawHitMarker(ADHPlayerController* PC, float W, float H, float S);
 	void DrawVitals(ADHCharacter* C, float W, float H, float S);

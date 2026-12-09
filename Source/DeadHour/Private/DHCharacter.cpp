@@ -13,6 +13,10 @@
 #include "DHAssetSettings.h"
 #include "DHWorkbench.h"
 #include "DHHUD.h"
+#include "DHFPAnimInstance.h"
+
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -162,6 +166,14 @@ ADHCharacter::ADHCharacter()
 	DHAssets::MakeVisualOnly(TPWeaponStatic);
 	TPWeaponStatic->SetVisibility(false);
 
+	FPArms = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("FPArms"));
+	FPArms->SetupAttachment(WeaponRoot);
+	FPArms->SetOnlyOwnerSee(true);
+	FPArms->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	FPArms->SetCastShadow(false);
+	FPArms->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	FPArms->SetVisibility(false);
+
 	TPWeaponSkeletal = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("TPWeaponSkeletal"));
 	TPWeaponSkeletal->SetupAttachment(GetMesh());
 	TPWeaponSkeletal->SetOwnerNoSee(true);
@@ -308,7 +320,7 @@ void ADHCharacter::TurnMouse(float Value)
 void ADHCharacter::LookUpMouse(float Value)
 {
 	const float Sens = MouseSensitivity * FMath::Lerp(1.f, CurrentWeapon().AdsFov / HipFov, AdsAlpha);
-	AddLook(0.f, Value * Sens);
+	AddLook(0.f, Value * Sens * (bInvertMouseY ? -1.f : 1.f));
 }
 
 void ADHCharacter::TurnRate(float Value)
@@ -352,6 +364,11 @@ void ADHCharacter::JumpReleased()
 
 void ADHCharacter::SprintPressed()
 {
+	if (IsScoped())
+	{
+		bHoldBreath = true; // in the scope sprint holds your breath
+		return;
+	}
 	if (bDead || bEditorOpen || Survival->Stamina < 10.f)
 	{
 		return;
@@ -371,6 +388,7 @@ void ADHCharacter::SprintPressed()
 
 void ADHCharacter::SprintReleased()
 {
+	bHoldBreath = false;
 	StopSprintInternal();
 }
 
@@ -556,6 +574,41 @@ void ADHCharacter::TickAim(float DeltaSeconds)
 	AdsAlpha = FMath::FInterpConstantTo(AdsAlpha, Target, DeltaSeconds, Speed);
 	const float Eased = AdsAlpha * AdsAlpha * (3.f - 2.f * AdsAlpha);
 	Camera->SetFieldOfView(FMath::Lerp(HipFov, W.AdsFov, Eased));
+	TickScopeSway(DeltaSeconds);
+}
+
+void ADHCharacter::TickScopeSway(float DeltaSeconds)
+{
+	// Sniper scope: the aim drifts with your breathing; hold sprint to steady it for a few seconds
+	const bool bScoped = IsScoped();
+	const bool bSteady = bScoped && bHoldBreath && !bBreathExhausted;
+	if (bSteady)
+	{
+		Breath = FMath::Max(0.f, Breath - DeltaSeconds / 4.f);
+		bBreathExhausted = Breath <= 0.f;
+	}
+	else
+	{
+		Breath = FMath::Min(1.f, Breath + DeltaSeconds / 3.f);
+		bBreathExhausted &= Breath < 1.f;
+	}
+	FVector2D Target = FVector2D::ZeroVector;
+	if (bScoped)
+	{
+		ScopeSwayTime += DeltaSeconds;
+		const float Amp = bSteady ? 0.03f : (bBreathExhausted ? 0.7f : 0.35f);
+		Target = FVector2D(FMath::Sin(ScopeSwayTime * 0.9f) * Amp, FMath::Sin(ScopeSwayTime * 1.7f) * Amp * 0.6f);
+	}
+	const FVector2D Smoothed = FMath::Vector2DInterpTo(ScopeSwayPrev, Target, DeltaSeconds, 3.f);
+	const FVector2D Delta = Smoothed - ScopeSwayPrev;
+	ScopeSwayPrev = Smoothed;
+	if (Controller && !Delta.IsNearlyZero(1e-5f))
+	{
+		FRotator Rot = Controller->GetControlRotation();
+		Rot.Yaw += Delta.X;
+		Rot.Pitch += Delta.Y;
+		Controller->SetControlRotation(Rot);
+	}
 }
 
 float ADHCharacter::CurrentSpread() const
@@ -676,7 +729,14 @@ void ADHCharacter::FireOnce()
 	if (GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params))
 	{
 		End = Hit.ImpactPoint;
+		const AActor* HitActor = Hit.GetActor();
+		SpawnImpactFX(Hit.ImpactPoint, Hit.ImpactNormal, HitActor && (HitActor->IsA<ADHZombie>() || HitActor->IsA<ADHCharacter>()));
 	}
+	if (bArmsMode)
+	{
+		GetArmsAnim()->PlayShot(AdsAlpha > 0.5f);
+	}
+	SpawnFireFX(true);
 	SpawnTracer(GetMuzzleLocation(true), End);
 	PlayWeaponSound(false);
 
@@ -766,8 +826,60 @@ void ADHCharacter::MulticastFireFX_Implementation(FVector_NetQuantize Start, FVe
 		return; // owner already did local FX
 	}
 	MuzzleFlashTimer = 0.04f;
+	SpawnFireFX(false);
 	SpawnTracer(Start, End);
+	if (FVector::Dist(Start, End) < CurrentWeapon().Range * 0.97f)
+	{
+		SpawnImpactFX(End, (Start - End).GetSafeNormal(), false);
+	}
 	PlayWeaponSound(false);
+}
+
+void ADHCharacter::SpawnFireFX(bool bFirstPerson) const
+{
+	const FDHWeaponVisual* V = GetNetMode() != NM_DedicatedServer ? UDHAssetSettings::Get()->FindWeapon(CurrentWeapon().Id) : nullptr;
+	if (!V)
+	{
+		return;
+	}
+	USceneComponent* Gun = bFirstPerson
+		? (FPWeaponSkeletal->IsVisible() ? (USceneComponent*)FPWeaponSkeletal : (USceneComponent*)FPWeaponStatic)
+		: (TPWeaponSkeletal->IsVisible() ? (USceneComponent*)TPWeaponSkeletal : (USceneComponent*)TPWeaponStatic);
+	if (!Gun->IsVisible() || (bFirstPerson && WeaponRoot->bHiddenInGame))
+	{
+		return;
+	}
+	const bool bSuppressed = GetInstalledMods().Muzzle == EDHMod::Suppressor;
+	if (UNiagaraSystem* Flash = bSuppressed ? nullptr : DHAssets::Load(V->MuzzleFlashFX))
+	{
+		const FName Socket = Gun->DoesSocketExist(V->MuzzleFlashSocket) ? V->MuzzleFlashSocket : V->MuzzleSocket;
+		UNiagaraFunctionLibrary::SpawnSystemAttached(Flash, Gun, Socket, FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::SnapToTarget, true);
+	}
+	if (UNiagaraSystem* Shell = DHAssets::Load(V->ShellEjectFX))
+	{
+		if (Gun->DoesSocketExist(V->ShellSocket))
+		{
+			UNiagaraFunctionLibrary::SpawnSystemAttached(Shell, Gun, V->ShellSocket, FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::SnapToTarget, true);
+		}
+	}
+}
+
+void ADHCharacter::SpawnImpactFX(const FVector& Location, const FVector& Normal, bool bFlesh) const
+{
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	UNiagaraSystem* FX = DHAssets::Load(bFlesh ? Art->FleshImpactFX : Art->ImpactFX);
+	if (FX)
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, FX, Location, Normal.Rotation(), FVector(1.f), true);
+	}
+	if (!bFlesh)
+	{
+		DHAssets::PlaySound3D(this, DHAssets::Load(Art->ImpactSound), Location, 1500.f, 0.5f);
+	}
 }
 
 void ADHCharacter::SpawnTracer(const FVector& Start, const FVector& End) const
@@ -834,50 +946,168 @@ void ADHCharacter::TickWeaponVisual(float DeltaSeconds)
 	Sway.Y = FMath::Clamp(Sway.Y, -4.f, 4.f);
 	LookDelta = FVector2D::ZeroVector;
 
+	const FDHWeaponDef& W = CurrentWeapon();
 	const float Speed = GetVelocity().Size2D();
-	if (GetCharacterMovement()->IsMovingOnGround() && Speed > 10.f)
+	const bool bGrounded = GetCharacterMovement()->IsMovingOnGround();
+	if (bGrounded && Speed > 10.f)
 	{
 		BobTime += DeltaSeconds * (bSprinting ? 15.f : 10.f);
 	}
 	const float BobAmount = FMath::Clamp(Speed / SprintSpeed, 0.f, 1.f) * (1.f - AdsAlpha * 0.9f);
 	const FVector Bob(0.f, FMath::Sin(BobTime * 0.5f) * 1.2f, FMath::Abs(FMath::Sin(BobTime * 0.5f)) * -1.4f);
-
 	const float Eased = AdsAlpha * AdsAlpha * (3.f - 2.f * AdsAlpha);
-	FVector Offset = FMath::Lerp(HipOffset, AdsOffset, Eased) + Bob * BobAmount;
-	Offset.X -= KickBack;
+	SprintVis = FMath::FInterpTo(SprintVis, bSprinting && Speed > WalkSpeed * 0.8f ? 1.f : 0.f, DeltaSeconds, 9.f);
+
+	// Base pose of the weapon (camera space): hip -> sights
+	FTransform Base;
+	if (bArmsMode)
+	{
+		UDHFPAnimInstance* Anim = GetArmsAnim();
+		Anim->AdsAlpha = Eased;
+		Anim->SprintAlpha = SprintVis;
+		Anim->MoveAlpha = bGrounded ? FMath::Clamp(Speed / WalkSpeed, 0.f, 1.f) : 0.f;
+		if (bReloading && !bWasReloading)
+		{
+			Anim->PlayReload(W.ReloadTime);
+		}
+		const FTransform Ads = ComputeAdsRoot();
+		Base.SetLocation(FMath::Lerp(FVector::ZeroVector, Ads.GetLocation(), Eased));
+		Base.SetRotation(FQuat::Slerp(FQuat::Identity, Ads.GetRotation(), Eased));
+	}
+	else
+	{
+		Base.SetLocation(FMath::Lerp(HipOffset, AdsOffset, Eased));
+	}
+	bWasReloading = bReloading;
+
+	FVector Offset = Bob * BobAmount;
+	Offset.X -= KickBack * (bArmsMode ? 0.4f : 1.f);
 	Offset.Y += Sway.X * (1.f - AdsAlpha * 0.8f);
 	Offset.Z += Sway.Y * (1.f - AdsAlpha * 0.8f);
 
-	FRotator Rot(KickBack * 0.6f, 0.f, 0.f);
-	if (bSprinting)
+	FRotator Rot(KickBack * (bArmsMode ? 0.25f : 0.6f), 0.f, 0.f);
+	if (!bArmsMode)
 	{
-		Offset += FVector(-6.f, -4.f, -8.f);
-		Rot += FRotator(-15.f, 35.f, -10.f);
-	}
-	if (bReloading)
-	{
-		Offset += FVector(0.f, 0.f, -10.f);
-		Rot += FRotator(-25.f, 0.f, 25.f);
+		// procedural stand-ins for the arm animations
+		Offset += FVector(-6.f, -4.f, -8.f) * SprintVis;
+		Rot += FRotator(-15.f, 35.f, -10.f) * SprintVis;
+		if (bReloading)
+		{
+			Offset += FVector(0.f, 0.f, -10.f);
+			Rot += FRotator(-25.f, 0.f, 25.f);
+		}
 	}
 	if (bBuildMode)
 	{
 		Offset += FVector(0.f, 0.f, -30.f);
 	}
+
+	FVector FinalLoc = Base.GetLocation() + Offset;
+	FQuat FinalRot = Rot.Quaternion() * Base.GetRotation();
+
 	// Workbench: hold the gun up sideways so the attachments are visible
 	InspectAlpha = FMath::FInterpTo(InspectAlpha, bEditorOpen ? 1.f : 0.f, DeltaSeconds, 8.f);
 	if (InspectAlpha > 0.001f)
 	{
 		const float A = InspectAlpha * InspectAlpha * (3.f - 2.f * InspectAlpha);
-		Offset = FMath::Lerp(Offset, FVector(75.f, -14.f, -6.f), A); // left of the editor panel, whole gun in view
-		Rot = FMath::Lerp(Rot, FRotator(4.f, -72.f, 0.f), A);
+		const FVector InspectLoc(75.f, -14.f, -6.f);
+		const FRotator InspectRot(4.f, -72.f, 0.f);
+		FinalLoc = FMath::Lerp(FinalLoc, InspectLoc, A); // left of the editor panel, whole gun in view
+		FinalRot = FQuat::Slerp(FinalRot, InspectRot.Quaternion(), A);
 	}
-	WeaponRoot->SetRelativeLocation(Offset);
-	WeaponRoot->SetRelativeRotation(Rot);
+	WeaponRoot->SetRelativeLocationAndRotation(FinalLoc, FinalRot);
+
+
+	// Through a sniper scope the HUD shows the scope picture, the gun would only block it
+	const bool bHide = IsScoped();
+	if (WeaponRoot->bHiddenInGame != bHide)
+	{
+		WeaponRoot->SetHiddenInGame(bHide, true);
+	}
+}
+
+UDHFPAnimInstance* ADHCharacter::GetArmsAnim() const
+{
+	return Cast<UDHFPAnimInstance>(FPArms->GetAnimInstance());
+}
+
+bool ADHCharacter::IsScoped() const
+{
+	return AdsAlpha > 0.9f && !bEditorOpen && GetInstalledMods().Optic == EDHMod::SniperScope && CurrentWeapon().Id != EDHWeaponId::None;
+}
+
+bool ADHCharacter::GetAimPoint(FTransform& OutWorld) const
+{
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	// optic first: its own sight line
+	const EDHMod Optic = bEditorOpen ? PreviewMods.Optic : GetInstalledMods().Optic;
+	if (Optic != EDHMod::None && FPAttach[0]->IsVisible())
+	{
+		const FDHModVisual* ModArt = Art->ModVisuals.Find(Optic);
+		const FName Socket = ModArt ? ModArt->AimSocket : FName(TEXT("aimSocket"));
+		if (FPAttach[0]->DoesSocketExist(Socket))
+		{
+			OutWorld = FPAttach[0]->GetSocketTransform(Socket);
+			return true;
+		}
+		// placeholder optic: look over its top
+		OutWorld = FTransform(FPAttach[0]->GetComponentQuat() * FRotator(0.f, -90.f, 0.f).Quaternion(), FPAttach[0]->Bounds.Origin + FVector(0.f, 0.f, FPAttach[0]->Bounds.BoxExtent.Z * 0.5f));
+		return true;
+	}
+	if (const FDHWeaponVisual* V = Art->FindWeapon(CurrentWeapon().Id))
+	{
+		const USceneComponent* Gun = FPWeaponSkeletal->IsVisible() ? (const USceneComponent*)FPWeaponSkeletal : (const USceneComponent*)FPWeaponStatic;
+		if (Gun->DoesSocketExist(V->AimSocket))
+		{
+			OutWorld = Gun->GetSocketTransform(V->AimSocket);
+			return true;
+		}
+	}
+	return false;
+}
+
+FTransform ADHCharacter::ComputeAdsRoot()
+{
+	// Find the WeaponRoot transform that puts the sight line exactly on the camera axis:
+	// rear sight -> front sight -> crosshair, like Kimme und Korn in CoD.
+	UDHFPAnimInstance* Anim = GetArmsAnim();
+	FTransform AimWorld;
+	if (!Anim || !GetAimPoint(AimWorld))
+	{
+		return FTransform(AdsOffset);
+	}
+	const FTransform Live = AimWorld.GetRelativeTransform(FPArms->GetComponentTransform());
+	// the shot / reload animations must still move the gun, so use the settled ironsight pose then
+	if (Anim->IsPureIronsight())
+	{
+		AimCache = Live;
+		bAimCached = true;
+	}
+	const FTransform AimInArms = (bAimCached && !Anim->IsPureIronsight()) ? AimCache : Live;
+	const FTransform AimInRoot = AimInArms * FPArms->GetRelativeTransform();
+
+	const FDHWeaponVisual* V = UDHAssetSettings::Get()->FindWeapon(CurrentWeapon().Id);
+	float Eye = V ? V->AimEyeDistance : 14.f;
+	const EDHMod Optic = GetInstalledMods().Optic;
+	if (Optic == EDHMod::RedDot || Optic == EDHMod::PrismScope) Eye += 4.f;
+	if (Optic == EDHMod::SniperScope) Eye += 2.f;
+	// sight point on the camera axis, barrel along the view, sights upright (no cant)
+	return AimInRoot.Inverse() * FTransform(FVector(Eye, 0.f, 0.f));
 }
 
 void ADHCharacter::ApplyCharacterArt()
 {
 	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	if (USkeletalMesh* Arms = DHAssets::Load(Art->FirstPersonArms))
+	{
+		FPArms->SetSkeletalMeshAsset(Arms);
+		FPArms->SetAnimInstanceClass(UDHFPAnimInstance::StaticClass());
+		FPArms->SetRelativeTransform(Art->FirstPersonArmsTransform);
+		for (const FName& Bone : Art->FirstPersonHiddenBones)
+		{
+			FPArms->HideBoneByName(Bone, EPhysBodyOp::PBO_None);
+		}
+	}
 	USkeletalMesh* Body = DHAssets::Load(Art->PlayerMesh);
 	bHasCustomBody = Body != nullptr;
 	if (!bHasCustomBody)
@@ -994,10 +1224,44 @@ void ADHCharacter::ApplyWeaponVisuals()
 	TPWeaponStatic->SetVisibility(SM != nullptr && bHasCustomBody);
 	FPWeaponSkeletal->SetVisibility(SK != nullptr);
 	TPWeaponSkeletal->SetVisibility(SK != nullptr && bHasCustomBody);
+	// First person arms hold template weapons; everything else floats in front of the camera
+	UDHFPAnimInstance* ArmsAnim = GetArmsAnim();
+	if (ArmsAnim && Visual && bHasCustomWeapon)
+	{
+		ArmsAnim->SetAnimSet(Visual->FPAnimPrefix);
+	}
+	const FName HandBone = UDHAssetSettings::Get()->FirstPersonWeaponBone;
+	const bool bWasArms = bArmsMode;
+	bArmsMode = ArmsAnim && ArmsAnim->HasAnims() && Visual && bHasCustomWeapon && !Visual->FPAnimPrefix.IsEmpty()
+		&& FPArms->DoesSocketExist(HandBone)
+		&& !bEditorOpen; // the workbench shows the bare gun turned sideways
+	FPArms->SetVisibility(bArmsMode);
+	USceneComponent* FPGun[2] = { FPWeaponStatic, FPWeaponSkeletal };
+	for (USceneComponent* G : FPGun)
+	{
+		if (bArmsMode)
+		{
+			G->AttachToComponent(FPArms, FAttachmentTransformRules::SnapToTargetNotIncludingScale, HandBone);
+		}
+		else if (G->GetAttachParent() != WeaponRoot)
+		{
+			G->AttachToComponent(WeaponRoot, FAttachmentTransformRules::KeepRelativeTransform);
+		}
+	}
+	if (bArmsMode != bWasArms || W.Id != LastVisualWeapon)
+	{
+		bAimCached = false;
+		if (bArmsMode && !bWasArms && IsLocallyControlled() || bArmsMode && W.Id != LastVisualWeapon && IsLocallyControlled())
+		{
+			ArmsAnim->PlayEquip();
+		}
+	}
+	LastVisualWeapon = W.Id;
 	if (Visual)
 	{
-		FPWeaponStatic->SetRelativeTransform(Visual->FirstPersonTransform);
-		FPWeaponSkeletal->SetRelativeTransform(Visual->FirstPersonTransform);
+		const FTransform FPXform = bArmsMode ? FTransform(Visual->FPGripRotation, Visual->FPGripOffset) : Visual->FirstPersonTransform;
+		FPWeaponStatic->SetRelativeTransform(FPXform);
+		FPWeaponSkeletal->SetRelativeTransform(FPXform);
 		TPWeaponStatic->SetRelativeTransform(Visual->ThirdPersonTransform);
 		TPWeaponSkeletal->SetRelativeTransform(Visual->ThirdPersonTransform);
 	}
@@ -1036,6 +1300,11 @@ void ADHCharacter::ApplyAttachmentVisuals(bool bHasWeapon, bool bPrimitiveGun, f
 	const FDHWeaponMods& FPMods = bEditorOpen ? PreviewMods : GetInstalledMods();
 	const FDHWeaponMods& TPMods = GetInstalledMods();
 	const EDHMod FPParts[3] = { FPMods.Optic, FPMods.Muzzle, FPMods.Underbarrel };
+	if (FPMods.Optic != LastVisualOptic)
+	{
+		LastVisualOptic = FPMods.Optic;
+		bAimCached = false;
+	}
 	const EDHMod TPParts[3] = { TPMods.Optic, TPMods.Muzzle, TPMods.Underbarrel };
 	for (int32 i = 0; i < 3; ++i)
 	{

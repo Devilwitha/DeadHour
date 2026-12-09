@@ -11,6 +11,7 @@ class UAnimInstance;
 class UAnimMontage;
 class USoundBase;
 class UMaterialInterface;
+class UNiagaraSystem;
 
 /** Optional art for one weapon. Leave empty to keep the placeholder gun. */
 USTRUCT(BlueprintType)
@@ -29,6 +30,20 @@ struct FDHWeaponVisual
 	UPROPERTY(EditAnywhere, Category = "Weapon") FName MuzzleSocket = TEXT("Muzzle");
 	UPROPERTY(EditAnywhere, Category = "Weapon") TSoftObjectPtr<USoundBase> FireSound;
 	UPROPERTY(EditAnywhere, Category = "Weapon") TSoftObjectPtr<USoundBase> ReloadSound;
+	/** First person arm animations: path prefix of the sequences, e.g. /Game/FPS/Animations/FPP/AR/A_FPP_AR_
+	 *  (Idle, Walk, Tactical_Sprint, Ironsight_Pose, Shot, Ironsight_Shot, Reload, Equip). */
+	UPROPERTY(EditAnywhere, Category = "Weapon") FString FPAnimPrefix;
+	/** How the arms' weapon bone holds the gun (FPS template: the inverse of the bone in the ironsight pose). */
+	UPROPERTY(EditAnywhere, Category = "Weapon") FRotator FPGripRotation = FRotator::ZeroRotator;
+	UPROPERTY(EditAnywhere, Category = "Weapon") FVector FPGripOffset = FVector::ZeroVector;
+	/** Socket on the weapon that lies on the iron sight line, X axis pointing down the barrel. */
+	UPROPERTY(EditAnywhere, Category = "Weapon") FName AimSocket = TEXT("aimSocket");
+	/** How far in front of the eye the rear sight sits when aiming (cm). */
+	UPROPERTY(EditAnywhere, Category = "Weapon") float AimEyeDistance = 14.f;
+	UPROPERTY(EditAnywhere, Category = "Weapon") TSoftObjectPtr<UNiagaraSystem> MuzzleFlashFX;
+	UPROPERTY(EditAnywhere, Category = "Weapon") FName MuzzleFlashSocket = TEXT("muzzleFlash");
+	UPROPERTY(EditAnywhere, Category = "Weapon") TSoftObjectPtr<UNiagaraSystem> ShellEjectFX;
+	UPROPERTY(EditAnywhere, Category = "Weapon") FName ShellSocket = TEXT("bulletCaseSocket");
 };
 
 /** Optional model for a weapon attachment. Leave empty to get a placeholder shape. */
@@ -40,6 +55,8 @@ struct FDHModVisual
 	UPROPERTY(EditAnywhere, Category = "Attachment") TSoftObjectPtr<UStaticMesh> Mesh;
 	/** Socket on the weapon mesh (FPS template weapons: optic, muzzle, accessory). */
 	UPROPERTY(EditAnywhere, Category = "Attachment") FName Socket;
+	/** Optics: socket on the attachment on its sight line (used for aiming down sights). */
+	UPROPERTY(EditAnywhere, Category = "Attachment") FName AimSocket = TEXT("aimSocket");
 	/** Offset relative to the socket. */
 	UPROPERTY(EditAnywhere, Category = "Attachment") FTransform Offset;
 };
@@ -68,6 +85,13 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Player") FName HandSocket = TEXT("hand_r");
 	/** Bone the head hitbox follows (headshots). */
 	UPROPERTY(Config, EditAnywhere, Category = "Player") FName HeadBone = TEXT("head");
+	/** First person arms (FPS template: SKM_Manny_Simple). Weapons with an FPAnimPrefix are held by them. */
+	UPROPERTY(Config, EditAnywhere, Category = "Player") TSoftObjectPtr<USkeletalMesh> FirstPersonArms;
+	/** Arms relative to the camera: the head bone should end up at the camera. */
+	UPROPERTY(Config, EditAnywhere, Category = "Player") FTransform FirstPersonArmsTransform = FTransform(FRotator(0.f, -90.f, 0.f), FVector(-0.663f, 0.f, -162.575f));
+	UPROPERTY(Config, EditAnywhere, Category = "Player") FName FirstPersonWeaponBone = TEXT("weapon_r");
+	/** Bones hidden on the first person body (head, legs). */
+	UPROPERTY(Config, EditAnywhere, Category = "Player") TArray<FName> FirstPersonHiddenBones;
 
 	// ---------- Weapons ----------
 	UPROPERTY(Config, EditAnywhere, Category = "Weapons") TMap<EDHWeaponId, FDHWeaponVisual> Weapons;
@@ -78,6 +102,14 @@ public:
 	/** Paint jobs 1..3 at the workbench: replace the weapon's first material slot. */
 	UPROPERTY(Config, EditAnywhere, Category = "Weapons") TArray<TSoftObjectPtr<UMaterialInterface>> WeaponSkins;
 	UPROPERTY(Config, EditAnywhere, Category = "Weapons") TSoftObjectPtr<USoundBase> CraftSound;
+	/** Bullet impacts on the world and on characters / zombies. */
+	UPROPERTY(Config, EditAnywhere, Category = "Weapons") TSoftObjectPtr<UNiagaraSystem> ImpactFX;
+	UPROPERTY(Config, EditAnywhere, Category = "Weapons") TSoftObjectPtr<UNiagaraSystem> FleshImpactFX;
+	UPROPERTY(Config, EditAnywhere, Category = "Weapons") TSoftObjectPtr<USoundBase> ImpactSound;
+
+	// ---------- UI ----------
+	UPROPERTY(Config, EditAnywhere, Category = "UI") TSoftObjectPtr<USoundBase> MenuMusic;
+	UPROPERTY(Config, EditAnywhere, Category = "UI") TSoftObjectPtr<USoundBase> MenuClickSound;
 
 	// ---------- Zombies ----------
 	/** One is picked at random for every zombie. */

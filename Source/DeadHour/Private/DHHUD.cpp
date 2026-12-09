@@ -61,6 +61,10 @@ void ADHHUD::DrawHUD()
 	ADHCharacter* C = Cast<ADHCharacter>(GetOwningPawn());
 	ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
 	const float Now = GetWorld()->GetTimeSeconds();
+	if (PC && PC->IsMainMenuOpen())
+	{
+		return; // the main menu covers the screen
+	}
 
 	// Damage vignette
 	if (PC && Now - PC->DamageFlashTime < 0.6f)
@@ -153,15 +157,20 @@ void ADHHUD::DrawCrosshair(ADHCharacter* C, float W, float H, float S)
 		return;
 	}
 	const float Ads = C->GetAdsAlpha();
+	if (C->IsScoped())
+	{
+		DrawScope(C, W, H, S);
+		return;
+	}
 	if (Ads > 0.85f)
 	{
-		// ADS: small red dot (sniper gets a mil-dot cross)
-		if (C->CurrentWeapon().Id == EDHWeaponId::Sniper)
+		// real sights (iron sights / optics on the template guns) need no crosshair;
+		// the placeholder gun and the optics without a reticle get a red dot
+		const EDHMod Optic = C->GetInstalledMods().Optic;
+		if (!C->HasRealSights() || Optic == EDHMod::RedDot || Optic == EDHMod::PrismScope)
 		{
-			DrawLine(0.f, H * 0.5f, W, H * 0.5f, FLinearColor(0.f, 0.f, 0.f, 0.8f), 1.5f);
-			DrawLine(W * 0.5f, 0.f, W * 0.5f, H, FLinearColor(0.f, 0.f, 0.f, 0.8f), 1.5f);
+			DrawRect(FLinearColor(1.f, 0.1f, 0.1f, 0.95f), W * 0.5f - 1.5f * S, H * 0.5f - 1.5f * S, 3.f * S, 3.f * S);
 		}
-		DrawRect(FLinearColor(1.f, 0.1f, 0.1f, 0.95f), W * 0.5f - 2.f * S, H * 0.5f - 2.f * S, 4.f * S, 4.f * S);
 		return;
 	}
 	// Dynamic hip crosshair: gap scales with spread
@@ -174,6 +183,67 @@ void ADHHUD::DrawCrosshair(ADHCharacter* C, float W, float H, float S)
 	DrawLine(CX + Gap, CY, CX + Gap + Len, CY, Col, 2.f);
 	DrawLine(CX, CY - Gap - Len, CX, CY - Gap, Col, 2.f);
 	DrawLine(CX, CY + Gap, CX, CY + Gap + Len, Col, 2.f);
+}
+
+void ADHHUD::DrawScope(ADHCharacter* C, float W, float H, float S)
+{
+	// black mask around a round lens
+	const float CX = W * 0.5f, CY = H * 0.5f;
+	const float R = H * 0.46f;
+	const FLinearColor Black(0.f, 0.f, 0.f, 1.f);
+	DrawRect(Black, 0.f, 0.f, CX - R, H);
+	DrawRect(Black, CX + R, 0.f, W - (CX + R), H);
+	DrawRect(Black, CX - R, 0.f, 2.f * R, CY - R);
+	DrawRect(Black, CX - R, CY + R, 2.f * R, H - (CY + R));
+	const float Step = 2.f;
+	for (float Y = CY - R; Y < CY + R; Y += Step)
+	{
+		const float DY = FMath::Abs(Y + Step * 0.5f - CY);
+		const float Half = FMath::Sqrt(FMath::Max(0.f, R * R - DY * DY));
+		DrawRect(Black, CX - R, Y, R - Half, Step);
+		DrawRect(Black, CX + Half, Y, R - Half, Step);
+	}
+	// lens edge shading
+	for (int32 Ring = 0; Ring < 6; ++Ring)
+	{
+		const float RR = R - Ring * 3.f * S;
+		const FLinearColor Edge(0.f, 0.f, 0.f, 0.5f - Ring * 0.08f);
+		FVector2D Prev(CX + RR, CY);
+		for (int32 i = 1; i <= 64; ++i)
+		{
+			const float A = i * 2.f * PI / 64.f;
+			const FVector2D P(CX + FMath::Cos(A) * RR, CY + FMath::Sin(A) * RR);
+			DrawLine(Prev.X, Prev.Y, P.X, P.Y, Edge, 3.f * S);
+			Prev = P;
+		}
+	}
+	// reticle: thick outer posts, fine center cross with mil dots
+	const FLinearColor Ret(0.f, 0.f, 0.f, 0.95f);
+	const float Inner = R * 0.45f;
+	DrawRect(Ret, CX - R, CY - 2.f * S, R - Inner, 4.f * S);
+	DrawRect(Ret, CX + Inner, CY - 2.f * S, R - Inner, 4.f * S);
+	DrawRect(Ret, CX - 2.f * S, CY + Inner, 4.f * S, R - Inner);
+	DrawLine(CX - Inner, CY, CX + Inner, CY, Ret, 1.2f);
+	DrawLine(CX, CY - R, CX, CY + Inner, Ret, 1.2f);
+	for (int32 i = -4; i <= 4; ++i)
+	{
+		if (i == 0) continue;
+		const float O = i * Inner / 5.f;
+		DrawRect(Ret, CX + O - 1.5f * S, CY - 1.5f * S, 3.f * S, 3.f * S);
+		DrawRect(Ret, CX - 1.5f * S, CY + O - 1.5f * S, 3.f * S, 3.f * S);
+	}
+	DrawRect(FLinearColor(1.f, 0.1f, 0.05f, 0.9f), CX - 1.5f * S, CY - 1.5f * S, 3.f * S, 3.f * S);
+
+	// breath
+	const float Breath = C->GetBreath();
+	const FString Hint = C->IsHoldingBreath() ? TEXT("HOLDING BREATH") : (Breath < 1.f ? TEXT("Catching breath...") : TEXT("[Shift] Hold breath"));
+	DrawCenteredText(Hint, CX, CY + R * 0.8f, FLinearColor(0.9f, 0.9f, 0.9f, 0.85f), 1.1f * S);
+	if (Breath < 1.f)
+	{
+		const float BW = 160.f * S;
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), CX - BW * 0.5f, CY + R * 0.8f + 16.f * S, BW, 5.f * S);
+		DrawRect(FLinearColor(0.85f, 0.85f, 0.9f, 0.9f), CX - BW * 0.5f, CY + R * 0.8f + 16.f * S, BW * Breath, 5.f * S);
+	}
 }
 
 void ADHHUD::DrawHitMarker(ADHPlayerController* PC, float W, float H, float S)

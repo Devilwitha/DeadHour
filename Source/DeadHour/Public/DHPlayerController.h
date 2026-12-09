@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
+#include "DHMenu.h"
 #include "DHPlayerController.generated.h"
 
 USTRUCT()
@@ -28,6 +29,24 @@ public:
 
 	void PushMessage(const FString& Text, const FLinearColor& Color);
 
+	// ---------------- Menus ----------------
+	void OpenMenu(EDHMenuPage Page);
+	void CloseMenu();
+	bool IsMenuOpen() const { return Menu.IsValid(); }
+	bool IsMainMenuOpen() const;
+	/** Esc / Start: closes the weapon editor, otherwise toggles the pause menu. */
+	void PausePressed();
+	void MenuSolo();
+	void MenuHost();
+	void MenuJoin(const FString& Address);
+	void MenuMainMenu();
+	void MenuQuit();
+	/** Pushes sensitivity / FOV / invert from the settings to the pawn. */
+	void ApplyUserSettings();
+	virtual void OnPossess(APawn* InPawn) override;
+	virtual void AcknowledgePossession(APawn* P) override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+
 	/** Console command: "Host" starts a listen server on the current map. */
 	UFUNCTION(Exec) void Host();
 	/** Console command: "Join 192.168.0.10" */
@@ -36,6 +55,9 @@ public:
 	UFUNCTION(Exec) void DHBench();
 	UFUNCTION(Server, Reliable) void ServerCheatBench();
 	UFUNCTION(Client, Reliable) void ClientOpenWeaponEditor();
+	/** Dev console command: "DHTest Sniper,scope,ads,fire" - weapon, attachments and an aim/fire sequence for screenshots. */
+	UFUNCTION(Exec) void DHTest(const FString& Spec);
+	UFUNCTION(Server, Reliable) void ServerCheatTest(const FString& Spec);
 
 	UPROPERTY() TArray<FDHMessage> Messages;
 	float HitMarkerTime = -10.f;
@@ -54,5 +76,9 @@ protected:
 	TMap<int32, FName> ActiveTouches;
 	int32 CheatRetries = 0;
 	FTimerHandle CheatTimer;
+	FString TestSpec;
+	void RunClientTest();
 	bool bShowTouch = false;
+	TSharedPtr<SDHMenu> Menu;
+	TSharedPtr<SWidget> MenuContainer;
 };
