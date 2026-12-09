@@ -28,6 +28,9 @@ public:
 	/** Behemoth health bar. */
 	UPROPERTY(Replicated, BlueprintReadOnly) bool bBossAlive = false;
 	UPROPERTY(Replicated, BlueprintReadOnly) float BossHealth = 0.f;
+	UPROPERTY(Replicated, BlueprintReadOnly) EDHZombieType BossType = EDHZombieType::Boss;
+	/** Tonight's special event (rolled at dusk, cleared at dawn). */
+	UPROPERTY(Replicated, BlueprintReadOnly) EDHNightEvent NightEvent = EDHNightEvent::None;
 	/** Supply drop marker. */
 	UPROPERTY(Replicated, BlueprintReadOnly) bool bAirdropActive = false;
 	UPROPERTY(Replicated, BlueprintReadOnly) FVector_NetQuantize AirdropLocation = FVector::ZeroVector;

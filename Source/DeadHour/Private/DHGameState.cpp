@@ -25,6 +25,8 @@ void ADHGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(ADHGameState, bBuildingAllowed);
 	DOREPLIFETIME(ADHGameState, bBossAlive);
 	DOREPLIFETIME(ADHGameState, BossHealth);
+	DOREPLIFETIME(ADHGameState, BossType);
+	DOREPLIFETIME(ADHGameState, NightEvent);
 	DOREPLIFETIME(ADHGameState, bAirdropActive);
 	DOREPLIFETIME(ADHGameState, AirdropLocation);
 	DOREPLIFETIME(ADHGameState, ReadyCount);

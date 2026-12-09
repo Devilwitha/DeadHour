@@ -11,6 +11,7 @@
 #include "DHSurvivalComponent.h"
 #include "DHInventoryComponent.h"
 #include "DHTrader.h"
+#include "DHBarrel.h"
 
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
@@ -260,12 +261,24 @@ void ADHGameMode::EnterPhase(EDHPhase NewPhase)
 	{
 	case EDHPhase::Day:
 		GS->DayNumber++;
+		GS->NightEvent = EDHNightEvent::None;
+		for (APlayerState* PS : GS->PlayerArray)
+		{
+			if (ADHPlayerState* DHPS = Cast<ADHPlayerState>(PS))
+			{
+				RollContracts(DHPS);
+			}
+		}
 		for (TActorIterator<ADHLootContainer> It(GetWorld()); It; ++It)
 		{
 			if (It->Kind != EDHContainer::Bag && It->Kind != EDHContainer::Airdrop)
 			{
 				It->Refill();
 			}
+		}
+		for (TActorIterator<ADHBarrel> It(GetWorld()); It; ++It)
+		{
+			It->Restore();
 		}
 		ScheduleAirdrop();
 		GS->MulticastBanner(FString::Printf(TEXT("DAY %d"), GS->DayNumber), TEXT("The city has been restocked. Loot, earn cash, upgrade your guns."), FLinearColor(1.f, 0.9f, 0.5f));
@@ -283,6 +296,17 @@ void ADHGameMode::EnterPhase(EDHPhase NewPhase)
 				New.Add(FString(Z.Name).ToUpper() + TEXT("S"));
 			}
 		}
+		GS->NightEvent = RollNightEvent(GS->DayNumber);
+		if (GS->NightEvent != EDHNightEvent::None)
+		{
+			FString Sub = DHData::NightEventText(GS->NightEvent);
+			if (New.Num() > 0)
+			{
+				Sub += FString::Printf(TEXT("  New: %s."), *FString::Join(New, TEXT(", ")));
+			}
+			GS->MulticastBanner(TEXT("DUSK - ") + DHData::NightEventName(GS->NightEvent), Sub, FLinearColor(1.f, 0.3f, 0.2f));
+			break;
+		}
 		const FString Sub = New.Num() > 0
 			? FString::Printf(TEXT("New tonight: %s. Build barricades and stock up at the trader."), *FString::Join(New, TEXT(", ")))
 			: TEXT("Build barricades [B] and stock up at the trader. The horde comes at midnight.");
@@ -293,11 +317,11 @@ void ADHGameMode::EnterPhase(EDHPhase NewPhase)
 	case EDHPhase::Horde:
 		if (Director)
 		{
-			Director->BeginHorde(GS->DayNumber);
+			Director->BeginHorde(GS->DayNumber, GS->NightEvent);
 		}
 		HordeStartTime = GetWorld()->GetTimeSeconds();
 		bNightCleared = false;
-		GS->MulticastBanner(FString::Printf(TEXT("NIGHT %d"), GS->DayNumber),
+		GS->MulticastBanner(GS->NightEvent != EDHNightEvent::None ? FString::Printf(TEXT("NIGHT %d - %s"), GS->DayNumber, *DHData::NightEventName(GS->NightEvent)) : FString::Printf(TEXT("NIGHT %d"), GS->DayNumber),
 			GS->DayNumber % 3 == 0 ? TEXT("The horde is coming - and something big walks with it.") : TEXT("The horde is coming. Kill them all to end the night early."),
 			FLinearColor(1.f, 0.15f, 0.1f));
 		GS->MulticastHordeStart();
@@ -342,6 +366,11 @@ void ADHGameMode::RestartPlayer(AController* NewPlayer)
 		if (ADHCharacter* Char = Cast<ADHCharacter>(NewPlayer->GetPawn()))
 		{
 			Char->GiveStarterKit();
+			ADHPlayerState* PS = NewPlayer->GetPlayerState<ADHPlayerState>();
+			if (PS && PS->Contracts.Num() == 0)
+			{
+				RollContracts(PS);
+			}
 		}
 	}
 }
@@ -418,7 +447,7 @@ void ADHGameMode::OnPlayerKilled(AController* Victim, AController* Killer, ADHCh
 	}
 }
 
-void ADHGameMode::OnZombieKilled(AController* Killer, EDHZombieType Type, bool bHeadshot, bool bMelee)
+void ADHGameMode::OnZombieKilled(AController* Killer, EDHZombieType Type, bool bHeadshot, bool bMelee, bool bBlast, EDHWeaponId Weapon, bool bHorde)
 {
 	ADHPlayerState* PS = Killer ? Killer->GetPlayerState<ADHPlayerState>() : nullptr;
 	if (!PS)
@@ -433,15 +462,28 @@ void ADHGameMode::OnZombieKilled(AController* Killer, EDHZombieType Type, bool b
 	{
 		Cash *= 2.f;
 	}
+	const ADHGameState* EventGS = GetGameState<ADHGameState>();
+	if (bHorde && EventGS && EventGS->Phase == EDHPhase::Horde)
+	{
+		if (EventGS->NightEvent == EDHNightEvent::BloodMoon) Cash *= 2.f;
+		if (EventGS->NightEvent == EDHNightEvent::Swarm)     Cash *= 1.5f;
+	}
+	// contracts
+	PS->ProgressContract(EDHContractKind::Kills);
+	PS->ProgressContract(EDHContractKind::KillType, (uint8)Type);
+	if (bHeadshot && !bBlast) PS->ProgressContract(EDHContractKind::Headshots);
+	if (bMelee)               PS->ProgressContract(EDHContractKind::MeleeKills);
+	if (bBlast)               PS->ProgressContract(EDHContractKind::ExplosiveKills);
+	if (Weapon != EDHWeaponId::None) PS->ProgressContract(EDHContractKind::WeaponKills, (uint8)Weapon);
 	const int32 Paid = PS->AddCash(FMath::RoundToInt(Cash), true);
 	const int32 XP = FMath::RoundToInt(Def.XP * (bHeadshot ? 1.25f : 1.f));
 	PS->AddXP(XP);
-	if (Type == EDHZombieType::Boss)
+	if (Type == EDHZombieType::Boss || Type == EDHZombieType::Matriarch)
 	{
 		PS->BossKills++;
 		if (ADHGameState* GS = GetGameState<ADHGameState>())
 		{
-			GS->MulticastBanner(TEXT("BEHEMOTH DOWN"), FString::Printf(TEXT("%s killed it.  +$%d"), *PS->GetPlayerName(), Paid), FLinearColor(1.f, 0.85f, 0.2f));
+			GS->MulticastBanner(Type == EDHZombieType::Boss ? TEXT("BEHEMOTH DOWN") : TEXT("MATRIARCH DOWN"), FString::Printf(TEXT("%s killed it.  +$%d"), *PS->GetPlayerName(), Paid), FLinearColor(1.f, 0.85f, 0.2f));
 		}
 	}
 	if (ADHCharacter* Char = Cast<ADHCharacter>(Killer->GetPawn()))
@@ -455,6 +497,49 @@ void ADHGameMode::OnZombieKilled(AController* Killer, EDHZombieType Type, bool b
 	{
 		PC->ClientReward(Paid, XP, bHeadshot);
 	}
+}
+
+void ADHGameMode::RollContracts(ADHPlayerState* PS)
+{
+	const ADHGameState* GS = GetGameState<ADHGameState>();
+	if (!PS || !GS)
+	{
+		return;
+	}
+	TArray<EDHWeaponId> Weapons;
+	if (const ADHCharacter* Char = Cast<ADHCharacter>(PS->GetPawn()))
+	{
+		for (int32 i = 0; i < 2; ++i)
+		{
+			if (Char->Slots[i] != EDHWeaponId::None) Weapons.AddUnique(Char->Slots[i]);
+		}
+	}
+	PS->RollContracts(GS->DayNumber, Weapons);
+}
+
+EDHNightEvent ADHGameMode::RollNightEvent(int32 Night)
+{
+	if (ForcedEvent != EDHNightEvent::MAX)
+	{
+		const EDHNightEvent E = ForcedEvent;
+		ForcedEvent = EDHNightEvent::MAX;
+		LastEvent = E;
+		return E;
+	}
+	// from night 2, a bit less than every second night; never the same twice in a row
+	if (Night < 2 || FMath::FRand() > 0.45f)
+	{
+		LastEvent = EDHNightEvent::None;
+		return EDHNightEvent::None;
+	}
+	TArray<EDHNightEvent> Pool = { EDHNightEvent::BloodMoon, EDHNightEvent::Fog, EDHNightEvent::Swarm };
+	if (Night >= 3)
+	{
+		Pool.Add(EDHNightEvent::Toxic);
+	}
+	Pool.Remove(LastEvent);
+	LastEvent = Pool[FMath::RandRange(0, Pool.Num() - 1)];
+	return LastEvent;
 }
 
 void ADHGameMode::Announce(const FString& Text, const FLinearColor& Color)

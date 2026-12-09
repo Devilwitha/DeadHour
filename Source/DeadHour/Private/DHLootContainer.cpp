@@ -161,7 +161,9 @@ void ADHLootContainer::Refill()
 		Roll(EDHItem::WeaponSMG, 0.12f, 1, 1);
 		Roll(EDHItem::WeaponAK, 0.10f, 1, 1);
 		Roll(EDHItem::WeaponAutoShotgun, 0.06f, 1, 1);
+		Roll(EDHItem::WeaponLMG, 0.04f, 1, 1);
 		Roll(EDHItem::Grenade, 0.40f, 1, 2);
+		Roll(EDHItem::Claymore, 0.15f, 1, 1);
 		Roll(EDHItem::Medkit, 0.30f, 1, 1);
 		Roll(EDHItem::Scrap, 0.55f, 3, 6);
 		break;
@@ -170,12 +172,13 @@ void ADHLootContainer::Refill()
 	case EDHContainer::Airdrop:
 	{
 		// one rare weapon with ammo, explosives, armor and cash
-		static const EDHItem Rare[] = { EDHItem::WeaponAK, EDHItem::WeaponVal, EDHItem::WeaponP90, EDHItem::WeaponAutoShotgun, EDHItem::WeaponSniper, EDHItem::WeaponRifle };
+		static const EDHItem Rare[] = { EDHItem::WeaponAK, EDHItem::WeaponVal, EDHItem::WeaponP90, EDHItem::WeaponAutoShotgun, EDHItem::WeaponSniper, EDHItem::WeaponRifle, EDHItem::WeaponLMG };
 		const EDHItem Gun = Rare[FMath::RandRange(0, UE_ARRAY_COUNT(Rare) - 1)];
 		const FDHWeaponDef& W = DHData::GetWeapon(DHData::WeaponFromItem(Gun));
 		Contents.Add(FDHItemStack(Gun, 1));
 		Contents.Add(FDHItemStack(W.AmmoItem, W.MagSize * 3));
 		Contents.Add(FDHItemStack(EDHItem::Grenade, FMath::RandRange(2, 3)));
+		Contents.Add(FDHItemStack(EDHItem::Claymore, FMath::RandRange(1, 2)));
 		Contents.Add(FDHItemStack(EDHItem::Medkit, 1));
 		Contents.Add(FDHItemStack(EDHItem::Scrap, FMath::RandRange(5, 9)));
 		Contents.Add(FDHItemStack(EDHItem::Cash, FMath::RandRange(5, 9) * 50));
@@ -233,6 +236,10 @@ void ADHLootContainer::LootBy(ADHCharacter* Looter)
 	Contents.Reset();
 	bEmpty = true;
 	ApplyVisuals();
+	if (ADHPlayerState* LooterPS = Looter->GetPlayerState<ADHPlayerState>())
+	{
+		LooterPS->ProgressContract(EDHContractKind::LootContainers);
+	}
 
 	if (ADHPlayerController* PC = Cast<ADHPlayerController>(Looter->GetController()))
 	{

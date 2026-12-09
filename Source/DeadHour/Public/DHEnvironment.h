@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "DHTypes.h"
 #include "DHEnvironment.generated.h"
 
 class UDirectionalLightComponent;
@@ -28,4 +29,7 @@ public:
 
 private:
 	float SkyRecaptureTimer = 0.f;
+	/** Night event look (fog, blood moon, toxic), faded in and out. */
+	float EventBlend = 0.f;
+	EDHNightEvent ShownEvent = EDHNightEvent::None;
 };

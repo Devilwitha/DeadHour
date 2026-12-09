@@ -88,4 +88,35 @@ void ADHEnvironment::Tick(float DeltaSeconds)
 	{
 		Fog->SetFogInscatteringColor(FLinearColor(0.08f, 0.015f, 0.01f));
 	}
+
+	// night events
+	const bool bEventTime = GS && (GS->Phase == EDHPhase::Dusk || GS->Phase == EDHPhase::Horde);
+	const EDHNightEvent Event = bEventTime ? GS->NightEvent : EDHNightEvent::None;
+	EventBlend = FMath::FInterpConstantTo(EventBlend, Event != EDHNightEvent::None ? 1.f : 0.f, DeltaSeconds, 0.25f);
+	if (Event != EDHNightEvent::None)
+	{
+		ShownEvent = Event;
+	}
+	if (EventBlend > 0.f)
+	{
+		switch (ShownEvent)
+		{
+		case EDHNightEvent::Fog:
+			// a thick grey wall: they come out of it as black shapes
+			Fog->SetFogDensity(FMath::Lerp(Fog->FogDensity, 0.3f, EventBlend));
+			Fog->SetFogInscatteringColor(FMath::Lerp(Fog->FogInscatteringLuminance, FLinearColor(0.05f, 0.055f, 0.06f), EventBlend));
+			break;
+		case EDHNightEvent::BloodMoon:
+			Sun->SetLightColor(FMath::Lerp(Sun->GetLightColor(), FLinearColor(0.95f, 0.2f, 0.1f), EventBlend));
+			Sun->SetIntensity(FMath::Lerp(Sun->Intensity, 0.6f, EventBlend));
+			Fog->SetFogInscatteringColor(FMath::Lerp(Fog->FogInscatteringLuminance, FLinearColor(0.08f, 0.01f, 0.006f), EventBlend));
+			break;
+		case EDHNightEvent::Toxic:
+			Fog->SetFogDensity(FMath::Lerp(Fog->FogDensity, 0.08f, EventBlend));
+			Fog->SetFogInscatteringColor(FMath::Lerp(Fog->FogInscatteringLuminance, FLinearColor(0.05f, 0.09f, 0.01f), EventBlend));
+			break;
+		default:
+			break;
+		}
+	}
 }

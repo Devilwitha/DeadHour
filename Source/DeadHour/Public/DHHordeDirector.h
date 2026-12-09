@@ -26,17 +26,17 @@ public:
 	static ADHHordeDirector* Get(const UObject* WorldContext);
 
 	void SetCityExtent(float HalfExtent) { CityHalfExtent = HalfExtent; }
-	void BeginHorde(int32 Day);
+	void BeginHorde(int32 Day, EDHNightEvent Event = EDHNightEvent::None);
 	void EndHorde();
 	/** Horde phase: everything spawned and nothing of it left alive. */
-	bool IsHordeCleared() const { return bHordeActive && HordeToSpawn <= 0 && !bBossPending && HordeAlive() == 0; }
+	bool IsHordeCleared() const { return bHordeActive && HordeToSpawn <= 0 && PendingBosses.Num() == 0 && HordeAlive() == 0; }
 	int32 HordeAlive() const;
 	/** Server: a few infected around a point (supply drop guards). */
 	void SpawnGuards(const FVector& Center, int32 Count);
 	/** Open ground (street level, not a roof) under XY; OutLocation is a standing spawn point 100 cm up. */
 	bool FindGround(const FVector& XY, FVector& OutLocation) const;
 	/** Which kind of infected to spawn on this night. */
-	static EDHZombieType PickType(int32 Night, bool bHorde);
+	static EDHZombieType PickType(int32 Night, bool bHorde, EDHNightEvent Event = EDHNightEvent::None);
 	void ReportNoise(const FVector& Location, float Radius);
 
 	void RegisterZombie(ADHZombie* Z);
@@ -66,7 +66,9 @@ protected:
 	bool bHordeActive = false;
 	int32 HordeToSpawn = 0;
 	int32 HordeTotal = 0;
-	bool bBossPending = false;
+	/** Bosses that still walk in with the second half of the horde. */
+	TArray<EDHZombieType> PendingBosses;
+	EDHNightEvent HordeEvent = EDHNightEvent::None;
 	TArray<FVector> HordeEntryPoints;
 	float SpawnAccumulator = 0.f;
 	float AmbientTimer = 0.f;

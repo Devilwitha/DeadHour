@@ -29,6 +29,101 @@ void ADHPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(ADHPlayerState, PerkLevels);
 	DOREPLIFETIME(ADHPlayerState, PerkOffer);
 	DOREPLIFETIME(ADHPlayerState, bReady);
+	DOREPLIFETIME(ADHPlayerState, Contracts);
+}
+
+void ADHPlayerState::RollContracts(int32 Day, const TArray<EDHWeaponId>& Weapons)
+{
+	Contracts.Reset();
+	TArray<EDHContractKind> Kinds;
+	for (int32 i = 0; i < (int32)EDHContractKind::MAX; ++i)
+	{
+		const EDHContractKind K = (EDHContractKind)i;
+		if (K == EDHContractKind::WeaponKills && Weapons.Num() == 0)
+		{
+			continue;
+		}
+		Kinds.Add(K);
+	}
+	const int32 D = FMath::Max(1, Day);
+	while (Contracts.Num() < 3 && Kinds.Num() > 0)
+	{
+		const int32 Pick = FMath::RandRange(0, Kinds.Num() - 1);
+		FDHContract C;
+		C.Kind = Kinds[Pick];
+		Kinds.RemoveAtSwap(Pick);
+		float Difficulty = 1.f; // reward scale
+		switch (C.Kind)
+		{
+		case EDHContractKind::Kills:
+			C.Goal = FMath::Min(25 + 15 * D, 160);
+			break;
+		case EDHContractKind::Headshots:
+			C.Goal = FMath::Min(8 + 5 * D, 60);
+			Difficulty = 1.3f;
+			break;
+		case EDHContractKind::KillType:
+		{
+			// one of the specials that are around by now
+			TArray<EDHZombieType> Types = { EDHZombieType::Runner, EDHZombieType::Brute };
+			for (EDHZombieType T : { EDHZombieType::Bloater, EDHZombieType::Spitter, EDHZombieType::Armored, EDHZombieType::Screamer, EDHZombieType::Leaper })
+			{
+				if (DHData::GetZombie(T).FirstNight <= D) Types.Add(T);
+			}
+			const EDHZombieType T = Types[FMath::RandRange(0, Types.Num() - 1)];
+			C.Param = (uint8)T;
+			C.Goal = T == EDHZombieType::Runner ? 12 + 8 * D : T == EDHZombieType::Screamer ? 2 : T == EDHZombieType::Leaper ? 4 + D : 3 + D / 2;
+			Difficulty = T == EDHZombieType::Runner ? 1.f : 1.5f;
+			break;
+		}
+		case EDHContractKind::WeaponKills:
+			C.Param = (uint8)Weapons[FMath::RandRange(0, Weapons.Num() - 1)];
+			C.Goal = FMath::Min(15 + 8 * D, 90);
+			break;
+		case EDHContractKind::ExplosiveKills:
+			C.Goal = FMath::Min(5 + 3 * D, 40);
+			Difficulty = 1.3f;
+			break;
+		case EDHContractKind::MeleeKills:
+			C.Goal = FMath::Min(3 + 2 * D, 20);
+			Difficulty = 1.5f;
+			break;
+		case EDHContractKind::LootContainers:
+			C.Goal = FMath::Min(6 + 2 * D, 20);
+			Difficulty = 0.8f;
+			break;
+		default:
+			break;
+		}
+		C.RewardCash = FMath::RoundToInt((150.f + 60.f * D) * Difficulty / 10.f) * 10;
+		C.RewardXP = FMath::RoundToInt((60.f + 25.f * D) * Difficulty);
+		Contracts.Add(C);
+	}
+}
+
+void ADHPlayerState::ProgressContract(EDHContractKind Kind, uint8 Param, int32 Amount)
+{
+	for (FDHContract& C : Contracts)
+	{
+		if (C.Kind != Kind || C.IsDone())
+		{
+			continue;
+		}
+		if ((Kind == EDHContractKind::KillType || Kind == EDHContractKind::WeaponKills) && C.Param != Param)
+		{
+			continue;
+		}
+		C.Progress = FMath::Min(C.Goal, C.Progress + Amount);
+		if (C.IsDone())
+		{
+			AddCash(C.RewardCash);
+			AddXP(C.RewardXP);
+			if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetOwner()))
+			{
+				PC->ClientContractDone(DHData::ContractText(C), C.RewardCash, C.RewardXP);
+			}
+		}
+	}
 }
 
 int32 ADHPlayerState::AddCash(int32 Amount, bool bBounty)

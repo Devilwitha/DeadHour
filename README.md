@@ -7,8 +7,8 @@ Ein Unreal Engine 5 Survival-Shooter in C++:
 - **Zielen über Kimme und Korn**: First-Person-Arme mit Animationen für Sprint, Schuss, Nachladen und Ziehen. Aus der Hüfte liegt die Waffe waagerecht rechts unten wie in den meisten Shootern. Beim ADS liegt die Visierlinie der Waffe (oder der Optik) genau auf der Bildmitte. Red Dot und Prism zeigen ihren Leuchtpunkt, das Sniper-Scope ein Zielfernrohr mit Atem anhalten. Dazu Mündungsfeuer, Hülsenauswurf und Einschläge (Niagara).
 - **Menüs**: Hauptmenü (Solo, Server hosten, Server beitreten, Einstellungen), Pausemenü und Einstellungen für Empfindlichkeit, Sichtfeld, Lautstärke, invertierte Maus und Vollbild.
 - **Survival wie DayZ**: Hunger, Durst, Ausdauer, Blutung, Infektion, Inventar, durchsuchbare Container. Beim Tod lässt du alles in einem Rucksack fallen.
-- **Horden wie in Days Gone**: Hunderte Freaker strömen aus 1 bis 3 Richtungen durch die Straßen. Sie reißen deine Barrikaden ein. Jede Nacht wird die Horde größer und zäher, neue Zombie-Arten kommen dazu, jede dritte Nacht ein Boss.
-- **Ein Lauf, der zählt**: Geld und XP für jeden Kill, Level-ups mit Perks, ein Händler, Waffen-Upgrades bis Mk IV, Granaten und ein täglicher Versorgungsabwurf. Im Solo-Spiel ist der Tod endgültig, dein bester Lauf wird gespeichert.
+- **Horden wie in Days Gone**: Hunderte Freaker strömen aus 1 bis 3 Richtungen durch die Straßen. Sie reißen deine Barrikaden ein. Jede Nacht wird die Horde größer und zäher, neue Zombie-Arten kommen dazu. Jede dritte Nacht kommt ein Boss, abwechselnd der Behemoth und die Matriarchin. Manche Nächte bringen ein Event wie Blutmond, Nebel, Schwarm oder Giftnacht.
+- **Ein Lauf, der zählt**: Geld und XP für jeden Kill, Level-ups mit Perks, drei tägliche Aufträge, ein Händler, Waffen-Upgrades bis Mk IV, Granaten, Claymores, Geschütztürme, explosive Fässer und ein täglicher Versorgungsabwurf. Im Solo-Spiel ist der Tod endgültig, dein bester Lauf wird gespeichert.
 
 > Alles (Stadt, Licht, Waffen, Zombies, HUD) wird **im Code generiert**. Das Projekt braucht keine einzige `.uasset`-Datei und läuft auf der leeren Engine-Map. Das macht das Repo klein. Echte Modelle, Animationen und Sounds kannst du später einsetzen.
 
@@ -17,9 +17,9 @@ Ein Unreal Engine 5 Survival-Shooter in C++:
 | Uhrzeit | Phase | Was passiert | Echtzeit (Standard) |
 |---|---|---|---|
 | 06:00–18:00 | **DAY** | Stadt plündern, PvP, Händler besuchen, ein paar Zombies streifen umher. Gegen Mittag landet ein Versorgungsabwurf | 4 min (Start um 09:00) |
-| 18:00–24:00 | **DUSK** | Barrikaden, Metallwände, Stachelfallen und Sandsäcke bauen. Das Banner nennt die neuen Zombie-Arten der Nacht | 1,5 min |
+| 18:00–24:00 | **DUSK** | Barrikaden, Metallwände, Stachelfallen und Sandsäcke bauen, Claymores und Geschütztürme aufstellen. Das Banner nennt die neuen Zombie-Arten und das Nacht-Event, falls eins kommt | 1,5 min |
 | 00:00–05:00 | **HORDE** | Die Horde greift an. Wer alle tötet, beendet die Nacht sofort | 5 min |
-| 05:00–06:00 | **DAWN** | Übrige Zombies verbrennen in der Sonne. Jeder Überlebende bekommt $100 + $75 und 40 XP pro Nacht. Um 06:00 werden alle Container neu befüllt | 20 s |
+| 05:00–06:00 | **DAWN** | Übrige Zombies verbrennen in der Sonne. Jeder Überlebende bekommt $100 + $75 und 40 XP pro Nacht. Um 06:00 werden alle Container neu befüllt, die Fässer stehen wieder und es gibt neue Aufträge | 20 s |
 
 Mit **N** meldest du dich bereit. Sind alle Spieler bereit, springt die Uhr zur nächsten Phase (Tag → Abend → Horde). Die Zeiten stellst du in `Config/DefaultGame.ini` unter `[/Script/DeadHour.DHGameMode]` ein.
 
@@ -46,7 +46,7 @@ Mit **N** meldest du dich bereit. Sind alle Spieler bereit, springt die Uhr zur 
 | Thick Skin | 3 | 10 % weniger Schaden |
 | Second Wind | 1 | Einmal pro Nacht überlebst du einen tödlichen Treffer mit 40 HP |
 | Iron Fist | 1 | Nahkampf macht 2,5-fachen Schaden, Nahkampf-Kills zahlen doppelt |
-| Engineer | 1 | Barrikaden haben 60 % mehr Gesundheit |
+| Engineer | 1 | Barrikaden und Geschütztürme haben 60 % mehr Gesundheit, Geschütztürme fassen 50 % mehr Munition |
 
 **Händler** stehen neben jeder Werkbank (auf der Karte als Marker zu sehen). Mit **F** öffnest du den Shop: Munition, Granaten, eine Schutzweste (100 Rüstung, schluckt bis zu 60 % jedes Treffers), Medizin, Essen, Holz, Schrott und Waffen. Bessere Waffen schaltet der Händler erst nach einigen Nächten frei:
 
@@ -54,12 +54,39 @@ Mit **N** meldest du dich bereit. Sind alle Spieler bereit, springt die Uhr zur 
 |---|---|
 | 1 | SMG-11 ($450), MP7 ($650), M870 ($750) |
 | 2 | SMG-90 ($1000), M4 Carbine ($1100) |
-| 3 | KA-5C ($1300), Shot-12 ($1400) |
+| 3 | KA-5C ($1300), Shot-12 ($1400), M249 LMG ($1800) |
 | 4 | KA Val ($1500), R700 ($1600) |
+
+Ab Nacht 2 verkauft der Händler außerdem **Claymores** (2 Stück für $300) und **Geschütztürme** ($1200), siehe unten.
+
+**M249 LMG:** Ein leichtes MG mit 100 Schuss im Gurt, 750 Schuss pro Minute und 5,56-Munition. Es feuert stark und streut aus der Hüfte, dafür lädt es langsam nach (4,4 s). Es passt kein Schalldämpfer darauf. Manchmal liegt eins in Militärkisten oder im Versorgungsabwurf.
 
 **Granaten:** **G** wirft eine Splittergranate (du startest mit einer). Sie prallt ab und explodiert nach kurzer Zeit.
 
-**Versorgungsabwurf:** Jeden Tag zwischen 09:30 und 14:00 fällt eine Kiste mit blinkender Signalfackel in die Stadt. Ein Marker zeigt, wo sie liegt. Drin sind eine seltene Waffe mit drei Magazinen, 2 bis 3 Granaten, ein Medkit, Schrott und Geld.
+**Versorgungsabwurf:** Jeden Tag zwischen 09:30 und 14:00 fällt eine Kiste mit blinkender Signalfackel in die Stadt. Ein Marker zeigt, wo sie liegt. Drin sind eine seltene Waffe mit drei Magazinen, 2 bis 3 Granaten, 1 bis 2 Claymores, ein Medkit, Schrott und Geld.
+
+## Claymores, Geschütztürme und Fässer
+
+Claymores und Geschütztürme kaufst du beim Händler. Aufgestellt werden sie wie Barrikaden im **Baumodus** (**B**, mit **E** zum Teil blättern, **Q** dreht), also nur am Abend und während der Horde. Das Teil zeigt in deine Blickrichtung. Statt Holz und Schrott kostet jedes Aufstellen ein Stück aus dem Inventar. Wie viele du noch hast, steht unten in der Inventarzeile.
+
+- **Claymore:** Geht hoch, sobald ein Zombie vor ihr bis auf gut 3 m herankommt. Die Splitter fliegen nach vorne (5,4 m Radius, 260 Schaden, steigt mit jeder Nacht). Deine eigene Claymore trifft dich nur mit 10 % Schaden. Wird sie zerschossen, explodiert sie auch.
+- **Geschützturm:** Ein MG auf einem Dreibein. Es dreht sich zum nächsten Zombie, den es sehen kann (bis 28 m), und feuert. Kopftreffer zählen doppelt, Kills gehen auf dein Konto. Im Gurt sind 300 Schuss. Ist er leer, stell dich davor und lade mit **F** nach: Eine 5,56-Patrone ergibt zwei Turmschüsse. Über dem Turm stehen Munition und Gesundheit. Steht er Zombies im Weg, reißen sie ihn ein wie eine Barrikade, und sein Lärm lockt weitere an.
+- **Explosive Fässer:** Neben manchen Autowracks in der Stadt stehen rote Fässer. Ein Schuss reicht, nach einem kurzen Zischen explodieren sie (6 m Radius, 300 Schaden). Fässer, Claymores, Granaten und Bloater lösen sich gegenseitig aus, so entstehen Ketten. Am Morgen stehen alle Fässer wieder.
+
+## Nacht-Events
+
+Ab Nacht 2 bringt etwa jede zweite Nacht ein Event, die Giftnacht erst ab Nacht 3. Zweimal hintereinander kommt nie dasselbe. Das Banner am Abend kündigt das Event an, oben im HUD steht sein Name, und der Himmel verändert sich schon in der Dämmerung.
+
+| Event | Was passiert |
+|---|---|
+| **Blutmond** | Roter Mond und roter Nebel. Die Horde ist 50 % größer und 15 % schneller, jeder Horden-Kill zahlt doppelt |
+| **Nebel** | Dichter Nebel, du siehst die Zombies erst spät. Hör auf ihr Knurren |
+| **Schwarm** | Nur Runner und Leaper, dafür 80 % mehr. Kills zahlen 50 % mehr |
+| **Giftnacht** | Grüner Nebel, viel mehr Spitter und Bloater. Bleib in Bewegung und raus aus der Säure |
+
+## Aufträge
+
+Jeden Morgen bekommst du drei Aufträge, sie stehen links unter deinen Kills. Zum Beispiel: Infizierte töten, Kopfschuss-Kills, eine bestimmte Zombie-Art, Kills mit einer deiner Waffen, mit Explosionen oder im Nahkampf, oder Container durchsuchen. Ziele und Belohnungen wachsen mit jedem Tag. Ist ein Auftrag erfüllt, gibt es sofort Geld und XP. Was du bis zum nächsten Morgen nicht schaffst, verfällt.
 
 ## Zombies
 
@@ -69,12 +96,14 @@ Mit **N** meldest du dich bereit. Sind alle Spieler bereit, springt die Uhr zur 
 | Runner | 1 | Schnell und zerbrechlich |
 | Brute | 1 | Viel Gesundheit, reißt Barrikaden dreimal so schnell ein |
 | Bloater | 2 | Langsam, glüht orange und explodiert. Die Explosion reißt Wände auf und trifft andere Zombies, Ketten sind möglich |
+| Leaper | 2 | Schnell und leicht, läuft im Zickzack auf dich zu. Aus 3 bis 10 m springt er dich an, der Sprung trifft hart und lässt dich oft bluten |
 | Spitter | 3 | Hält 8 bis 16 m Abstand und spuckt Säure |
-| Behemoth | 3 (jede 3. Nacht) | Boss mit 3500 HP und eigener Lebensleiste. Stürmt los, überrennt dich und zertrümmert mit einem Bodenschlag Wände |
+| Behemoth | 3, 9, 15 … | Boss mit 3500 HP und eigener Lebensleiste. Stürmt los, überrennt dich und zertrümmert mit einem Bodenschlag Wände |
+| Matriarchin | 6, 12 … | Boss mit 2800 HP und lila Lebensleiste. Hält Abstand und spuckt Säure in Dreier-Salven. Alle 15 s ruft sie einen Leaper und vier Runner. Kommst du ihr zu nahe, stößt sie dich mit einer Gallenwolke weg |
 | Armored | 4 | Schutzausrüstung: nimmt nur 30 % Explosionsschaden. Ziel auf den Kopf |
 | Screamer | 5 | Kreischt, sobald er dich sieht. Das lockt die Horde an und macht Zombies in der Nähe rasend. Läuft vor dir weg |
 
-Jede Nacht haben Zombies 12 % mehr Gesundheit und 6 % mehr Schaden. Tagsüber bemerkt dich ein Zombie erst, wenn er dich sieht oder du ihm sehr nahe kommst. Geduckt fällst du weniger auf. Schüsse locken Zombies aus der Umgebung an, ein Schalldämpfer verringert das.
+Bosse kommen jede dritte Nacht mit der zweiten Hälfte der Horde, abwechselnd Behemoth und Matriarchin. Ab Nacht 9 kommen beide zusammen. Jede Nacht haben Zombies 12 % mehr Gesundheit und 6 % mehr Schaden. Tagsüber bemerkt dich ein Zombie erst, wenn er dich sieht oder du ihm sehr nahe kommst. Geduckt fällst du weniger auf. Schüsse locken Zombies aus der Umgebung an, ein Schalldämpfer verringert das.
 
 **Die Stadt:** Ein 7×7-Block-Raster mit Gebäuden, Gassen, Autowracks, Betonsperren und Schutthaufen. In der **Mitte liegt ein Militär-Checkpoint** mit den besten Waffen (M4, R700). Dort ist der PvP-Hotspot. Bei jedem Match entsteht eine neue Stadt (Seed).
 
@@ -119,14 +148,17 @@ Auf dem PC kannst du die Touch-Buttons mit `DeadHour.exe -touch` testen.
 
 | Token | Wirkung |
 |---|---|
-| `rifle` (Standard), `smg`, `shotgun`, `pistol`, `sniper`, `ak`, `val`, `p90`, `mac`, `shot12` | Waffe |
+| `rifle` (Standard), `smg`, `shotgun`, `pistol`, `sniper`, `ak`, `val`, `p90`, `mac`, `shot12`, `lmg` | Waffe |
 | `reddot`, `prism`, `scope`, `supp`, `laser`, `tier1` bis `tier3` | Anbauteile und Upgrade-Stufe |
 | `ads`, `fire` | Zielt dauerhaft / schießt jede Sekunde |
 | `cash`, `levelup`, `perks`, `shop` | +$5000 / zwei Level / Perk-Auswahl öffnen / zum nächsten Händler und Shop öffnen |
 | `zoo`, `live` | Jede Zombie-Art 10 m vor dir, eingefroren (mit `live` laufen sie los). `live` allein lässt die Zombies in Ruhe |
 | `night`, `airdrop`, `nade`, `banner`, `gameover` | Sofort zur Horde / Abwurf vor dir / Granate werfen / Banner testen / Game-Over-Bildschirm |
+| `deploy` | 3 Claymores und 2 Geschütztürme ins Inventar, dazu ein Turm, eine Claymore und zwei Fässer vor dir |
+| `day6` (beliebige Zahl) | Setzt die Nacht, z. B. für Boss-Nächte |
+| `eventblood`, `eventfog`, `eventswarm`, `eventtoxic` | Erzwingt das Event der nächsten Nacht |
 
-Beispiel: `-DHTest=sniper,scope,ads` oder `-DHTest=ak,reddot,night,live`.
+Beispiel: `-DHTest=sniper,scope,ads`, `-DHTest=ak,reddot,night,live` oder `-DHTest=lmg,deploy,night,eventblood,day6`.
 
 ## Waffen-Werkbank
 
@@ -223,6 +255,7 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | World | `Building Meshes`, `Car Meshes` | Gebäude und Autowracks, sie werden automatisch auf die Grundstücke der Stadt skaliert |
 | World | `Container Meshes`, `Build Piece Meshes` | Modelle für Kisten, Müllcontainer usw. und für Barrikaden, Wände, Spikes und Sandsäcke |
 | World | `Workbench Mesh` | Modell der Werkbank (leer = Platzhalter-Tisch mit Schraubstock und Werkzeugwand) |
+| World | `Turret Gun Mesh`, `Turret Ammo Mesh`, `Turret Fire Sound`, `Deploy Sound`, `Explosive Barrel Mesh` | MG und Munitionskiste des Geschützturms, sein Schuss-Sound, Sound beim Aufstellen, Modell der explosiven Fässer |
 
 **Aktuell eingestellt** (in `Config/DefaultGame.ini`). Fehlen die Assets, etwa nach einem frischen Klon, zeigt das Spiel einfach Platzhalter:
 
@@ -236,7 +269,9 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Waffen | KA5c (KA-5C), KA Val, SMG90 (SMG-90, mit eingebautem Red Dot), SMG11, Shot12 | FPS Weapon Pack Vol 2 (`/Game/FPSWeaponPackVol2/Weapons`) |
 | Granaten / Effekte | `SM_FragGrenade`, `NS_Grenade_Explosion`, Wurf-, Abprall- und Explosions-Sounds, `SC_PickUp_Cue` | FPS Multiplayer Template 6 |
 | Gebäude | Warehouse, Tower, Tower_01, Tower_03, Background_Building_01 | FPS Multiplayer Template 6 |
-| Container / Bauteile | LargeBox, Dumpster, Medkit, AmmoBox / Container (Metallwand), Jersey Barrier (Sandsäcke) | FPS Multiplayer Template 6 |
+| Container / Bauteile | LargeBox, Dumpster, Medkit, AmmoBox / Container (Metallwand), Jersey Barrier (Sandsäcke), Claymore | FPS Multiplayer Template 6 |
+| Geschützturm / Fässer | `SKM_MachineGun_03` auf einem Dreibein mit `SM_Ammo_Box`, `SM_ExplosiveBarrel`, Claymore-Sound | FPS Multiplayer Template 6 |
+| M249 LMG | MachineGun mit FPP-Set MG | FPS Multiplayer Template 6 (`/Game/FPS/Animations/FPP/MG`) |
 | Anbauteile / Lackierungen | RedDot, PrismScope, SniperScope, Suppressor, Laser / MI_Skin_01–03 | FPS Multiplayer Template 6 |
 | Autowracks | `SM_SportsCar`, `SM_Offroad_Body` (Karosserie ohne Räder) | UE-Fahrzeug-Template (`/Game/Vehicles`) |
 | Platzhalter | Werkbank, Holzbarrikade, Stachelfalle, Rucksack, Kofferraum | Formen aus der Engine, es gibt keine passenden Assets |
@@ -259,17 +294,18 @@ Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committ
 | `DHSurvivalComponent` | Gesundheit, Hunger, Durst, Ausdauer, Blutung, Infektion |
 | `DHInventoryComponent` | Inventar mit Stapeln |
 | `DHLootContainer` | Kisten, Container, Kofferräume, Medizin- und Militärkisten mit Loot-Tabellen |
-| `DHBuildable` | Barrikaden mit HP, Stachelfallen |
-| `DHZombie` | Acht Zombie-Arten mit Spezialfähigkeiten, Steering-KI ohne Navmesh, zerstört Barrikaden, Loot-Drops |
-| `DHHordeDirector` | Umherstreifende Zombies am Tag, die Mitternachtshorde mit Boss-Nächten, Lärm-System (Schüsse locken an) |
-| `DHPlayerState` | Geld, XP, Level, Perks, Punkte und Statistiken |
+| `DHBuildable` | Barrikaden mit HP, Stachelfallen, Claymores und Geschütztürme |
+| `DHBarrel` | Explosive Fässer in der Stadt |
+| `DHZombie` | Zehn Zombie-Arten mit Spezialfähigkeiten, Steering-KI ohne Navmesh, zerstört Barrikaden, Loot-Drops |
+| `DHHordeDirector` | Umherstreifende Zombies am Tag, die Mitternachtshorde mit Boss-Nächten und Nacht-Events, Lärm-System (Schüsse locken an) |
+| `DHPlayerState` | Geld, XP, Level, Perks, tägliche Aufträge, Punkte und Statistiken |
 | `DHTrader` | Händler-Automat neben den Werkbänken und der tägliche Versorgungsabwurf (`ADHAirdrop`) |
 | `DHProjectile`, `DHExplosion` | Granaten und Säure-Spucke, Explosionen mit Flächenschaden und Kamerawackeln |
 | `DHPickup` | Beute, die Zombies fallen lassen |
 | `DHDamageTypes` | Schadensarten für Nahkampf und Explosionen |
 | `DHEditorLibrary` | Editor-Helfer für Skripte, z. B. Sockets an Skeletal Meshes setzen |
 | `DHCityGenerator` | Prozedurale Stadt aus instanzierten Meshes |
-| `DHEnvironment` | Sonne und Mond, Himmel, Nebel (bei der Horde rot) |
+| `DHEnvironment` | Sonne und Mond, Himmel, Nebel (bei der Horde rot), Stimmung der Nacht-Events |
 | `DHHUD` | Canvas-HUD, Touch-Buttons und das Waffen-Editor-Panel |
 | `DHWorkbench` | Werkbank (Platzhalter-Tisch oder eigenes Modell) |
 | `DHAssetSettings` | Projekteinstellung „Dead Hour Assets“ für eigene Modelle, Animationen und Sounds |

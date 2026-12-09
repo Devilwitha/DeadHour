@@ -553,7 +553,7 @@ FText SDHMenu::GameOverStats() const
 		return FText::GetEmpty();
 	}
 	return FText::FromString(FString::Printf(
-		TEXT("Nacht erreicht:   %d\nNaechte ueberlebt:   %d\nInfizierte getoetet:   %d   (%d Kopfschuesse)\nBehemoths erlegt:   %d\nLevel:   %d\nPunkte:   %d"),
+		TEXT("Nacht erreicht:   %d\nNaechte ueberlebt:   %d\nInfizierte getoetet:   %d   (%d Kopfschuesse)\nBosse erlegt:   %d\nLevel:   %d\nPunkte:   %d"),
 		GS ? GS->DayNumber : 1, PS->NightsSurvived, PS->ZombieKills, PS->Headshots, PS->BossKills, PS->Level, PS->TotalScore));
 }
 

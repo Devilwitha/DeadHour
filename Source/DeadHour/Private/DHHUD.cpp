@@ -9,6 +9,7 @@
 #include "DHSurvivalComponent.h"
 #include "DHWorkbench.h"
 #include "DHTrader.h"
+#include "DHBuildable.h"
 #include "EngineUtils.h"
 #include "Camera/PlayerCameraManager.h"
 
@@ -163,6 +164,11 @@ void ADHHUD::DrawTopBar(ADHGameState* GS, float W, float S)
 		Sub += FString::Printf(TEXT("    Ready %d/%d"), GS->ReadyCount, FMath::Max(1, GS->LivingPlayers));
 	}
 	DrawCenteredText(Sub, W * 0.5f, 66.f * S, FLinearColor::White, 1.1f * S);
+	if (GS->NightEvent != EDHNightEvent::None)
+	{
+		const float Pulse = 0.75f + 0.25f * FMath::Sin(GetWorld()->GetRealTimeSeconds() * 3.f);
+		DrawCenteredText(DHData::NightEventName(GS->NightEvent), W * 0.5f, 96.f * S, FLinearColor(1.f, 0.25f, 0.15f, Pulse), 1.15f * S);
+	}
 }
 
 void ADHHUD::DrawCrosshair(ADHCharacter* C, float W, float H, float S)
@@ -314,12 +320,33 @@ void ADHHUD::DrawVitals(ADHCharacter* C, float W, float H, float S)
 	const FString InvLine = FString::Printf(TEXT("Food %d [3]  Water %d [4]  Bandage %d [5]  Medkit %d [6]  Antibiotics %d [7]  Wood %d  Scrap %d"),
 		Inv->GetCount(EDHItem::Food), Inv->GetCount(EDHItem::Water), Inv->GetCount(EDHItem::Bandage), Inv->GetCount(EDHItem::Medkit),
 		Inv->GetCount(EDHItem::Antibiotics), Inv->GetCount(EDHItem::Wood), Inv->GetCount(EDHItem::Scrap));
-	DrawText(InvLine, FLinearColor(0.9f, 0.9f, 0.9f), X, H - 36.f * S, GEngine->GetSmallFont(), 1.1f * S);
+	FString Deploy;
+	if (Inv->GetCount(EDHItem::Claymore) > 0) Deploy += FString::Printf(TEXT("  Claymore %d"), Inv->GetCount(EDHItem::Claymore));
+	if (Inv->GetCount(EDHItem::Turret) > 0)   Deploy += FString::Printf(TEXT("  Turret %d"), Inv->GetCount(EDHItem::Turret));
+	if (!Deploy.IsEmpty())                    Deploy += TEXT("  [B]");
+	DrawText(InvLine + Deploy, FLinearColor(0.9f, 0.9f, 0.9f), X, H - 36.f * S, GEngine->GetSmallFont(), 1.1f * S);
 
 	if (const ADHPlayerState* PS = C->GetPlayerState<ADHPlayerState>())
 	{
 		DrawText(FString::Printf(TEXT("Players killed %d   Infected killed %d   Nights survived %d"), PS->PlayerKills, PS->ZombieKills, PS->NightsSurvived),
 			FLinearColor(0.8f, 0.8f, 0.8f), X, 150.f * S, GEngine->GetSmallFont(), 1.1f * S);
+		// today's contracts
+		if (PS->Contracts.Num() > 0)
+		{
+			float CY = 178.f * S;
+			DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.35f), X - 10.f * S, CY - 4.f * S, 380.f * S, (24.f + 21.f * PS->Contracts.Num()) * S);
+			DrawText(TEXT("CONTRACTS"), FLinearColor(1.f, 0.82f, 0.3f), X, CY, GEngine->GetSmallFont(), 1.1f * S);
+			CY += 21.f * S;
+			for (const FDHContract& Con : PS->Contracts)
+			{
+				const bool bDone = Con.IsDone();
+				const FString Line = bDone
+					? FString::Printf(TEXT("DONE  %s"), *DHData::ContractText(Con))
+					: FString::Printf(TEXT("%s   %d/%d   +$%d"), *DHData::ContractText(Con), Con.Progress, Con.Goal, Con.RewardCash);
+				DrawText(Line, bDone ? FLinearColor(0.45f, 1.f, 0.5f, 0.8f) : FLinearColor(0.92f, 0.92f, 0.92f), X, CY, GEngine->GetSmallFont(), 1.05f * S);
+				CY += 21.f * S;
+			}
+		}
 	}
 }
 
@@ -377,6 +404,11 @@ void ADHHUD::DrawPrompts(ADHCharacter* C, float W, float H, float S)
 	{
 		DrawCenteredText(TEXT("[F] Weapon workbench - attachments and upgrades"), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(1.f, 0.75f, 0.35f), 1.3f * S);
 	}
+	else if (const ADHBuildable* Turret = C->GetFocusedTurret())
+	{
+		DrawCenteredText(FString::Printf(TEXT("[F] Reload turret with 5.56 ammo   (%d/%d)"), Turret->Ammo, Turret->MaxAmmo), W * 0.5f, H * 0.5f + 90.f * S,
+			Turret->Ammo > 0 ? FLinearColor(0.6f, 0.9f, 1.f) : FLinearColor(1.f, 0.45f, 0.35f), 1.3f * S);
+	}
 	else if (C->GetFocusedTrader())
 	{
 		DrawCenteredText(TEXT("[F] Trader - buy ammo, grenades, armor and guns"), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(0.45f, 1.f, 0.5f), 1.3f * S);
@@ -399,8 +431,10 @@ void ADHHUD::DrawPrompts(ADHCharacter* C, float W, float H, float S)
 	if (C->IsBuildMode())
 	{
 		const FDHBuildDef& Def = DHData::GetBuild(C->GetBuildPiece());
-		const FString Line = FString::Printf(TEXT("BUILD: %s  (Wood %d, Scrap %d)   [LMB] place  [E] next piece  [Q] rotate  [B] exit"),
-			Def.Name, Def.Wood, Def.Scrap);
+		const FString Cost = Def.CostItem != EDHItem::None
+			? FString::Printf(TEXT("you have %d - trader"), C->Inventory->GetCount(Def.CostItem))
+			: FString::Printf(TEXT("Wood %d, Scrap %d"), Def.Wood, Def.Scrap);
+		const FString Line = FString::Printf(TEXT("BUILD: %s  (%s)   [LMB] place  [E] next piece  [Q] rotate  [B] exit"), Def.Name, *Cost);
 		DrawCenteredText(Line, W * 0.5f, H - 210.f * S, C->IsBuildPlacementValid() ? FLinearColor(0.5f, 1.f, 0.5f) : FLinearColor(1.f, 0.5f, 0.4f), 1.2f * S);
 	}
 }
@@ -793,10 +827,11 @@ void ADHHUD::DrawBossBar(ADHGameState* GS, float W, float S)
 		return;
 	}
 	const float BW = 640.f * S, BH = 18.f * S;
-	const float X = W * 0.5f - BW * 0.5f, Y = 100.f * S;
-	DrawCenteredText(TEXT("THE BEHEMOTH"), W * 0.5f, Y - 4.f * S, FLinearColor(1.f, 0.3f, 0.2f), 1.3f * S, true);
+	const float X = W * 0.5f - BW * 0.5f, Y = 122.f * S;
+	const bool bMatriarch = GS->BossType == EDHZombieType::Matriarch;
+	DrawCenteredText(bMatriarch ? TEXT("THE MATRIARCH") : TEXT("THE BEHEMOTH"), W * 0.5f, Y - 4.f * S, bMatriarch ? FLinearColor(0.8f, 0.4f, 1.f) : FLinearColor(1.f, 0.3f, 0.2f), 1.3f * S, true);
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.65f), X, Y + 14.f * S, BW, BH);
-	DrawRect(FLinearColor(0.75f, 0.08f, 0.05f), X + 2.f, Y + 14.f * S + 2.f, (BW - 4.f) * FMath::Clamp(GS->BossHealth, 0.f, 1.f), BH - 4.f);
+	DrawRect(bMatriarch ? FLinearColor(0.5f, 0.12f, 0.75f) : FLinearColor(0.75f, 0.08f, 0.05f), X + 2.f, Y + 14.f * S + 2.f, (BW - 4.f) * FMath::Clamp(GS->BossHealth, 0.f, 1.f), BH - 4.f);
 }
 
 void ADHHUD::DrawMarker(const FVector& World, const FString& Label, const FLinearColor& Color, float W, float H, float S)
@@ -874,5 +909,28 @@ void ADHHUD::DrawWorldMarkers(ADHCharacter* C, ADHGameState* GS, float W, float 
 	if (Best && BestDist > FMath::Square(900.f) && GS && GS->Phase != EDHPhase::Horde)
 	{
 		DrawMarker(Best->GetActorLocation() + FVector(0.f, 0.f, 200.f), TEXT("$ TRADER"), FLinearColor(0.45f, 1.f, 0.5f, 0.75f), W, H, S);
+	}
+	// your turrets: belt and health over them
+	APlayerController* OwnerPC = GetOwningPlayerController();
+	const FVector CamLoc = OwnerPC && OwnerPC->PlayerCameraManager ? OwnerPC->PlayerCameraManager->GetCameraLocation() : C->GetActorLocation();
+	const FVector CamFwd = OwnerPC && OwnerPC->PlayerCameraManager ? OwnerPC->PlayerCameraManager->GetCameraRotation().Vector() : C->GetActorForwardVector();
+	for (TActorIterator<ADHBuildable> It(GetWorld()); It; ++It)
+	{
+		if (!It->IsTurret())
+		{
+			continue;
+		}
+		const FVector At = It->GetActorLocation() + FVector(0.f, 0.f, 110.f);
+		if (FVector::DistSquared(At, CamLoc) > FMath::Square(2500.f) || FVector::DotProduct(At - CamLoc, CamFwd) <= 0.f)
+		{
+			continue;
+		}
+		const FVector P = Project(At, false);
+		const bool bEmpty = It->Ammo <= 0;
+		const float HP = It->Health / FMath::Max(1.f, It->MaxHealth);
+		const FString Label = bEmpty ? TEXT("TURRET EMPTY - [F] 5.56") : FString::Printf(TEXT("TURRET %d"), It->Ammo);
+		DrawCenteredText(Label, P.X, P.Y, bEmpty ? FLinearColor(1.f, 0.4f, 0.3f, 0.9f) : FLinearColor(0.6f, 0.9f, 1.f, 0.85f), 0.9f * S);
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), P.X - 30.f * S, P.Y + 11.f * S, 60.f * S, 5.f * S);
+		DrawRect(FLinearColor(0.3f, 0.9f, 0.4f), P.X - 30.f * S, P.Y + 11.f * S, 60.f * S * FMath::Clamp(HP, 0.f, 1.f), 5.f * S);
 	}
 }

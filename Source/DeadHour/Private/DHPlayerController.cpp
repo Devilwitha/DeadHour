@@ -11,6 +11,8 @@
 #include "DHTrader.h"
 #include "DHSurvivalComponent.h"
 #include "DHHordeDirector.h"
+#include "DHBuildable.h"
+#include "DHBarrel.h"
 #include "EngineUtils.h"
 #include "TimerManager.h"
 #include "DHAssetSettings.h"
@@ -241,6 +243,24 @@ void ADHPlayerController::ClientReward_Implementation(int32 Cash, int32 XP, bool
 	}
 }
 
+void ADHPlayerController::ClientContractDone_Implementation(const FString& Text, int32 Cash, int32 XP)
+{
+	FDHRewardPop Pop;
+	Pop.Text = FString::Printf(TEXT("CONTRACT DONE  +$%d  +%d XP"), Cash, XP);
+	Pop.Color = FLinearColor(0.45f, 1.f, 0.55f);
+	Pop.Time = GetWorld()->GetTimeSeconds();
+	Pops.Add(Pop);
+	if (Pops.Num() > 5)
+	{
+		Pops.RemoveAt(0);
+	}
+	PushMessage(FString::Printf(TEXT("Contract complete: %s  (+$%d, +%d XP)"), *Text, Cash, XP), FLinearColor(0.45f, 1.f, 0.55f));
+	if (USoundBase* Sound = DHAssets::Load(UDHAssetSettings::Get()->LevelUpSound))
+	{
+		UGameplayStatics::PlaySound2D(this, Sound, 0.7f, 1.3f);
+	}
+}
+
 void ADHPlayerController::ClientGameOver_Implementation()
 {
 	FDHUserSettings& S = FDHUserSettings::Get();
@@ -468,6 +488,22 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		else if (P == TEXT("p90")) Weapon = EDHWeaponId::P90;
 		else if (P == TEXT("mac")) Weapon = EDHWeaponId::Mac;
 		else if (P == TEXT("shot12")) Weapon = EDHWeaponId::AutoShotgun;
+		else if (P == TEXT("lmg")) Weapon = EDHWeaponId::LMG;
+		else if (P.StartsWith(TEXT("day")))
+		{
+			if (ADHGameState* TestGS = GetWorld()->GetGameState<ADHGameState>())
+			{
+				TestGS->DayNumber = FMath::Max(1, FCString::Atoi(*P.RightChop(3)));
+			}
+		}
+		else if (P.StartsWith(TEXT("event")))
+		{
+			ADHGameMode* TestGM = GetWorld()->GetAuthGameMode<ADHGameMode>();
+			const FString Name = P.RightChop(5);
+			const EDHNightEvent E = Name == TEXT("blood") ? EDHNightEvent::BloodMoon : Name == TEXT("fog") ? EDHNightEvent::Fog
+				: Name == TEXT("swarm") ? EDHNightEvent::Swarm : Name == TEXT("toxic") ? EDHNightEvent::Toxic : EDHNightEvent::None;
+			if (TestGM) TestGM->ForceNightEvent(E);
+		}
 		else if (P.StartsWith(TEXT("tier"))) Mods.Tier = (uint8)FMath::Clamp(FCString::Atoi(*P.RightChop(4)), 0, 3);
 	}
 	if (Weapon == EDHWeaponId::P90 && Mods.Optic == EDHMod::None)
@@ -513,7 +549,8 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		for (int32 i = 0; i < Num; ++i)
 		{
 			FVector Ground;
-			const FVector XY = Char->GetActorLocation() + Fwd * (i == (int32)EDHZombieType::Boss ? 1700.f : 1000.f) + Right * (i - (Num - 1) * 0.5f) * 260.f;
+			const bool bBig = i == (int32)EDHZombieType::Boss || i == (int32)EDHZombieType::Matriarch;
+			const FVector XY = Char->GetActorLocation() + Fwd * (bBig ? 1900.f : 1300.f) + Right * (i - (Num - 1) * 0.5f) * 175.f;
 			if (Director->FindGround(XY, Ground))
 			{
 				if (ADHZombie* Z = Director->SpawnZombie(Ground, false, (EDHZombieType)i))
@@ -522,6 +559,34 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 					Z->CustomTimeDilation = Parts.Contains(TEXT("live")) ? 1.f : 0.f;
 				}
 			}
+		}
+	}
+	if (Parts.Contains(TEXT("deploy")))
+	{
+		// a turret 5 m ahead, a claymore beside it, a few barrels further on
+		Char->Inventory->Add(EDHItem::Claymore, 3);
+		Char->Inventory->Add(EDHItem::Turret, 2);
+		auto Place = [&](EDHBuildPiece Piece, const FVector& XY, float Yaw)
+		{
+			FHitResult Hit;
+			if (!GetWorld()->LineTraceSingleByChannel(Hit, XY + FVector(0.f, 0.f, 300.f), XY - FVector(0.f, 0.f, 600.f), ECC_Visibility))
+			{
+				return;
+			}
+			const FDHBuildDef& Def = DHData::GetBuild(Piece);
+			const FTransform Xform(FRotator(0.f, Yaw, 0.f), Hit.ImpactPoint + FVector(0.f, 0.f, Def.Size.Z * 0.5f));
+			if (ADHBuildable* B = GetWorld()->SpawnActorDeferred<ADHBuildable>(ADHBuildable::StaticClass(), Xform, Char, Char, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+			{
+				B->Piece = Piece;
+				B->FinishSpawning(Xform);
+			}
+		};
+		const float Yaw = Fwd.Rotation().Yaw;
+		Place(EDHBuildPiece::Turret, Char->GetActorLocation() + Fwd * 450.f, Yaw);
+		Place(EDHBuildPiece::Claymore, Char->GetActorLocation() + Fwd * 350.f + Right * 160.f, Yaw);
+		for (int32 i = 0; i < 2; ++i)
+		{
+			ADHBarrel::Spawn(GetWorld(), Char->GetActorLocation() + Fwd * (900.f + 90.f * i) - Right * (180.f - 80.f * i) + FVector(0.f, 0.f, -35.f), 0.f);
 		}
 	}
 	if (Parts.Contains(TEXT("airdrop")))

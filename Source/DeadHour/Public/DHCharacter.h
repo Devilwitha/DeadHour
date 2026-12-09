@@ -15,6 +15,7 @@ class UDHInventoryComponent;
 class ADHLootContainer;
 class ADHWorkbench;
 class ADHTrader;
+class ADHBuildable;
 class ADHPlayerState;
 class UDHFPAnimInstance;
 class UNiagaraSystem;
@@ -106,6 +107,7 @@ public:
 	ADHLootContainer* GetFocusedLoot() const { return FocusedLoot; }
 	ADHWorkbench* GetFocusedBench() const { return FocusedBench; }
 	ADHTrader* GetFocusedTrader() const { return FocusedTrader; }
+	ADHBuildable* GetFocusedTurret() const { return FocusedTurret; }
 
 	// ---------------- Progression ----------------
 	/** Level of a perk of the survivor driving this pawn (0 without a player state). */
@@ -274,6 +276,9 @@ private:
 	UPROPERTY() ADHLootContainer* FocusedLoot = nullptr;
 	UPROPERTY() ADHWorkbench* FocusedBench = nullptr;
 	UPROPERTY() ADHTrader* FocusedTrader = nullptr;
+	UPROPERTY() ADHBuildable* FocusedTurret = nullptr;
+	UFUNCTION(Server, Reliable) void ServerRefillTurret(ADHBuildable* Turret);
+	UFUNCTION(NetMulticast, Unreliable) void MulticastDeployFX(FVector_NetQuantize Location);
 
 	// grenades / camera shake (local)
 	float LastGrenadeTime = -100.f;

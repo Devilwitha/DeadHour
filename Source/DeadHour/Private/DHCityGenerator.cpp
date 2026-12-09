@@ -4,6 +4,7 @@
 #include "DHLootContainer.h"
 #include "DHWorkbench.h"
 #include "DHTrader.h"
+#include "DHBarrel.h"
 #include "DHTypes.h"
 #include "DHAssetSettings.h"
 #include "Engine/StaticMesh.h"
@@ -163,6 +164,7 @@ void ADHCityGenerator::BuildGeometry()
 	LootSpots.Reset();
 	PlayerSpawnSpots.Reset();
 	WorkbenchSpots.Reset();
+	BarrelSpots.Reset();
 
 	const float Pitch = BlockSize + StreetWidth;
 	const float Half = GetHalfExtent();
@@ -323,6 +325,12 @@ void ADHCityGenerator::BuildGeometry()
 			if (Rng.FRand() < 0.8f)
 			{
 				AddCar(P, Yaw);
+				if (Rng.FRand() < 0.2f)
+				{
+					// a fuel barrel beside the wreck
+					const FVector Side = FRotator(0.f, Yaw + 90.f, 0.f).Vector() * (Rng.RandBool() ? 210.f : -210.f);
+					BarrelSpots.Add(FTransform(FRotator(0.f, Rng.FRandRange(0.f, 360.f), 0.f), FVector(P.X, P.Y, 0.f) + Side));
+				}
 				if (Rng.FRand() < 0.35f)
 				{
 					const FVector Back = FRotator(0.f, Yaw, 0.f).Vector() * -275.f;
@@ -354,6 +362,10 @@ void ADHCityGenerator::SpawnGameplayActors()
 		const FVector Side = Spot.GetRotation().GetForwardVector();
 		const FRotator Face(0.f, Spot.Rotator().Yaw + 90.f, 0.f);
 		ADHTrader::Spawn(GetWorld(), FTransform(Face, Spot.GetLocation() + Side * 230.f + FVector(0.f, 0.f, 100.f)));
+	}
+	for (const FTransform& Spot : BarrelSpots)
+	{
+		ADHBarrel::Spawn(GetWorld(), Spot.GetLocation() + FVector(0.f, 0.f, 57.f), Spot.Rotator().Yaw);
 	}
 	FActorSpawnParameters P;
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;

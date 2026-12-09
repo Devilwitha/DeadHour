@@ -1723,6 +1723,7 @@ void ADHCharacter::TickInteractTrace()
 	FocusedLoot = nullptr;
 	FocusedBench = nullptr;
 	FocusedTrader = nullptr;
+	FocusedTurret = nullptr;
 	FHitResult Hit;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(DHInteract), false, this);
 	const FVector Start = Camera->GetComponentLocation();
@@ -1735,6 +1736,8 @@ void ADHCharacter::TickInteractTrace()
 		}
 		FocusedBench = Cast<ADHWorkbench>(Hit.GetActor());
 		FocusedTrader = Cast<ADHTrader>(Hit.GetActor());
+		ADHBuildable* Turret = Cast<ADHBuildable>(Hit.GetActor());
+		FocusedTurret = Turret && Turret->IsTurret() ? Turret : nullptr;
 	}
 }
 
@@ -1759,9 +1762,45 @@ void ADHCharacter::InteractPressed()
 		OpenShop();
 		return;
 	}
+	if (FocusedTurret)
+	{
+		ServerRefillTurret(FocusedTurret);
+		return;
+	}
 	if (FocusedLoot)
 	{
 		ServerInteract(FocusedLoot);
+	}
+}
+
+void ADHCharacter::ServerRefillTurret_Implementation(ADHBuildable* Turret)
+{
+	if (!Turret || bDead || !Turret->IsTurret() || FVector::Dist(Turret->GetActorLocation(), GetActorLocation()) > 400.f)
+	{
+		return;
+	}
+	ADHPlayerController* PC = Cast<ADHPlayerController>(GetController());
+	if (Turret->Ammo >= Turret->MaxAmmo)
+	{
+		if (PC) PC->ClientNotify(TEXT("The turret is fully loaded"), FLinearColor(0.8f, 0.8f, 0.8f));
+		return;
+	}
+	const int32 Have = Inventory->GetCount(EDHItem::AmmoRifle);
+	if (Have <= 0)
+	{
+		if (PC) PC->ClientNotify(TEXT("The turret takes 5.56 ammo - buy some at the trader"), FLinearColor(1.f, 0.4f, 0.3f));
+		return;
+	}
+	const int32 Used = Turret->Refill(Have);
+	Inventory->Remove(EDHItem::AmmoRifle, Used);
+	if (PC) PC->ClientPickup(FString::Printf(TEXT("Turret reloaded: %d/%d  (-%d 5.56)"), Turret->Ammo, Turret->MaxAmmo, Used), FLinearColor(0.6f, 0.9f, 1.f));
+}
+
+void ADHCharacter::MulticastDeployFX_Implementation(FVector_NetQuantize Location)
+{
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		DHAssets::PlaySound3D(this, DHAssets::Load(UDHAssetSettings::Get()->DeploySound), Location, 1500.f);
 	}
 }
 
@@ -2010,6 +2049,10 @@ void ADHCharacter::RotateBuildPiece()
 bool ADHCharacter::CanAffordPiece(EDHBuildPiece Piece) const
 {
 	const FDHBuildDef& Def = DHData::GetBuild(Piece);
+	if (Def.CostItem != EDHItem::None)
+	{
+		return Inventory->Has(Def.CostItem, 1);
+	}
 	return Inventory->Has(EDHItem::Wood, Def.Wood) && Inventory->Has(EDHItem::Scrap, Def.Scrap);
 }
 
@@ -2090,9 +2133,14 @@ void ADHCharacter::ServerBuild_Implementation(EDHBuildPiece Piece, FVector_NetQu
 		return;
 	}
 	const FDHBuildDef& Def = DHData::GetBuild(Piece);
-	if (!Inventory->Has(EDHItem::Wood, Def.Wood) || !Inventory->Has(EDHItem::Scrap, Def.Scrap))
+	if (!CanAffordPiece(Piece))
 	{
-		if (PC) PC->ClientNotify(FString::Printf(TEXT("Need %d wood + %d scrap"), Def.Wood, Def.Scrap), FLinearColor(1.f, 0.4f, 0.3f));
+		if (PC)
+		{
+			PC->ClientNotify(Def.CostItem != EDHItem::None
+				? FString::Printf(TEXT("No %s left - buy one at the trader"), *DHData::ItemName(Def.CostItem))
+				: FString::Printf(TEXT("Need %d wood + %d scrap"), Def.Wood, Def.Scrap), FLinearColor(1.f, 0.4f, 0.3f));
+		}
 		return;
 	}
 
@@ -2107,8 +2155,16 @@ void ADHCharacter::ServerBuild_Implementation(EDHBuildPiece Piece, FVector_NetQu
 		return;
 	}
 
-	Inventory->Remove(EDHItem::Wood, Def.Wood);
-	Inventory->Remove(EDHItem::Scrap, Def.Scrap);
+	if (Def.CostItem != EDHItem::None)
+	{
+		Inventory->Remove(Def.CostItem, 1);
+		MulticastDeployFX(Location);
+	}
+	else
+	{
+		Inventory->Remove(EDHItem::Wood, Def.Wood);
+		Inventory->Remove(EDHItem::Scrap, Def.Scrap);
+	}
 
 	const FTransform Xform(Rot, Location);
 	ADHBuildable* Piece_ = GetWorld()->SpawnActorDeferred<ADHBuildable>(ADHBuildable::StaticClass(), Xform, this, this, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);

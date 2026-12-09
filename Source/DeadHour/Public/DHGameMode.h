@@ -8,6 +8,7 @@
 class ADHCityGenerator;
 class ADHHordeDirector;
 class ADHCharacter;
+class ADHPlayerState;
 
 /**
  * Runs the 24h loop:
@@ -44,7 +45,11 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Player") float RespawnDelay = 6.f;
 
 	void OnPlayerKilled(AController* Victim, AController* Killer, ADHCharacter* VictimPawn);
-	void OnZombieKilled(AController* Killer, EDHZombieType Type, bool bHeadshot, bool bMelee);
+	void OnZombieKilled(AController* Killer, EDHZombieType Type, bool bHeadshot, bool bMelee, bool bBlast = false, EDHWeaponId Weapon = EDHWeaponId::None, bool bHorde = false);
+	/** New contracts for every survivor (at sunrise and when someone joins). */
+	void RollContracts(ADHPlayerState* PS);
+	/** Debug: force tonight's event. */
+	void ForceNightEvent(EDHNightEvent Event) { ForcedEvent = Event; }
 	/** A player pressed [N]: skip to the next phase once everyone alive is ready. */
 	void SetReady(AController* Player, bool bReady);
 	void Announce(const FString& Text, const FLinearColor& Color);
@@ -62,6 +67,9 @@ protected:
 	bool IsSoloRun() const;
 
 	float AirdropHour = -1.f;
+	EDHNightEvent LastEvent = EDHNightEvent::None;
+	EDHNightEvent ForcedEvent = EDHNightEvent::MAX;
+	EDHNightEvent RollNightEvent(int32 Night);
 	float HordeStartTime = 0.f;
 	bool bNightCleared = false;
 

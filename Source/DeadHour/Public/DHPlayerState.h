@@ -40,6 +40,8 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly) bool bReady = false;
 	/** Second Wind used this night. */
 	bool bSecondWindUsed = false;
+	/** Today's three contracts. */
+	UPROPERTY(Replicated) TArray<FDHContract> Contracts;
 
 	int32 GetPerk(EDHPerk Perk) const { return PerkLevels.IsValidIndex((int32)Perk) ? PerkLevels[(int32)Perk] : 0; }
 	float XPProgress() const { return FMath::Clamp((float)XP / DHData::XPForLevel(Level), 0.f, 1.f); }
@@ -52,4 +54,8 @@ public:
 	/** Takes Index (0..2) of the current offer. */
 	bool ChoosePerk(int32 Index);
 	void RollPerkOffer();
+	/** New contracts for the day; Weapons are the guns the survivor carries (for weapon contracts). */
+	void RollContracts(int32 Day, const TArray<EDHWeaponId>& Weapons);
+	/** Counts toward every open contract of this kind; pays out the ones that complete. */
+	void ProgressContract(EDHContractKind Kind, uint8 Param = 0, int32 Amount = 1);
 };

@@ -15,7 +15,8 @@ class ADHBuildable;
  * seek target + separation from the pack + wall avoidance. Blocked by a player barricade -> smash it.
  * Hordes flow through the streets like in a "Days Gone" freaker horde.
  * Special infected: Spitter (ranged acid), Bloater (explodes), Screamer (calls and enrages the horde),
- * Armored (only headshots hurt) and the Behemoth boss (charge, ground slam).
+ * Armored (only headshots hurt), Leaper (jumps at you) and two bosses: the Behemoth (charge, ground slam)
+ * and the Matriarch (acid volleys, calls runners).
  */
 UCLASS()
 class DEADHOUR_API ADHZombie : public ACharacter
@@ -55,7 +56,9 @@ public:
 	void Enrage(float Seconds);
 
 	bool IsHorde() const { return bHorde; }
-	bool IsBoss() const { return Type == EDHZombieType::Boss; }
+	bool IsBoss() const { return Type == EDHZombieType::Boss || Type == EDHZombieType::Matriarch; }
+	/** Server: Blood Moon makes them faster. */
+	void BoostSpeed(float Scale) { MoveSpeed *= Scale; }
 	float GetHealthPct() const { return MaxHealth > 0.f ? FMath::Clamp(Health / MaxHealth, 0.f, 1.f) : 0.f; }
 
 	/** Index into UDHAssetSettings::ZombieMeshes, -1 = placeholder shapes. Replicated so every client shows the same model. */
@@ -86,6 +89,9 @@ protected:
 	bool bExploded = false;
 	bool bLastHitHead = false;
 	bool bLastHitMelee = false;
+	bool bLastHitBlast = false;
+	/** Gun that landed the last hit (contracts), None for melee, explosions and turrets. */
+	EDHWeaponId LastHitWeapon = EDHWeaponId::None;
 
 	TWeakObjectPtr<ADHCharacter> Target;
 	TWeakObjectPtr<AActor> SmashTarget;
@@ -110,4 +116,8 @@ protected:
 	float ChargeUntil = 0.f;
 	FVector ChargeDir = FVector::ZeroVector;
 	bool bChargeHit = false;
+	float LeapUntil = 0.f;      // leaper in the air
+	bool bLeapHit = false;
+	float NextSummonTime = 0.f; // matriarch
+	void Leap(const FVector& ToTarget, float Dist);
 };

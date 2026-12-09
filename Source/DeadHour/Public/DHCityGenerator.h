@@ -67,4 +67,6 @@ protected:
 	TArray<FVector> PlayerSpawnSpots;
 	/** Weapon workbenches (floor transforms). */
 	TArray<FTransform> WorkbenchSpots;
+	/** Explosive barrels beside some car wrecks (bottom of the barrel). */
+	TArray<FTransform> BarrelSpots;
 };

@@ -1,7 +1,9 @@
 #include "DHExplosion.h"
 
 #include "DHAssetSettings.h"
+#include "DHBarrel.h"
 #include "DHBuildable.h"
+#include "DHDamageTypes.h"
 #include "DHCharacter.h"
 #include "DHHordeDirector.h"
 #include "DHPlayerState.h"
@@ -174,14 +176,23 @@ void ADHExplosion::Explode(UWorld* World, const FVector& Location, float Radius,
 		{
 			if (Instigator && Survivor->GetController() == Instigator)
 			{
-				Dmg *= 0.5f; // your own grenade
+				// your own grenade hurts, your own claymore barely
+				Dmg *= Cast<ADHBuildable>(Causer) ? 0.1f : 0.5f;
 			}
 		}
-		UGameplayStatics::ApplyDamage(V, Dmg, Instigator, Causer, UDamageType::StaticClass());
+		UGameplayStatics::ApplyDamage(V, Dmg, Instigator, Causer, UDHBlastDamage::StaticClass());
 		if (AsChar && AsChar->GetCharacterMovement())
 		{
 			const FVector Push = ((Target - Location).GetSafeNormal2D() * 600.f + FVector(0.f, 0.f, 280.f)) * Falloff(Dist);
 			AsChar->LaunchCharacter(Push, true, true);
+		}
+	}
+	// fuel barrels go off too
+	for (TActorIterator<ADHBarrel> It(World); It; ++It)
+	{
+		if (*It != Causer && !It->bExploded && FVector::DistSquared(It->GetActorLocation(), Location) < Radius * Radius)
+		{
+			UGameplayStatics::ApplyDamage(*It, Damage, Instigator, Causer, UDHBlastDamage::StaticClass());
 		}
 	}
 	if (StructureScale > 0.f)

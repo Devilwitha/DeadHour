@@ -48,6 +48,10 @@ enum class EDHItem : uint8
 	WeaponAutoShotgun,
 	/** Never stored: picking it up adds money to the player state. */
 	Cash,
+	WeaponLMG,
+	/** Deployables, placed in build mode. */
+	Claymore,
+	Turret,
 	MAX UMETA(Hidden)
 };
 
@@ -65,6 +69,7 @@ enum class EDHWeaponId : uint8
 	P90,
 	Mac,
 	AutoShotgun,
+	LMG,
 	MAX UMETA(Hidden)
 };
 
@@ -75,6 +80,10 @@ enum class EDHBuildPiece : uint8
 	MetalWall,
 	Spikes,
 	Sandbags,
+	/** Bought at the trader: blows up when infected walk past its front. */
+	Claymore,
+	/** Bought at the trader: shoots the infected around it until its belt is empty. */
+	Turret,
 	MAX UMETA(Hidden)
 };
 
@@ -94,7 +103,58 @@ enum class EDHZombieType : uint8
 	Armored,
 	/** Boss of every third night: charges, slams the ground, smashes walls. */
 	Boss,
+	/** Jumps at you from a few meters away. */
+	Leaper,
+	/** Second boss: lobs acid volleys and calls runners to her side. */
+	Matriarch,
 	MAX UMETA(Hidden)
+};
+
+/** Some nights are different. Rolled at dusk from night 2 on. */
+UENUM(BlueprintType)
+enum class EDHNightEvent : uint8
+{
+	None,
+	/** Bigger, faster horde, kills pay double. */
+	BloodMoon,
+	/** Thick fog, you see them late. */
+	Fog,
+	/** Runners and leapers only, a lot more of them. */
+	Swarm,
+	/** Spitters and bloaters everywhere. */
+	Toxic,
+	MAX UMETA(Hidden)
+};
+
+/** Daily contracts: small goals with a cash and XP reward. */
+UENUM(BlueprintType)
+enum class EDHContractKind : uint8
+{
+	Kills,
+	Headshots,
+	/** Param = EDHZombieType */
+	KillType,
+	/** Param = EDHWeaponId */
+	WeaponKills,
+	ExplosiveKills,
+	MeleeKills,
+	LootContainers,
+	MAX UMETA(Hidden)
+};
+
+USTRUCT(BlueprintType)
+struct FDHContract
+{
+	GENERATED_BODY()
+
+	UPROPERTY() EDHContractKind Kind = EDHContractKind::Kills;
+	UPROPERTY() uint8 Param = 0;
+	UPROPERTY() int32 Goal = 1;
+	UPROPERTY() int32 Progress = 0;
+	UPROPERTY() int32 RewardCash = 0;
+	UPROPERTY() int32 RewardXP = 0;
+
+	bool IsDone() const { return Progress >= Goal; }
 };
 
 UENUM(BlueprintType)
@@ -269,6 +329,8 @@ struct FDHBuildDef
 	FVector Size;          // cm
 	FLinearColor Color;
 	bool bBlocksPath;
+	/** Deployables cost one of this item instead of wood and scrap. */
+	EDHItem CostItem;
 };
 
 struct FDHModDef
@@ -311,6 +373,10 @@ namespace DHData
 	/** XP needed to go from Level to Level + 1. */
 	DEADHOUR_API int32 XPForLevel(int32 Level);
 	DEADHOUR_API FString TierName(uint8 Tier);
+	DEADHOUR_API FString NightEventName(EDHNightEvent Event);
+	DEADHOUR_API FString NightEventText(EDHNightEvent Event);
+	/** "Kill 25 infected" style line for the HUD. */
+	DEADHOUR_API FString ContractText(const FDHContract& C);
 }
 
 enum class EDHShape : uint8 { Cube, Cylinder, Sphere };

@@ -21,16 +21,19 @@ namespace DHData
 		{ EDHWeaponId::P90,     TEXT("SMG-90"),  EDHItem::AmmoSMG,    19.f, 1.6f, 950.f, true, 50, 2.4f,  1, 2.0f, 0.40f, 0.28f, 0.35f, 8000.f,  66.f, 0.17f, 3200.f, FLinearColor(0.14f, 0.15f, 0.12f) },
 		{ EDHWeaponId::Mac,     TEXT("SMG-11"),  EDHItem::AmmoPistol, 17.f, 1.5f,1150.f, true, 32, 1.6f,  1, 2.6f, 0.60f, 0.32f, 0.55f, 6000.f,  72.f, 0.13f, 3000.f, FLinearColor(0.12f, 0.12f, 0.13f) },
 		{ EDHWeaponId::AutoShotgun, TEXT("Shot-12"), EDHItem::AmmoShotgun, 13.f, 1.3f, 240.f, false, 8, 2.8f, 8, 4.5f, 3.2f, 1.6f, 0.60f, 3200.f, 74.f, 0.24f, 6000.f, FLinearColor(0.10f, 0.10f, 0.10f) },
+		{ EDHWeaponId::LMG,     TEXT("M249 LMG"), EDHItem::AmmoRifle, 27.f, 1.8f, 750.f, true, 100, 4.4f, 1, 4.2f, 0.32f, 0.50f, 0.45f, 25000.f, 64.f, 0.36f, 6500.f, FLinearColor(0.09f, 0.09f, 0.08f) },
 	};
 	static_assert(UE_ARRAY_COUNT(GWeapons) == (int32)EDHWeaponId::MAX, "Weapon table out of sync");
 
 	static const FDHBuildDef GBuilds[] =
 	{
-		// Name               Wood Scrap Health  Size                       Color                                   Blocks
-		{ TEXT("Wood Barricade"), 4, 0,   600.f, FVector(400.f, 30.f, 280.f), FLinearColor(0.35f, 0.22f, 0.10f), true },
-		{ TEXT("Metal Wall"),     0, 6,  1500.f, FVector(400.f, 20.f, 320.f), FLinearColor(0.35f, 0.37f, 0.40f), true },
-		{ TEXT("Spike Trap"),     3, 2,   400.f, FVector(300.f, 150.f, 40.f), FLinearColor(0.30f, 0.10f, 0.08f), false },
-		{ TEXT("Sandbags"),       1, 2,   900.f, FVector(300.f, 80.f, 110.f), FLinearColor(0.55f, 0.48f, 0.30f), true },
+		// Name               Wood Scrap Health  Size                       Color                                   Blocks  Cost item
+		{ TEXT("Wood Barricade"), 4, 0,   600.f, FVector(400.f, 30.f, 280.f), FLinearColor(0.35f, 0.22f, 0.10f), true,  EDHItem::None },
+		{ TEXT("Metal Wall"),     0, 6,  1500.f, FVector(400.f, 20.f, 320.f), FLinearColor(0.35f, 0.37f, 0.40f), true,  EDHItem::None },
+		{ TEXT("Spike Trap"),     3, 2,   400.f, FVector(300.f, 150.f, 40.f), FLinearColor(0.30f, 0.10f, 0.08f), false, EDHItem::None },
+		{ TEXT("Sandbags"),       1, 2,   900.f, FVector(300.f, 80.f, 110.f), FLinearColor(0.55f, 0.48f, 0.30f), true,  EDHItem::None },
+		{ TEXT("Claymore"),       0, 0,    60.f, FVector(30.f, 14.f, 28.f),   FLinearColor(0.20f, 0.24f, 0.14f), false, EDHItem::Claymore },
+		{ TEXT("Sentry Turret"),  0, 0,   700.f, FVector(90.f, 90.f, 110.f),  FLinearColor(0.22f, 0.24f, 0.20f), true,  EDHItem::Turret },
 	};
 	static_assert(UE_ARRAY_COUNT(GBuilds) == (int32)EDHBuildPiece::MAX, "Build table out of sync");
 
@@ -85,7 +88,7 @@ namespace DHData
 		{ TEXT("Thick Skin"),    TEXT("TS"),  3, TEXT("Take 10% less damage") },
 		{ TEXT("Second Wind"),   TEXT("2ND"), 1, TEXT("Once per night a deadly hit leaves you at 40 HP") },
 		{ TEXT("Iron Fist"),     TEXT("FST"), 1, TEXT("Melee does 2.5x damage, melee kills pay double") },
-		{ TEXT("Engineer"),      TEXT("ENG"), 1, TEXT("Barricades get 60% more health") },
+		{ TEXT("Engineer"),      TEXT("ENG"), 1, TEXT("Barricades and turrets get 60% more health, turrets hold 50% more ammo") },
 	};
 	static_assert(UE_ARRAY_COUNT(GPerks) == (int32)EDHPerk::MAX, "Perk table out of sync");
 
@@ -100,6 +103,8 @@ namespace DHData
 		{ TEXT("Screamer"),  120.f, 10.f, 380.f, 420.f, 1.05f, 35, 25,  5, FLinearColor(0.92f, 0.92f, 0.88f), FLinearColor(0.70f, 0.70f, 0.70f) },
 		{ TEXT("Armored"),   260.f, 22.f, 220.f, 280.f, 1.10f, 35, 30,  4, FLinearColor(0.06f, 0.08f, 0.14f), FLinearColor(0.05f, 0.05f, 0.07f) },
 		{ TEXT("Behemoth"), 3500.f, 55.f, 300.f, 330.f, 2.30f,1000,600, 3, FLinearColor(0.45f, 0.05f, 0.04f), FLinearColor(0.15f, 0.02f, 0.02f) },
+		{ TEXT("Leaper"),     70.f, 16.f, 430.f, 500.f, 0.90f, 20, 18,  2, FLinearColor(0.62f, 0.66f, 0.72f), FLinearColor(0.10f, 0.12f, 0.16f) },
+		{ TEXT("Matriarch"),2800.f, 35.f, 250.f, 290.f, 2.00f,1000,600, 6, FLinearColor(0.42f, 0.18f, 0.55f), FLinearColor(0.12f, 0.04f, 0.16f) },
 	};
 	static_assert(UE_ARRAY_COUNT(GZombies) == (int32)EDHZombieType::MAX, "Zombie table out of sync");
 
@@ -112,6 +117,8 @@ namespace DHData
 		{ TEXT("12ga Shells x16"),     120, EDHItem::AmmoShotgun,  16, EDHWeaponId::None,        false, 1 },
 		{ TEXT(".308 Ammo x10"),       150, EDHItem::AmmoSniper,   10, EDHWeaponId::None,        false, 1 },
 		{ TEXT("Frag Grenade x2"),     250, EDHItem::Grenade,       2, EDHWeaponId::None,        false, 1 },
+		{ TEXT("Claymore x2"),         300, EDHItem::Claymore,      2, EDHWeaponId::None,        false, 2 },
+		{ TEXT("Sentry Turret"),      1200, EDHItem::Turret,        1, EDHWeaponId::None,        false, 2 },
 		{ TEXT("Armor Vest"),          400, EDHItem::None,          0, EDHWeaponId::None,        true,  1 },
 		{ TEXT("Bandage x2"),           80, EDHItem::Bandage,       2, EDHWeaponId::None,        false, 1 },
 		{ TEXT("Medkit"),              200, EDHItem::Medkit,        1, EDHWeaponId::None,        false, 1 },
@@ -128,6 +135,7 @@ namespace DHData
 		{ TEXT("Shot-12"),            1400, EDHItem::None,          0, EDHWeaponId::AutoShotgun, false, 3 },
 		{ TEXT("KA Val"),             1500, EDHItem::None,          0, EDHWeaponId::Val,         false, 4 },
 		{ TEXT("R700 Sniper"),        1600, EDHItem::None,          0, EDHWeaponId::Sniper,      false, 4 },
+		{ TEXT("M249 LMG"),           1800, EDHItem::None,          0, EDHWeaponId::LMG,         false, 3 },
 	};
 
 	const FDHPerkDef& GetPerk(EDHPerk Perk)
@@ -244,6 +252,7 @@ namespace DHData
 		{
 		case EDHMod::PrismScope:  return Weapon != EDHWeaponId::Pistol && Weapon != EDHWeaponId::Mac;
 		case EDHMod::SniperScope: return Weapon == EDHWeaponId::Rifle || Weapon == EDHWeaponId::Sniper || Weapon == EDHWeaponId::AK || Weapon == EDHWeaponId::Val;
+		case EDHMod::Suppressor:  return Weapon != EDHWeaponId::LMG;
 		default:                  return true;
 		}
 	}
@@ -368,6 +377,9 @@ namespace DHData
 		case EDHItem::WeaponMac:     return TEXT("SMG-11");
 		case EDHItem::WeaponAutoShotgun: return TEXT("Shot-12");
 		case EDHItem::Cash:          return TEXT("Cash");
+		case EDHItem::WeaponLMG:     return TEXT("M249 LMG");
+		case EDHItem::Claymore:      return TEXT("Claymore");
+		case EDHItem::Turret:        return TEXT("Sentry Turret");
 		default:                     return TEXT("?");
 		}
 	}
@@ -386,6 +398,7 @@ namespace DHData
 		case EDHItem::WeaponP90:     return EDHWeaponId::P90;
 		case EDHItem::WeaponMac:     return EDHWeaponId::Mac;
 		case EDHItem::WeaponAutoShotgun: return EDHWeaponId::AutoShotgun;
+		case EDHItem::WeaponLMG:     return EDHWeaponId::LMG;
 		default:                     return EDHWeaponId::None;
 		}
 	}
@@ -404,7 +417,47 @@ namespace DHData
 		case EDHWeaponId::P90:     return EDHItem::WeaponP90;
 		case EDHWeaponId::Mac:     return EDHItem::WeaponMac;
 		case EDHWeaponId::AutoShotgun: return EDHItem::WeaponAutoShotgun;
+		case EDHWeaponId::LMG:     return EDHItem::WeaponLMG;
 		default:                   return EDHItem::None;
+		}
+	}
+
+	FString NightEventName(EDHNightEvent Event)
+	{
+		switch (Event)
+		{
+		case EDHNightEvent::BloodMoon: return TEXT("BLOOD MOON");
+		case EDHNightEvent::Fog:       return TEXT("FOG NIGHT");
+		case EDHNightEvent::Swarm:     return TEXT("THE SWARM");
+		case EDHNightEvent::Toxic:     return TEXT("TOXIC NIGHT");
+		default:                       return TEXT("");
+		}
+	}
+
+	FString NightEventText(EDHNightEvent Event)
+	{
+		switch (Event)
+		{
+		case EDHNightEvent::BloodMoon: return TEXT("A bigger, faster horde tonight. Every kill pays double.");
+		case EDHNightEvent::Fog:       return TEXT("Thick fog rolls in. You will see them late - listen.");
+		case EDHNightEvent::Swarm:     return TEXT("Only runners and leapers, but twice as many. Kills pay +50%.");
+		case EDHNightEvent::Toxic:     return TEXT("Spitters and bloaters everywhere. Keep moving, stay out of the acid.");
+		default:                       return TEXT("");
+		}
+	}
+
+	FString ContractText(const FDHContract& C)
+	{
+		switch (C.Kind)
+		{
+		case EDHContractKind::Kills:          return FString::Printf(TEXT("Kill %d infected"), C.Goal);
+		case EDHContractKind::Headshots:      return FString::Printf(TEXT("Get %d headshot kills"), C.Goal);
+		case EDHContractKind::KillType:       return FString::Printf(TEXT("Kill %d %ss"), C.Goal, GetZombie((EDHZombieType)C.Param).Name);
+		case EDHContractKind::WeaponKills:    return FString::Printf(TEXT("Kill %d with the %s"), C.Goal, GetWeapon((EDHWeaponId)C.Param).Name);
+		case EDHContractKind::ExplosiveKills: return FString::Printf(TEXT("Kill %d with explosives"), C.Goal);
+		case EDHContractKind::MeleeKills:     return FString::Printf(TEXT("Kill %d with melee"), C.Goal);
+		case EDHContractKind::LootContainers: return FString::Printf(TEXT("Search %d containers"), C.Goal);
+		default:                              return TEXT("?");
 		}
 	}
 

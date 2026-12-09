@@ -127,6 +127,14 @@ public:
 	/** Supplies dropped by the infected, cash, level up. */
 	UPROPERTY(Config, EditAnywhere, Category = "Gameplay") TSoftObjectPtr<USoundBase> PickupSound;
 	UPROPERTY(Config, EditAnywhere, Category = "Gameplay") TSoftObjectPtr<USoundBase> LevelUpSound;
+	/** Sentry turret: gun on top (skeletal, points along +Y like the template guns), a box beside it, its shot. */
+	UPROPERTY(Config, EditAnywhere, Category = "Gameplay") TSoftObjectPtr<USkeletalMesh> TurretGunMesh;
+	UPROPERTY(Config, EditAnywhere, Category = "Gameplay") TSoftObjectPtr<UStaticMesh> TurretAmmoMesh;
+	UPROPERTY(Config, EditAnywhere, Category = "Gameplay") TSoftObjectPtr<USoundBase> TurretFireSound;
+	/** Placing a claymore or turret. */
+	UPROPERTY(Config, EditAnywhere, Category = "Gameplay") TSoftObjectPtr<USoundBase> DeploySound;
+	/** Red barrels on the streets that blow up when shot. */
+	UPROPERTY(Config, EditAnywhere, Category = "Gameplay") TSoftObjectPtr<UStaticMesh> ExplosiveBarrelMesh;
 
 	// ---------- UI ----------
 	UPROPERTY(Config, EditAnywhere, Category = "UI") TSoftObjectPtr<USoundBase> MenuMusic;

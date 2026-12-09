@@ -107,6 +107,7 @@ void ADHZombie::BeginPlay()
 	Super::BeginPlay();
 	NextThinkTime = GetWorld()->GetTimeSeconds() + FMath::FRandRange(0.f, 0.3f);
 	NextSpecialTime = GetWorld()->GetTimeSeconds() + FMath::FRandRange(2.f, 5.f);
+	NextSummonTime = GetWorld()->GetTimeSeconds() + FMath::FRandRange(7.f, 10.f); // the matriarch shows herself before calling help
 	WanderDir = FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), 0.f).GetSafeNormal();
 	AnimTime = FMath::FRandRange(0.f, 10.f);
 	if (HasAuthority())
@@ -129,7 +130,7 @@ void ADHZombie::Init(EDHZombieType InType, bool bInHorde, int32 Night)
 	Health = Def.Health * (1.f + 0.12f * NightScale);
 	Damage = Def.Damage * (1.f + 0.06f * NightScale);
 	MoveSpeed = FMath::FRandRange(Def.SpeedMin, Def.SpeedMax);
-	if (Type == EDHZombieType::Boss)
+	if (IsBoss())
 	{
 		// tougher with more survivors
 		int32 Players = 0;
@@ -153,6 +154,7 @@ void ADHZombie::ApplyVisuals()
 	FVector Scale(Def.Scale);
 	if (Type == EDHZombieType::Bloater)  Scale *= FVector(1.25f, 1.25f, 0.95f);
 	if (Type == EDHZombieType::Screamer) Scale *= FVector(0.85f, 0.85f, 1.1f);
+	if (Type == EDHZombieType::Leaper)   Scale *= FVector(0.8f, 0.8f, 1.f);
 	SetActorScale3D(Scale);
 
 	// glow: bloater belly, spitter mouth, boss eyes
@@ -164,6 +166,7 @@ void ADHZombie::ApplyVisuals()
 	case EDHZombieType::Spitter: GlowColor = FLinearColor(0.5f, 1.f, 0.1f);  GlowPower = 1200.f; break;
 	case EDHZombieType::Boss:    GlowColor = FLinearColor(1.f, 0.08f, 0.05f); GlowPower = 4000.f; break;
 	case EDHZombieType::Screamer:GlowColor = FLinearColor(0.7f, 0.8f, 1.f);  GlowPower = 600.f; break;
+	case EDHZombieType::Matriarch:GlowColor = FLinearColor(0.7f, 0.2f, 1.f); GlowPower = 4000.f; break;
 	default: break;
 	}
 	Glow->SetLightColor(GlowColor);
@@ -236,9 +239,9 @@ float ADHZombie::CurrentSpeed() const
 void ADHZombie::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (bDead)
+	if (bDead || CustomTimeDilation <= 0.f)
 	{
-		return;
+		return; // dead, or frozen for a test
 	}
 	const float Now = GetWorld()->GetTimeSeconds();
 
@@ -285,6 +288,7 @@ void ADHZombie::Tick(float DeltaSeconds)
 		{
 			GS->BossHealth = GetHealthPct();
 			GS->bBossAlive = true;
+			GS->BossType = Type;
 		}
 	}
 
@@ -314,6 +318,16 @@ void ADHZombie::Tick(float DeltaSeconds)
 		ChargeUntil = Now;
 		UGameplayStatics::ApplyDamage(T, Damage * 0.9f, GetController(), this, UDHBlastDamage::StaticClass());
 		T->LaunchCharacter((T->GetActorLocation() - GetActorLocation()).GetSafeNormal2D() * 900.f + FVector(0.f, 0.f, 400.f), true, true);
+		MulticastAttackFX();
+	}
+	// Leaper: lands on you
+	if (Now < LeapUntil && !bLeapHit && T && !T->bDead && FVector::Dist(T->GetActorLocation(), GetActorLocation()) < 170.f)
+	{
+		bLeapHit = true;
+		NextAttackTime = Now + 0.8f;
+		UGameplayStatics::ApplyDamage(T, Damage * 1.6f, GetController(), this, UDamageType::StaticClass());
+		T->LaunchCharacter((T->GetActorLocation() - GetActorLocation()).GetSafeNormal2D() * 350.f + FVector(0.f, 0.f, 150.f), true, true);
+		if (FMath::FRand() < 0.4f) T->Survival->bBleeding = true;
 		MulticastAttackFX();
 	}
 
@@ -605,6 +619,96 @@ void ADHZombie::ThinkSpecial(float Now, float Dist, bool bSees, FVector& Desired
 		}
 		break;
 	}
+	case EDHZombieType::Leaper:
+	{
+		// zig-zags in, then jumps at you from a few meters away
+		if (Dist > 900.f && Dist < 2500.f)
+		{
+			const float Side = FMath::Sin(Now * 2.2f + AnimTime) * 0.6f;
+			Desired = (ToTarget + ToTarget.RotateAngleAxis(90.f, FVector::UpVector) * Side).GetSafeNormal2D();
+		}
+		if (bSees && Dist > 320.f && Dist < 1000.f && Now >= NextSpecialTime && Now >= LeapUntil && GetCharacterMovement()->IsMovingOnGround())
+		{
+			NextSpecialTime = Now + FMath::FRandRange(3.f, 4.5f);
+			HoldUntil = Now + 0.35f; // crouch before the jump
+			SetActorRotation(FRotator(0.f, ToTarget.Rotation().Yaw, 0.f));
+			MulticastAttackFX();
+			TWeakObjectPtr<ADHZombie> WeakThis = this;
+			FTimerHandle Handle;
+			GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [WeakThis]()
+			{
+				ADHZombie* Z = WeakThis.Get();
+				ADHCharacter* Prey = Z ? Z->Target.Get() : nullptr;
+				if (Z && !Z->bDead && Prey && !Prey->bDead)
+				{
+					const FVector To = Prey->GetActorLocation() - Z->GetActorLocation();
+					Z->Leap(To.GetSafeNormal2D(), To.Size2D());
+				}
+			}), 0.35f, false);
+		}
+		break;
+	}
+	case EDHZombieType::Matriarch:
+	{
+		// keeps 9-16 m away, lobs acid volleys, calls runners, shoves you off when you get close
+		if (Dist < 900.f)
+		{
+			Desired = (-ToTarget + ToTarget.RotateAngleAxis(90.f, FVector::UpVector) * 0.5f).GetSafeNormal2D();
+		}
+		else if (Dist < 1600.f && bSees)
+		{
+			Desired = ToTarget.RotateAngleAxis(90.f, FVector::UpVector) * 0.4f;
+		}
+		if (Dist < 450.f && Now >= NextSpecialTime)
+		{
+			NextSpecialTime = Now + 5.f;
+			HoldUntil = Now + 0.6f;
+			MulticastAttackFX();
+			ADHExplosion::Explode(GetWorld(), GetActorLocation() - FVector(0.f, 0.f, 80.f * GetActorScale3D().Z), 550.f, Damage * 0.6f, GetController(), this, EDHBlast::Bile, 2.f, false);
+			break;
+		}
+		if (Now >= NextSummonTime && Dist < 3500.f)
+		{
+			NextSummonTime = Now + 15.f;
+			HoldUntil = Now + 1.2f;
+			MulticastScream();
+			if (ADHHordeDirector* Director = ADHHordeDirector::Get(this))
+			{
+				for (int32 i = 0; i < 5; ++i)
+				{
+					const float Angle = i * (2.f * PI / 5.f);
+					const FVector Spot = GetActorLocation() + FVector(FMath::Cos(Angle) * 350.f, FMath::Sin(Angle) * 350.f, 20.f);
+					if (ADHZombie* Child = Director->SpawnZombie(Spot, true, i == 0 ? EDHZombieType::Leaper : EDHZombieType::Runner))
+					{
+						Child->Target = T;
+						Child->Enrage(10.f);
+					}
+				}
+			}
+			break;
+		}
+		if (bSees && Dist < 2600.f && Now >= NextSpecialTime)
+		{
+			NextSpecialTime = Now + FMath::FRandRange(2.6f, 3.4f);
+			HoldUntil = Now + 0.7f;
+			SetActorRotation(FRotator(0.f, ToTarget.Rotation().Yaw, 0.f));
+			const FVector Start = GetActorLocation() + FVector(0.f, 0.f, 70.f * GetActorScale3D().Z) + ToTarget * 60.f;
+			for (int32 i = -1; i <= 1; ++i)
+			{
+				// a fan of three globs around where you are going
+				const FVector Lead = T->GetVelocity() * FMath::Clamp(Dist / 1500.f, 0.f, 1.2f) * 0.6f;
+				const FVector Aim = T->GetActorLocation() + Lead - FVector(0.f, 0.f, 40.f) + ToTarget.RotateAngleAxis(90.f, FVector::UpVector) * (i * 260.f);
+				FVector Velocity;
+				if (!UGameplayStatics::SuggestProjectileVelocity_CustomArc(this, Velocity, Start, Aim, GetWorld()->GetGravityZ(), 0.4f))
+				{
+					Velocity = (Aim - Start).GetSafeNormal() * 1500.f + FVector(0.f, 0.f, 450.f);
+				}
+				ADHProjectile::Launch(GetWorld(), EDHProjectile::Acid, Start, Velocity, this, GetController());
+			}
+			MulticastAttackFX();
+		}
+		break;
+	}
 	case EDHZombieType::Boss:
 	{
 		if (Now < NextSpecialTime || Now < ChargeUntil)
@@ -644,6 +748,16 @@ void ADHZombie::ThinkSpecial(float Now, float Dist, bool bSees, FVector& Desired
 	default:
 		break;
 	}
+}
+
+void ADHZombie::Leap(const FVector& ToTarget, float Dist)
+{
+	// flat, fast jump that reaches about where the target stands
+	const float Flight = 0.55f;
+	const FVector Velocity = ToTarget * FMath::Clamp(Dist / Flight, 600.f, 1700.f) + FVector(0.f, 0.f, 380.f);
+	LaunchCharacter(Velocity, true, true);
+	LeapUntil = GetWorld()->GetTimeSeconds() + 0.9f;
+	bLeapHit = false;
 }
 
 void ADHZombie::Enrage(float Seconds)
@@ -740,6 +854,15 @@ float ADHZombie::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 	Health -= Applied;
 	bLastHitHead = bHead;
 	bLastHitMelee = DamageEvent.DamageTypeClass == UDHMeleeDamage::StaticClass();
+	bLastHitBlast = bBlast;
+	LastHitWeapon = EDHWeaponId::None;
+	if (!bLastHitMelee && !bBlast)
+	{
+		if (const ADHCharacter* Shooter = Cast<ADHCharacter>(DamageCauser))
+		{
+			LastHitWeapon = Shooter->GetActiveWeaponId();
+		}
+	}
 
 	// heavy hits make the small ones stumble
 	if (Applied >= 20.f && Type != EDHZombieType::Brute && !IsBoss())
@@ -821,7 +944,7 @@ void ADHZombie::Die(AController* Killer)
 
 	if (ADHGameMode* GM = GetWorld()->GetAuthGameMode<ADHGameMode>())
 	{
-		GM->OnZombieKilled(Killer, Type, bLastHitHead, bLastHitMelee);
+		GM->OnZombieKilled(Killer, Type, bLastHitHead, bLastHitMelee, bLastHitBlast, LastHitWeapon, bHorde);
 	}
 	// small chance to drop building scrap directly into the killer's pockets
 	if (Killer)

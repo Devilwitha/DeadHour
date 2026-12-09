@@ -43,6 +43,7 @@ public:
 	UFUNCTION(Client, Reliable) void ClientLevelUp(int32 NewLevel);
 	UFUNCTION(Client, Unreliable) void ClientPickup(const FString& Text, FLinearColor Color);
 	UFUNCTION(Client, Unreliable) void ClientReward(int32 Cash, int32 XP, bool bHead);
+	UFUNCTION(Client, Reliable) void ClientContractDone(const FString& Text, int32 Cash, int32 XP);
 	/** Solo run is over: stats screen, best run saved. */
 	UFUNCTION(Client, Reliable) void ClientGameOver();
 	UFUNCTION(Server, Reliable) void ServerChoosePerk(int32 Index);
