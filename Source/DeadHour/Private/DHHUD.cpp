@@ -15,6 +15,9 @@
 
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "Engine/Texture2D.h"
+#include "CanvasItem.h"
+#include "Misc/App.h"
 #include "Engine/Font.h"
 #include "Engine/World.h"
 
@@ -42,6 +45,50 @@ void ADHHUD::DrawCenteredText(const FString& Text, float X, float Y, const FLine
 	DrawText(Text, Color, X - TW * 0.5f, Y - TH * 0.5f, Font, Scale);
 }
 
+void ADHHUD::DrawDisc(const FVector2D& Center, float Radius, const FLinearColor& Color)
+{
+	if (Canvas && Canvas->DefaultTexture)
+	{
+		FCanvasNGonItem Disc(Center, FVector2D(Radius, Radius), 32, Canvas->DefaultTexture->GetResource(), Color);
+		Disc.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Disc);
+	}
+}
+
+void ADHHUD::DrawRing(const FVector2D& Center, float Radius, const FLinearColor& Color, float Thickness)
+{
+	const int32 Segments = 32;
+	for (int32 i = 0; i < Segments; ++i)
+	{
+		const float A0 = 2.f * PI * i / Segments, A1 = 2.f * PI * (i + 1) / Segments;
+		DrawLine(Center.X + FMath::Cos(A0) * Radius, Center.Y + FMath::Sin(A0) * Radius, Center.X + FMath::Cos(A1) * Radius, Center.Y + FMath::Sin(A1) * Radius, Color, Thickness);
+	}
+}
+
+void ADHHUD::DrawFrame(float X, float Y, float BW, float BH, const FLinearColor& Color, float Thickness)
+{
+	DrawLine(X, Y, X + BW, Y, Color, Thickness);
+	DrawLine(X, Y + BH, X + BW, Y + BH, Color, Thickness);
+	DrawLine(X, Y, X, Y + BH, Color, Thickness);
+	DrawLine(X + BW, Y, X + BW, Y + BH, Color, Thickness);
+}
+
+FString ADHHUD::Key(const TCHAR* KeyName) const
+{
+	return bTouchLayout ? FString() : FString::Printf(TEXT("[%s] "), KeyName);
+}
+
+void ADHHUD::DrawFps(float W, float S)
+{
+	const float Delta = (float)FApp::GetDeltaTime();
+	if (Delta > 0.f)
+	{
+		FpsAverage = FpsAverage <= 0.f ? 1.f / Delta : FMath::Lerp(FpsAverage, 1.f / Delta, 0.05f);
+	}
+	const FLinearColor Col = FpsAverage >= 50.f ? FLinearColor(0.5f, 1.f, 0.5f) : (FpsAverage >= 28.f ? FLinearColor(1.f, 0.85f, 0.3f) : FLinearColor(1.f, 0.35f, 0.3f));
+	DrawText(FString::Printf(TEXT("%d FPS"), FMath::RoundToInt(FpsAverage)), Col, W * 0.5f + 270.f * S, 14.f * S, GEngine->GetSmallFont(), 1.1f * S);
+}
+
 void ADHHUD::DrawBar(float X, float Y, float BW, float BH, float Pct, const FLinearColor& Color, const FString& Label, float S)
 {
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.55f), X, Y, BW, BH);
@@ -59,9 +106,12 @@ void ADHHUD::DrawHUD()
 
 	const float W = Canvas->ClipX;
 	const float H = Canvas->ClipY;
-	const float S = H / 1080.f;
+	// layout is in 1080-tall units; the HUD size option (bigger by default on phones) scales text and panels
+	const float S0 = H / 1080.f;
+	const float S = S0 * FDHUserSettings::Get().HudScale;
 
 	ADHPlayerController* PC = Cast<ADHPlayerController>(GetOwningPlayerController());
+	bTouchLayout = PC && PC->ShouldShowTouchControls();
 	ADHCharacter* C = Cast<ADHCharacter>(GetOwningPawn());
 	ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
 	const float Now = GetWorld()->GetTimeSeconds();
@@ -97,7 +147,7 @@ void ADHHUD::DrawHUD()
 		if (C->IsWeaponEditorOpen())
 		{
 			DrawVitals(C, W, H, S);
-			DrawWeaponEditor(C, W, H, S);
+			DrawWeaponEditor(C, W, H, FMath::Min(S, S0 * 1.2f));
 		}
 		else
 		{
@@ -124,14 +174,18 @@ void ADHHUD::DrawHUD()
 	{
 		DrawBanner(PC, W, H, S);
 		DrawMessages(PC, W, H, S);
-		if (PC->ShouldShowTouchControls())
+		if (bTouchLayout)
 		{
-			DrawTouchButtons(C, W, H, S);
+			DrawTouchButtons(C, W, H, S0); // buttons have their own size option
 		}
 		else
 		{
 			TouchButtons.Reset();
 		}
+	}
+	if (FDHUserSettings::Get().bShowFps)
+	{
+		DrawFps(W, S);
 	}
 }
 
@@ -293,6 +347,64 @@ void ADHHUD::DrawHitMarker(ADHPlayerController* PC, float W, float H, float S)
 void ADHHUD::DrawVitals(ADHCharacter* C, float W, float H, float S)
 {
 	const UDHSurvivalComponent* V = C->Survival;
+	const ADHPlayerState* CPS = C->GetPlayerState<ADHPlayerState>();
+	auto DrawContracts = [this, CPS, S](float CX, float CY)
+	{
+		if (!CPS || CPS->Contracts.Num() == 0)
+		{
+			return;
+		}
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.35f), CX - 10.f * S, CY - 4.f * S, 380.f * S, (24.f + 21.f * CPS->Contracts.Num()) * S);
+		DrawText(TEXT("CONTRACTS"), FLinearColor(1.f, 0.82f, 0.3f), CX, CY, GEngine->GetSmallFont(), 1.1f * S);
+		CY += 21.f * S;
+		for (const FDHContract& Con : CPS->Contracts)
+		{
+			const bool bDone = Con.IsDone();
+			const FString Line = bDone
+				? FString::Printf(TEXT("DONE  %s"), *DHData::ContractText(Con))
+				: FString::Printf(TEXT("%s   %d/%d   +$%d"), *DHData::ContractText(Con), Con.Progress, Con.Goal, Con.RewardCash);
+			DrawText(Line, bDone ? FLinearColor(0.45f, 1.f, 0.5f, 0.8f) : FLinearColor(0.92f, 0.92f, 0.92f), CX, CY, GEngine->GetSmallFont(), 1.05f * S);
+			CY += 21.f * S;
+		}
+	};
+
+	if (bTouchLayout)
+	{
+		// phones: a compact column under money and level, the move stick needs the bottom left
+		const float X = 24.f * S;
+		float Y = 138.f * S;
+		const float BW = 290.f * S;
+		if (V->Armor > 0.f)
+		{
+			DrawBar(X, Y, BW, 16.f * S, V->Armor / 100.f, FLinearColor(0.25f, 0.55f, 0.95f), FString::Printf(TEXT("ARMOR %d"), FMath::CeilToInt(V->Armor)), S * 0.8f);
+			Y += 19.f * S;
+		}
+		DrawBar(X, Y, BW, 24.f * S, V->Health / FMath::Max(1.f, V->MaxHealthRep), FLinearColor(0.75f, 0.1f, 0.1f), FString::Printf(TEXT("HEALTH %d / %d"), FMath::CeilToInt(V->Health), FMath::RoundToInt(V->MaxHealthRep)), S);
+		Y += 27.f * S;
+		const float Half = (BW - 6.f * S) * 0.5f;
+		DrawBar(X, Y, Half, 18.f * S, V->Hunger / 100.f, FLinearColor(0.75f, 0.5f, 0.1f), TEXT("FOOD"), S * 0.85f);
+		DrawBar(X + Half + 6.f * S, Y, Half, 18.f * S, V->Thirst / 100.f, FLinearColor(0.15f, 0.45f, 0.85f), TEXT("WATER"), S * 0.85f);
+		Y += 21.f * S;
+		DrawBar(X, Y, BW, 8.f * S, V->Stamina / 100.f, FLinearColor(0.85f, 0.85f, 0.85f), TEXT(""), S);
+		Y += 14.f * S;
+		FString Status;
+		if (V->bBleeding) Status += TEXT("BLEEDING - HEAL   ");
+		if (V->bInfected) Status += TEXT("INFECTED - CURE");
+		if (!Status.IsEmpty())
+		{
+			DrawText(Status, FLinearColor(1.f, 0.3f, 0.2f), X, Y, GEngine->GetSmallFont(), 1.05f * S);
+			Y += 20.f * S;
+		}
+		const UDHInventoryComponent* Inv = C->Inventory;
+		FString Stock = FString::Printf(TEXT("Wood %d   Scrap %d"), Inv->GetCount(EDHItem::Wood), Inv->GetCount(EDHItem::Scrap));
+		if (Inv->GetCount(EDHItem::Claymore) > 0) Stock += FString::Printf(TEXT("   Claymore %d"), Inv->GetCount(EDHItem::Claymore));
+		if (Inv->GetCount(EDHItem::Turret) > 0)   Stock += FString::Printf(TEXT("   Turret %d"), Inv->GetCount(EDHItem::Turret));
+		DrawText(Stock, FLinearColor(0.85f, 0.85f, 0.85f), X, Y, GEngine->GetSmallFont(), 1.f * S);
+		Y += 26.f * S;
+		DrawContracts(X, Y);
+		return;
+	}
+
 	const float X = 24.f * S;
 	float Y = H - 170.f * S;
 	const float BW = 300.f * S, BH = 26.f * S, Pad = 32.f * S;
@@ -326,64 +438,69 @@ void ADHHUD::DrawVitals(ADHCharacter* C, float W, float H, float S)
 	if (!Deploy.IsEmpty())                    Deploy += TEXT("  [B]");
 	DrawText(InvLine + Deploy, FLinearColor(0.9f, 0.9f, 0.9f), X, H - 36.f * S, GEngine->GetSmallFont(), 1.1f * S);
 
-	if (const ADHPlayerState* PS = C->GetPlayerState<ADHPlayerState>())
+	if (CPS)
 	{
-		DrawText(FString::Printf(TEXT("Players killed %d   Infected killed %d   Nights survived %d"), PS->PlayerKills, PS->ZombieKills, PS->NightsSurvived),
+		DrawText(FString::Printf(TEXT("Players killed %d   Infected killed %d   Nights survived %d"), CPS->PlayerKills, CPS->ZombieKills, CPS->NightsSurvived),
 			FLinearColor(0.8f, 0.8f, 0.8f), X, 150.f * S, GEngine->GetSmallFont(), 1.1f * S);
-		// today's contracts
-		if (PS->Contracts.Num() > 0)
-		{
-			float CY = 178.f * S;
-			DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.35f), X - 10.f * S, CY - 4.f * S, 380.f * S, (24.f + 21.f * PS->Contracts.Num()) * S);
-			DrawText(TEXT("CONTRACTS"), FLinearColor(1.f, 0.82f, 0.3f), X, CY, GEngine->GetSmallFont(), 1.1f * S);
-			CY += 21.f * S;
-			for (const FDHContract& Con : PS->Contracts)
-			{
-				const bool bDone = Con.IsDone();
-				const FString Line = bDone
-					? FString::Printf(TEXT("DONE  %s"), *DHData::ContractText(Con))
-					: FString::Printf(TEXT("%s   %d/%d   +$%d"), *DHData::ContractText(Con), Con.Progress, Con.Goal, Con.RewardCash);
-				DrawText(Line, bDone ? FLinearColor(0.45f, 1.f, 0.5f, 0.8f) : FLinearColor(0.92f, 0.92f, 0.92f), X, CY, GEngine->GetSmallFont(), 1.05f * S);
-				CY += 21.f * S;
-			}
-		}
+		DrawContracts(X, 178.f * S); // today's contracts
 	}
 }
 
 void ADHHUD::DrawWeaponInfo(ADHCharacter* C, float W, float H, float S)
 {
 	const FDHWeaponDef& Wpn = C->CurrentWeapon();
-	const float X = W - 330.f * S;
-	const float Y = H - 150.f * S;
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f), X - 10.f * S, Y - 10.f * S, 320.f * S, 130.f * S);
-	if (Wpn.Id == EDHWeaponId::None)
-	{
-		DrawText(TEXT("UNARMED  [V] melee"), FLinearColor::White, X, Y, GEngine->GetMediumFont(), 1.4f * S);
-		return;
-	}
 	const int32 Mag = C->CurrentMag();
 	const FLinearColor MagCol = Mag == 0 ? FLinearColor(1.f, 0.2f, 0.2f) : (Mag <= Wpn.MagSize / 4 ? FLinearColor(1.f, 0.7f, 0.2f) : FLinearColor::White);
-	DrawText(FString::Printf(TEXT("%d"), Mag), MagCol, X, Y, GEngine->GetLargeFont(), 2.4f * S);
-	DrawText(FString::Printf(TEXT("/ %d"), C->ReserveAmmo()), FLinearColor(0.8f, 0.8f, 0.8f), X + 110.f * S, Y + 22.f * S, GEngine->GetMediumFont(), 1.5f * S);
 	const FDHWeaponMods& M = C->GetInstalledMods();
 	const FString WeapName = M.Tier > 0 ? FString::Printf(TEXT("%s  %s"), *FString(Wpn.Name).ToUpper(), *DHData::TierName(M.Tier).ToUpper()) : FString(Wpn.Name).ToUpper();
-	DrawText(WeapName, M.Tier > 0 ? FLinearColor(1.f, 0.85f, 0.35f) : FLinearColor::White, X, Y + 70.f * S, GEngine->GetMediumFont(), 1.3f * S);
 	const int32 Nades = C->GrenadeCount();
-	DrawText(FString::Printf(TEXT("[G] FRAG x%d"), Nades), Nades > 0 ? FLinearColor(0.75f, 0.95f, 0.6f) : FLinearColor(0.5f, 0.5f, 0.5f), X + 190.f * S, Y + 6.f * S, GEngine->GetSmallFont(), 1.1f * S);
 
-	TArray<FString> Parts;
-	for (int32 i = 0; i < (int32)EDHModSlot::Skin; ++i)
+	if (bTouchLayout)
 	{
-		if (M.Get((EDHModSlot)i) != 0) Parts.Add(DHData::ModChoiceName((EDHModSlot)i, M.Get((EDHModSlot)i)));
+		// phones: compact box top right, left of the pause button
+		const float BoxW = 250.f * S, BoxH = 96.f * S;
+		const float X = W - BoxW - 112.f * (H / 1080.f) * FDHUserSettings::Get().ButtonScale;
+		const float Y = 12.f * S;
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f), X, Y, BoxW, BoxH);
+		if (Wpn.Id == EDHWeaponId::None)
+		{
+			DrawText(TEXT("UNARMED"), FLinearColor::White, X + 10.f * S, Y + 30.f * S, GEngine->GetMediumFont(), 1.3f * S);
+			return;
+		}
+		DrawText(FString::Printf(TEXT("%d"), Mag), MagCol, X + 10.f * S, Y + 2.f * S, GEngine->GetLargeFont(), 2.f * S);
+		DrawText(FString::Printf(TEXT("/ %d"), C->ReserveAmmo()), FLinearColor(0.8f, 0.8f, 0.8f), X + 96.f * S, Y + 18.f * S, GEngine->GetMediumFont(), 1.3f * S);
+		DrawText(FString::Printf(TEXT("FRAG x%d"), Nades), Nades > 0 ? FLinearColor(0.75f, 0.95f, 0.6f) : FLinearColor(0.5f, 0.5f, 0.5f), X + 170.f * S, Y + 8.f * S, GEngine->GetSmallFont(), 1.f * S);
+		DrawText(WeapName, M.Tier > 0 ? FLinearColor(1.f, 0.85f, 0.35f) : FLinearColor::White, X + 10.f * S, Y + 64.f * S, GEngine->GetMediumFont(), 1.1f * S);
 	}
-	if (Parts.Num() > 0)
+	else
 	{
-		DrawText(FString::Join(Parts, TEXT(" + ")), FLinearColor(0.95f, 0.7f, 0.3f), X, Y - 30.f * S, GEngine->GetSmallFont(), 1.0f * S);
-	}
+		const float X = W - 330.f * S;
+		const float Y = H - 150.f * S;
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f), X - 10.f * S, Y - 10.f * S, 320.f * S, 130.f * S);
+		if (Wpn.Id == EDHWeaponId::None)
+		{
+			DrawText(TEXT("UNARMED  [V] melee"), FLinearColor::White, X, Y, GEngine->GetMediumFont(), 1.4f * S);
+			return;
+		}
+		DrawText(FString::Printf(TEXT("%d"), Mag), MagCol, X, Y, GEngine->GetLargeFont(), 2.4f * S);
+		DrawText(FString::Printf(TEXT("/ %d"), C->ReserveAmmo()), FLinearColor(0.8f, 0.8f, 0.8f), X + 110.f * S, Y + 22.f * S, GEngine->GetMediumFont(), 1.5f * S);
+		DrawText(WeapName, M.Tier > 0 ? FLinearColor(1.f, 0.85f, 0.35f) : FLinearColor::White, X, Y + 70.f * S, GEngine->GetMediumFont(), 1.3f * S);
+		DrawText(FString::Printf(TEXT("[G] FRAG x%d"), Nades), Nades > 0 ? FLinearColor(0.75f, 0.95f, 0.6f) : FLinearColor(0.5f, 0.5f, 0.5f), X + 190.f * S, Y + 6.f * S, GEngine->GetSmallFont(), 1.1f * S);
 
-	const FString SlotLine = FString::Printf(TEXT("[1] %s   [2] %s"),
-		DHData::GetWeapon(C->Slots[0]).Name, DHData::GetWeapon(C->Slots[1]).Name);
-	DrawText(SlotLine, FLinearColor(0.7f, 0.7f, 0.7f), X, Y + 98.f * S, GEngine->GetSmallFont(), 1.0f * S);
+		TArray<FString> Parts;
+		for (int32 i = 0; i < (int32)EDHModSlot::Skin; ++i)
+		{
+			if (M.Get((EDHModSlot)i) != 0) Parts.Add(DHData::ModChoiceName((EDHModSlot)i, M.Get((EDHModSlot)i)));
+		}
+		if (Parts.Num() > 0)
+		{
+			DrawText(FString::Join(Parts, TEXT(" + ")), FLinearColor(0.95f, 0.7f, 0.3f), X, Y - 30.f * S, GEngine->GetSmallFont(), 1.0f * S);
+		}
+
+		const FString SlotLine = FString::Printf(TEXT("[1] %s   [2] %s"),
+			DHData::GetWeapon(C->Slots[0]).Name, DHData::GetWeapon(C->Slots[1]).Name);
+		DrawText(SlotLine, FLinearColor(0.7f, 0.7f, 0.7f), X, Y + 98.f * S, GEngine->GetSmallFont(), 1.0f * S);
+	}
 
 	if (C->bReloading)
 	{
@@ -394,7 +511,7 @@ void ADHHUD::DrawWeaponInfo(ADHCharacter* C, float W, float H, float S)
 	}
 	else if (Mag == 0)
 	{
-		DrawCenteredText(C->ReserveAmmo() > 0 ? TEXT("[R] RELOAD") : TEXT("NO AMMO"), W * 0.5f, H * 0.5f + 50.f * S, FLinearColor(1.f, 0.3f, 0.3f), 1.2f * S);
+		DrawCenteredText(C->ReserveAmmo() > 0 ? Key(TEXT("R")) + TEXT("RELOAD") : FString(TEXT("NO AMMO")), W * 0.5f, H * 0.5f + 50.f * S, FLinearColor(1.f, 0.3f, 0.3f), 1.2f * S);
 	}
 }
 
@@ -402,31 +519,31 @@ void ADHHUD::DrawPrompts(ADHCharacter* C, float W, float H, float S)
 {
 	if (C->GetFocusedBench())
 	{
-		DrawCenteredText(TEXT("[F] Weapon workbench - attachments and upgrades"), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(1.f, 0.75f, 0.35f), 1.3f * S);
+		DrawCenteredText(Key(TEXT("F")) + TEXT("Weapon workbench - attachments and upgrades"), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(1.f, 0.75f, 0.35f), 1.3f * S);
 	}
 	else if (const ADHBuildable* Turret = C->GetFocusedTurret())
 	{
-		DrawCenteredText(FString::Printf(TEXT("[F] Reload turret with 5.56 ammo   (%d/%d)"), Turret->Ammo, Turret->MaxAmmo), W * 0.5f, H * 0.5f + 90.f * S,
+		DrawCenteredText(Key(TEXT("F")) + FString::Printf(TEXT("Reload turret with 5.56 ammo   (%d/%d)"), Turret->Ammo, Turret->MaxAmmo), W * 0.5f, H * 0.5f + 90.f * S,
 			Turret->Ammo > 0 ? FLinearColor(0.6f, 0.9f, 1.f) : FLinearColor(1.f, 0.45f, 0.35f), 1.3f * S);
 	}
 	else if (C->GetFocusedTrader())
 	{
-		DrawCenteredText(TEXT("[F] Trader - buy ammo, grenades, armor and guns"), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(0.45f, 1.f, 0.5f), 1.3f * S);
+		DrawCenteredText(Key(TEXT("F")) + TEXT("Trader - buy ammo, grenades, armor and guns"), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(0.45f, 1.f, 0.5f), 1.3f * S);
 	}
 	else if (ADHLootContainer* Loot = C->GetFocusedLoot())
 	{
-		DrawCenteredText(FString::Printf(TEXT("[F] Search %s"), *Loot->GetLabel()), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(1.f, 0.9f, 0.5f), 1.3f * S);
+		DrawCenteredText(Key(TEXT("F")) + FString::Printf(TEXT("Search %s"), *Loot->GetLabel()), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(1.f, 0.9f, 0.5f), 1.3f * S);
 	}
 	// skip the wait
 	const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
 	const ADHPlayerState* PS = C->GetPlayerState<ADHPlayerState>();
-	if (GS && PS && !C->IsBuildMode() && (GS->Phase == EDHPhase::Day || GS->Phase == EDHPhase::Dusk))
+	if (GS && PS && !C->IsBuildMode() && (GS->Phase == EDHPhase::Day || GS->Phase == EDHPhase::Dusk) && (!bTouchLayout || PS->bReady))
 	{
 		const FString Next = GS->Phase == EDHPhase::Day ? TEXT("dusk") : TEXT("the horde");
 		const FString Line = PS->bReady
 			? FString::Printf(TEXT("READY - waiting for others (%d/%d)   [N] cancel"), GS->ReadyCount, FMath::Max(1, GS->LivingPlayers))
 			: FString::Printf(TEXT("[N] Ready - skip to %s"), *Next);
-		DrawCenteredText(Line, W * 0.5f, H - 28.f * S, PS->bReady ? FLinearColor(0.5f, 1.f, 0.5f) : FLinearColor(0.85f, 0.85f, 0.85f, 0.8f), 1.1f * S);
+		DrawCenteredText(Line, W * 0.5f, bTouchLayout ? H - 140.f * (H / 1080.f) : H - 28.f * S, PS->bReady ? FLinearColor(0.5f, 1.f, 0.5f) : FLinearColor(0.85f, 0.85f, 0.85f, 0.8f), 1.1f * S);
 	}
 	if (C->IsBuildMode())
 	{
@@ -434,17 +551,21 @@ void ADHHUD::DrawPrompts(ADHCharacter* C, float W, float H, float S)
 		const FString Cost = Def.CostItem != EDHItem::None
 			? FString::Printf(TEXT("you have %d - trader"), C->Inventory->GetCount(Def.CostItem))
 			: FString::Printf(TEXT("Wood %d, Scrap %d"), Def.Wood, Def.Scrap);
-		const FString Line = FString::Printf(TEXT("BUILD: %s  (%s)   [LMB] place  [E] next piece  [Q] rotate  [B] exit"), Def.Name, *Cost);
-		DrawCenteredText(Line, W * 0.5f, H - 210.f * S, C->IsBuildPlacementValid() ? FLinearColor(0.5f, 1.f, 0.5f) : FLinearColor(1.f, 0.5f, 0.4f), 1.2f * S);
+		const FString Line = bTouchLayout
+			? FString::Printf(TEXT("BUILD: %s  (%s)   PLACE / NEXT / ROT, BUILD to exit"), Def.Name, *Cost)
+			: FString::Printf(TEXT("BUILD: %s  (%s)   [LMB] place  [E] next piece  [Q] rotate  [B] exit"), Def.Name, *Cost);
+		DrawCenteredText(Line, W * 0.5f, bTouchLayout ? H - 250.f * (H / 1080.f) : H - 210.f * S, C->IsBuildPlacementValid() ? FLinearColor(0.5f, 1.f, 0.5f) : FLinearColor(1.f, 0.5f, 0.4f), 1.2f * S);
 	}
 }
 
 void ADHHUD::DrawMessages(ADHPlayerController* PC, float W, float H, float S)
 {
 	const float Now = GetWorld()->GetTimeSeconds();
-	float Y = H * 0.3f;
-	for (const FDHMessage& Msg : PC->Messages)
+	float Y = bTouchLayout ? H * 0.47f : H * 0.3f;
+	const int32 First = bTouchLayout ? FMath::Max(0, PC->Messages.Num() - 4) : 0; // phones: the newest four
+	for (int32 i = First; i < PC->Messages.Num(); ++i)
 	{
+		const FDHMessage& Msg = PC->Messages[i];
 		const float Age = Now - Msg.Time;
 		if (Age > 8.f)
 		{
@@ -457,59 +578,126 @@ void ADHHUD::DrawMessages(ADHPlayerController* PC, float W, float H, float S)
 	}
 }
 
-void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S)
+void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S0)
 {
 	TouchButtons.Reset();
-	if (C && C->IsWeaponEditorOpen())
+	if (!C || C->bDead || C->IsWeaponEditorOpen())
 	{
 		return; // the editor panel has its own buttons
 	}
-	auto Add = [this, W, H, S](FName Action, const TCHAR* Label, float NX, float NY, float R)
+	const FDHUserSettings& Set = FDHUserSettings::Get();
+	const float U = S0 * Set.ButtonScale;
+	ADHPlayerController* PC = Cast<ADHPlayerController>(GetOwningPlayerController());
+	auto Round = [this](FName Action, const FString& Label, float X, float Y, float R, bool bHot)
 	{
 		FDHTouchButton B;
 		B.Action = Action;
 		B.Label = Label;
-		B.Center = FVector2D(W * NX, H * NY);
-		B.Radius = R * S;
+		B.Center = FVector2D(X, Y);
+		B.Radius = R;
+		B.bHot = bHot;
 		TouchButtons.Add(B);
 	};
-
-	// Right side (above the right look stick of the default virtual joystick)
-	Add(TEXT("Fire"),   TEXT("FIRE"),   0.86f, 0.42f, 85.f);
-	Add(TEXT("Aim"),    TEXT("ADS"),    0.74f, 0.36f, 60.f);
-	Add(TEXT("Reload"), TEXT("R"),      0.95f, 0.26f, 45.f);
-	Add(TEXT("Jump"),   TEXT("JUMP"),   0.95f, 0.56f, 50.f);
-	Add(TEXT("Crouch"), TEXT("CROUCH"), 0.74f, 0.54f, 48.f);
-	Add(TEXT("Swap"),   TEXT("SWAP"),   0.84f, 0.20f, 42.f);
-	Add(TEXT("Melee"),  TEXT("MELEE"),  0.65f, 0.46f, 40.f);
-	// Left/top utility column
-	Add(TEXT("Sprint"),   TEXT("RUN"),   0.06f, 0.40f, 48.f);
-	Add(TEXT("Interact"), TEXT("USE"),   0.16f, 0.40f, 48.f);
-	Add(TEXT("Heal"),     TEXT("HEAL"),  0.06f, 0.24f, 40.f);
-	Add(TEXT("Light"),    TEXT("LIGHT"), 0.16f, 0.24f, 40.f);
-	Add(TEXT("Build"),    TEXT("BUILD"), 0.62f, 0.12f, 40.f);
-	Add(TEXT("Grenade"),  TEXT("NADE"),  0.65f, 0.30f, 38.f);
-	Add(TEXT("Ready"),    TEXT("READY"), 0.38f, 0.12f, 36.f);
-	const ADHPlayerState* TPS = C ? C->GetPlayerState<ADHPlayerState>() : nullptr;
-	if (TPS && TPS->PerkPoints > 0)
+	// right thumb cluster, measured from the bottom right corner (1080-tall units)
+	auto RightThumb = [&](FName Action, const FString& Label, float FromRight, float FromBottom, float R, bool bHot = false)
 	{
-		Add(TEXT("Perks"), TEXT("PERK"), 0.30f, 0.12f, 36.f);
-	}
-	if (C && C->IsBuildMode())
+		Round(Action, Label, W - FromRight * U, H - FromBottom * U, R * U, bHot);
+	};
+	const bool bBuild = C->IsBuildMode();
+	RightThumb(TEXT("Fire"), bBuild ? TEXT("PLACE") : TEXT("FIRE"), 250.f, 300.f, 105.f);
+	RightThumb(TEXT("Aim"), TEXT("ADS"), 95.f, 480.f, 60.f, C->bAiming);
+	RightThumb(TEXT("Reload"), TEXT("RELOAD"), 430.f, 470.f, 52.f, C->CurrentMag() == 0 && C->ReserveAmmo() > 0);
+	RightThumb(TEXT("Jump"), TEXT("JUMP"), 95.f, 150.f, 60.f);
+	RightThumb(TEXT("Crouch"), C->bSprinting ? TEXT("SLIDE") : TEXT("CROUCH"), 430.f, 130.f, 54.f, C->bIsCrouched);
+	RightThumb(TEXT("Melee"), TEXT("MELEE"), 490.f, 300.f, 48.f);
+	RightThumb(TEXT("Grenade"), FString::Printf(TEXT("NADE %d"), C->GrenadeCount()), 250.f, 530.f, 48.f);
+	RightThumb(TEXT("Swap"), TEXT("SWAP"), 95.f, 660.f, 46.f);
+	const bool bCanUse = C->GetFocusedBench() || C->GetFocusedTurret() || C->GetFocusedTrader() || C->GetFocusedLoot();
+	RightThumb(TEXT("Interact"), TEXT("USE"), 650.f, 330.f, 56.f, bCanUse);
+	if (bBuild)
 	{
-		Add(TEXT("Piece"),  TEXT("NEXT"),  0.70f, 0.12f, 36.f);
-		Add(TEXT("Rotate"), TEXT("ROT"),   0.54f, 0.12f, 36.f);
+		// left of USE, above the item row (which wraps to two rows on 16:10 screens)
+		RightThumb(TEXT("Piece"), TEXT("NEXT"), 800.f, 440.f, 46.f);
+		RightThumb(TEXT("Rotate"), TEXT("ROT"), 800.f, 300.f, 46.f);
+	}
+	// sprint toggle right of the move stick (holds your breath in a sniper scope)
+	Round(TEXT("Sprint"), C->IsScoped() ? TEXT("BREATH") : TEXT("RUN"), 640.f * U, H - 420.f * U, 50.f * U, C->bSprinting || C->IsHoldingBreath());
+
+	// pause, top right corner
+	{
+		FDHTouchButton B;
+		B.Action = TEXT("Pause");
+		B.Label = TEXT("II");
+		B.Center = FVector2D(W - 60.f * U, 60.f * U);
+		B.Radius = 38.f * U;
+		B.Extent = FVector2D(38.f * U, 38.f * U);
+		TouchButtons.Add(B);
 	}
 
+	// bottom row between the move stick and the right cluster: items and phase actions
+	struct FRowButton { FName Action; FString Label; bool bHot; };
+	TArray<FRowButton> Row;
+	const UDHInventoryComponent* Inv = C->Inventory;
+	const UDHSurvivalComponent* V = C->Survival;
+	Row.Add({ TEXT("Heal"), FString::Printf(TEXT("HEAL %d"), Inv->GetCount(EDHItem::Bandage) + Inv->GetCount(EDHItem::Medkit)), V->bBleeding || V->Health < 40.f });
+	Row.Add({ TEXT("Eat"), FString::Printf(TEXT("EAT %d"), Inv->GetCount(EDHItem::Food)), V->Hunger < 25.f });
+	Row.Add({ TEXT("Drink"), FString::Printf(TEXT("DRINK %d"), Inv->GetCount(EDHItem::Water)), V->Thirst < 25.f });
+	if (V->bInfected || Inv->GetCount(EDHItem::Antibiotics) > 0)
+	{
+		Row.Add({ TEXT("Cure"), FString::Printf(TEXT("CURE %d"), Inv->GetCount(EDHItem::Antibiotics)), V->bInfected });
+	}
+	Row.Add({ TEXT("Light"), TEXT("LIGHT"), C->bFlashlightOn });
+	Row.Add({ TEXT("Build"), TEXT("BUILD"), bBuild });
+	Row.Add({ TEXT("Spare"), TEXT("SPARE"), false });
+	const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
+	const ADHPlayerState* PS = C->GetPlayerState<ADHPlayerState>();
+	if (GS && PS && (GS->Phase == EDHPhase::Day || GS->Phase == EDHPhase::Dusk))
+	{
+		Row.Add({ TEXT("Ready"), PS->bReady ? TEXT("READY!") : TEXT("READY"), PS->bReady });
+	}
+	if (PS && PS->PerkPoints > 0)
+	{
+		Row.Add({ TEXT("Perks"), FString::Printf(TEXT("PERK %d"), PS->PerkPoints), true });
+	}
+	const float BW = 104.f * U, BH = 68.f * U, Gap = 8.f * U;
+	const float Left = 590.f * U, Right = W - 500.f * U; // the stick area ends at ~560, CROUCH starts ~485 from the right
+	const int32 PerRow = FMath::Max(1, FMath::FloorToInt((Right - Left + Gap) / (BW + Gap)));
+	for (int32 i = 0; i < Row.Num(); ++i)
+	{
+		const int32 RowIndex = i / PerRow, Col = i % PerRow;
+		const int32 InRow = FMath::Min(PerRow, Row.Num() - RowIndex * PerRow);
+		const float RowWidth = InRow * BW + (InRow - 1) * Gap;
+		const float X0 = (Left + Right) * 0.5f - RowWidth * 0.5f;
+		FDHTouchButton B;
+		B.Action = Row[i].Action;
+		B.Label = Row[i].Label;
+		B.bHot = Row[i].bHot;
+		B.Center = FVector2D(X0 + Col * (BW + Gap) + BW * 0.5f, H - 16.f * U - BH * 0.5f - RowIndex * (BH + Gap));
+		B.Extent = FVector2D(BW * 0.5f, BH * 0.5f);
+		B.Radius = BW * 0.5f;
+		TouchButtons.Add(B);
+	}
+
+	const float Alpha = Set.ButtonOpacity;
+	const float Pulse = 0.5f + 0.5f * FMath::Sin(GetWorld()->GetRealTimeSeconds() * 6.f);
 	for (const FDHTouchButton& B : TouchButtons)
 	{
-		const float R = B.Radius;
-		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.35f), B.Center.X - R, B.Center.Y - R, R * 2.f, R * 2.f);
-		DrawLine(B.Center.X - R, B.Center.Y - R, B.Center.X + R, B.Center.Y - R, FLinearColor(1.f, 1.f, 1.f, 0.5f), 2.f);
-		DrawLine(B.Center.X - R, B.Center.Y + R, B.Center.X + R, B.Center.Y + R, FLinearColor(1.f, 1.f, 1.f, 0.5f), 2.f);
-		DrawLine(B.Center.X - R, B.Center.Y - R, B.Center.X - R, B.Center.Y + R, FLinearColor(1.f, 1.f, 1.f, 0.5f), 2.f);
-		DrawLine(B.Center.X + R, B.Center.Y - R, B.Center.X + R, B.Center.Y + R, FLinearColor(1.f, 1.f, 1.f, 0.5f), 2.f);
-		DrawCenteredText(B.Label, B.Center.X, B.Center.Y, FLinearColor(1.f, 1.f, 1.f, 0.85f), 1.1f * S);
+		const bool bHeld = PC && PC->IsTouchActionHeld(B.Action);
+		const FLinearColor Fill = bHeld ? FLinearColor(1.f, 1.f, 1.f, 0.25f + 0.3f * Alpha)
+			: (B.bHot ? FLinearColor(0.9f, 0.35f, 0.1f, (0.35f + 0.3f * Pulse) * Alpha + 0.1f) : FLinearColor(0.f, 0.f, 0.f, 0.5f * Alpha));
+		const FLinearColor Edge(1.f, 1.f, 1.f, FMath::Clamp(0.25f + 0.6f * Alpha, 0.f, 1.f));
+		if (B.Extent.IsZero())
+		{
+			DrawDisc(B.Center, B.Radius, Fill);
+			DrawRing(B.Center, B.Radius, Edge, 2.f);
+		}
+		else
+		{
+			DrawRect(Fill, B.Center.X - B.Extent.X, B.Center.Y - B.Extent.Y, B.Extent.X * 2.f, B.Extent.Y * 2.f);
+			DrawFrame(B.Center.X - B.Extent.X, B.Center.Y - B.Extent.Y, B.Extent.X * 2.f, B.Extent.Y * 2.f, Edge, 2.f);
+		}
+		const float TextScale = (B.Extent.IsZero() && B.Radius > 80.f * U ? 2.1f : 1.45f) * U;
+		DrawCenteredText(B.Label, B.Center.X, B.Center.Y, FLinearColor(1.f, 1.f, 1.f, FMath::Clamp(Alpha + 0.35f, 0.f, 1.f)), TextScale);
 	}
 }
 
@@ -519,8 +707,15 @@ FName ADHHUD::HitTestTouchButton(const FVector2D& ScreenPos) const
 	{
 		for (const FDHTouchButton& B : *List)
 		{
-			const FVector2D E = B.Extent.IsZero() ? FVector2D(B.Radius, B.Radius) : B.Extent;
-			if (FMath::Abs(ScreenPos.X - B.Center.X) <= E.X && FMath::Abs(ScreenPos.Y - B.Center.Y) <= E.Y)
+			if (B.Extent.IsZero())
+			{
+				// round buttons: a little larger than drawn, thumbs are not precise
+				if (FVector2D::DistSquared(ScreenPos, B.Center) <= FMath::Square(B.Radius * 1.1f))
+				{
+					return B.Action;
+				}
+			}
+			else if (FMath::Abs(ScreenPos.X - B.Center.X) <= B.Extent.X && FMath::Abs(ScreenPos.Y - B.Center.Y) <= B.Extent.Y)
 			{
 				return B.Action;
 			}
@@ -761,7 +956,7 @@ void ADHHUD::DrawProgress(ADHCharacter* C, ADHPlayerController* PC, float W, flo
 	if (PS->PerkPoints > 0)
 	{
 		const float Blink = 0.6f + 0.4f * FMath::Sin(GetWorld()->GetRealTimeSeconds() * 6.f);
-		DrawText(FString::Printf(TEXT("[U] LEVEL UP - PICK A PERK (%d)"), PS->PerkPoints), FLinearColor(1.f, 0.8f, 0.25f, Blink), X, Y, Small, 1.15f * S);
+		DrawText(bTouchLayout ? FString::Printf(TEXT("LEVEL UP - TAP PERK (%d)"), PS->PerkPoints) : FString::Printf(TEXT("[U] LEVEL UP - PICK A PERK (%d)"), PS->PerkPoints), FLinearColor(1.f, 0.8f, 0.25f, Blink), X, Y, Small, 1.15f * S);
 	}
 	else if (!PerkTags.IsEmpty())
 	{

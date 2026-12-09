@@ -5,6 +5,8 @@
 #include "DHMenu.h"
 #include "DHPlayerController.generated.h"
 
+class UTouchInterface;
+
 USTRUCT()
 struct FDHMessage
 {
@@ -108,13 +110,30 @@ public:
 	float DamageFlashAmount = 0.f;
 
 	bool ShouldShowTouchControls() const { return bShowTouch; }
+	/** A finger is on this touch button right now (HUD draws it pressed). */
+	bool IsTouchActionHeld(FName Action) const;
 
 protected:
 	void OnTouchPressed(ETouchIndex::Type FingerIndex, FVector Location);
 	void OnTouchReleased(ETouchIndex::Type FingerIndex, FVector Location);
+	void OnTouchMoved(ETouchIndex::Type FingerIndex, FVector Location);
 	void DispatchTouchAction(FName Action, bool bPressed);
+	/** Lets go of every finger (menus take over the screen). */
+	void ReleaseTouches();
+	/** Move stick bottom left; rebuilt when the screen size or the button size changes. */
+	void UpdateTouchInterface();
+	/** Touch: start sprinting when the move stick is pushed all the way forward. */
+	void TickAutoSprint(float DeltaTime);
 
 	TMap<int32, FName> ActiveTouches;
+	/** Finger that turns the camera: a swipe on the right side, or the finger on FIRE. */
+	int32 LookFinger = -1;
+	FVector2D LookLast = FVector2D::ZeroVector;
+	float AutoSprintHold = 0.f;
+	UPROPERTY() TObjectPtr<UTouchInterface> TouchStick;
+	FIntPoint TouchStickViewport = FIntPoint::ZeroValue;
+	float TouchStickScale = 0.f;
+	float TouchStickOpacity = 0.f;
 	int32 CheatRetries = 0;
 	FTimerHandle CheatTimer;
 	FString TestSpec;

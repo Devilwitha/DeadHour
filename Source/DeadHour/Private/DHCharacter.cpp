@@ -34,6 +34,7 @@
 #include "Components/SpotLightComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Engine/DamageEvents.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
@@ -353,6 +354,89 @@ void ADHCharacter::LookUpRate(float Value)
 	AddLook(0.f, Value * Rate * GetWorld()->GetDeltaSeconds());
 }
 
+void ADHCharacter::AddTouchLook(const FVector2D& Delta, float ViewHeight)
+{
+	// a swipe over the full screen height turns about 100 degrees at sensitivity 1, slower when aiming down sights
+	const float Ads = FMath::Lerp(1.f, CurrentWeapon().AdsFov / HipFov, AdsAlpha);
+	const float DegPerPixel = 100.f / FMath::Max(ViewHeight, 1.f) * TouchSensitivity * Ads * AssistFriction;
+	AddLook(Delta.X * DegPerPixel, -Delta.Y * DegPerPixel * (bInvertMouseY ? -1.f : 1.f));
+}
+
+FVector ADHCharacter::AimAssistPoint(const ADHZombie* Z) const
+{
+	// heads when aiming down sights, the chest from the hip
+	const FVector Head = Z->HeadMesh ? Z->HeadMesh->GetComponentLocation() : Z->GetActorLocation() + FVector(0.f, 0.f, 70.f);
+	return bAiming ? Head : FMath::Lerp(Z->GetActorLocation(), Head, 0.55f);
+}
+
+void ADHCharacter::TickAimAssist(float DeltaSeconds)
+{
+	AssistFriction = 1.f;
+	if (!bTouchAimAssist || bEditorOpen || bBuildMode || !Controller || CurrentWeapon().Id == EDHWeaponId::None)
+	{
+		AssistTarget = nullptr;
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	const FVector Eye = Camera->GetComponentLocation();
+	const FVector Fwd = Controller->GetControlRotation().Vector();
+	// ten times a second: the infected closest to the crosshair that you can see
+	if (Now >= NextAssistScan)
+	{
+		NextAssistScan = Now + 0.1f;
+		AssistTarget = nullptr;
+		float Best = FMath::Cos(FMath::DegreesToRadians(12.f));
+		FCollisionQueryParams Query(SCENE_QUERY_STAT(DHAimAssist), false, this);
+		for (TActorIterator<ADHZombie> It(GetWorld()); It; ++It)
+		{
+			ADHZombie* Z = *It;
+			if (Z->bDead)
+			{
+				continue;
+			}
+			const FVector To = AimAssistPoint(Z) - Eye;
+			const float Dist = To.Size();
+			if (Dist < 50.f || Dist > 4500.f)
+			{
+				continue;
+			}
+			const float Dot = FVector::DotProduct(To / Dist, Fwd);
+			if (Dot <= Best)
+			{
+				continue;
+			}
+			FHitResult Hit;
+			if (GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + To, ECC_Visibility, Query) && !Cast<ADHZombie>(Hit.GetActor()))
+			{
+				continue; // behind a wall
+			}
+			Best = Dot;
+			AssistTarget = Z;
+		}
+	}
+	const ADHZombie* Z = AssistTarget.Get();
+	if (!Z || Z->bDead)
+	{
+		AssistTarget = nullptr;
+		return;
+	}
+	const FVector To = (AimAssistPoint(Z) - Eye).GetSafeNormal();
+	const float Angle = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(To, Fwd), -1.f, 1.f)));
+	if (Angle < 4.f)
+	{
+		AssistFriction = 0.55f; // the crosshair slows down over a target
+	}
+	// aiming down sights snaps onto the target, aiming or firing keeps gently tracking it
+	const bool bSnapping = bAiming && AdsAlpha < 0.95f;
+	const float Cone = bSnapping ? 10.f : (bAiming || bTriggerHeld ? 5.f : 0.f);
+	if (Angle > 0.2f && Angle < Cone)
+	{
+		const FRotator Rot = Controller->GetControlRotation();
+		const FRotator New = FMath::RInterpTo(Rot, To.Rotation(), DeltaSeconds, bSnapping ? 14.f : 5.f);
+		AddLook(FRotator::NormalizeAxis(New.Yaw - Rot.Yaw), FRotator::NormalizeAxis(New.Pitch - Rot.Pitch));
+	}
+}
+
 void ADHCharacter::AddLook(float YawDelta, float PitchDelta)
 {
 	if (!Controller || bDead || bEditorOpen || (YawDelta == 0.f && PitchDelta == 0.f))
@@ -573,6 +657,7 @@ void ADHCharacter::Tick(float DeltaSeconds)
 			StopSprintInternal();
 		}
 		TickAim(DeltaSeconds);
+		TickAimAssist(DeltaSeconds);
 		TickCameraShake(DeltaSeconds);
 		TickFire(DeltaSeconds);
 		TickWeaponVisual(DeltaSeconds);

@@ -14,8 +14,10 @@ struct FDHTouchButton
 	FString Label;
 	FVector2D Center;
 	float Radius;
-	/** Half size for rectangular buttons (editor panel); zero = square of Radius. */
+	/** Half size for rectangular buttons (editor panel, item row); zero = circle of Radius. */
 	FVector2D Extent = FVector2D::ZeroVector;
+	/** Pulses: something to do here (heal when bleeding, reload when empty, use when looking at a crate). */
+	bool bHot = false;
 };
 
 /** Canvas HUD (no UMG assets needed): crosshair, hit markers, vitals, clock, horde counter, touch buttons. */
@@ -51,6 +53,16 @@ protected:
 	void DrawMarker(const FVector& World, const FString& Label, const FLinearColor& Color, float W, float H, float S);
 	void DrawBar(float X, float Y, float BW, float BH, float Pct, const FLinearColor& Color, const FString& Label, float S);
 	void DrawCenteredText(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale, bool bLarge = false);
+	void DrawDisc(const FVector2D& Center, float Radius, const FLinearColor& Color);
+	void DrawRing(const FVector2D& Center, float Radius, const FLinearColor& Color, float Thickness);
+	void DrawFrame(float X, float Y, float BW, float BH, const FLinearColor& Color, float Thickness);
+	void DrawFps(float W, float S);
+	/** "[F] " with a keyboard, nothing on touch (the buttons are labelled). */
+	FString Key(const TCHAR* KeyName) const;
+
+	/** Touch layout this frame: the move stick takes the bottom left, info moves up. */
+	bool bTouchLayout = false;
+	float FpsAverage = 0.f;
 
 	TArray<FDHTouchButton> TouchButtons;
 	/** Clickable / touchable areas of the weapon editor panel, rebuilt every frame while it is open. */

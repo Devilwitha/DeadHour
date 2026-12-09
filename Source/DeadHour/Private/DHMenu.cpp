@@ -11,6 +11,10 @@
 #include "GameFramework/GameUserSettings.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "HAL/IConsoleManager.h"
+#include "Scalability.h"
 #include "Sound/SoundBase.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
@@ -42,6 +46,29 @@ namespace
 	{
 		return FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", Size);
 	}
+
+	/** Fingers need bigger buttons than a mouse. */
+	float RowHeight(float Mouse, float Touch)
+	{
+		return FDHUserSettings::IsTouchDevice() ? Touch : Mouse;
+	}
+
+	const int32 FpsChoices[] = { 30, 45, 60, 90, 120, 0 };
+}
+
+bool FDHUserSettings::IsMobile()
+{
+#if PLATFORM_ANDROID || PLATFORM_IOS
+	return true;
+#else
+	return false;
+#endif
+}
+
+bool FDHUserSettings::IsTouchDevice()
+{
+	static const bool bTouch = IsMobile() || FParse::Param(FCommandLine::Get(), TEXT("touch"));
+	return bTouch;
 }
 
 FDHUserSettings& FDHUserSettings::Get()
@@ -58,6 +85,15 @@ FDHUserSettings& FDHUserSettings::Get()
 
 void FDHUserSettings::Load()
 {
+	// phones: bigger HUD, 60 fps
+	if (IsTouchDevice())
+	{
+		HudScale = 1.4f;
+	}
+	if (IsMobile())
+	{
+		FpsLimit = 60;
+	}
 	GConfig->GetFloat(Section, TEXT("Sensitivity"), Sensitivity, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("Fov"), Fov, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("Volume"), Volume, GGameUserSettingsIni);
@@ -66,6 +102,27 @@ void FDHUserSettings::Load()
 	GConfig->GetString(Section, TEXT("LastAddress"), LastAddress, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("BestNight"), BestNight, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("BestScore"), BestScore, GGameUserSettingsIni);
+	GConfig->GetFloat(Section, TEXT("TouchSensitivity"), TouchSensitivity, GGameUserSettingsIni);
+	GConfig->GetFloat(Section, TEXT("ButtonScale"), ButtonScale, GGameUserSettingsIni);
+	GConfig->GetFloat(Section, TEXT("ButtonOpacity"), ButtonOpacity, GGameUserSettingsIni);
+	GConfig->GetBool(Section, TEXT("AutoSprint"), bAutoSprint, GGameUserSettingsIni);
+	GConfig->GetBool(Section, TEXT("AimAssist"), bAimAssist, GGameUserSettingsIni);
+	GConfig->GetFloat(Section, TEXT("HudScale"), HudScale, GGameUserSettingsIni);
+	GConfig->GetBool(Section, TEXT("ShowFps"), bShowFps, GGameUserSettingsIni);
+	GConfig->GetInt(Section, TEXT("GfxView"), GfxView, GGameUserSettingsIni);
+	GConfig->GetInt(Section, TEXT("GfxShadow"), GfxShadow, GGameUserSettingsIni);
+	GConfig->GetInt(Section, TEXT("GfxEffects"), GfxEffects, GGameUserSettingsIni);
+	GConfig->GetInt(Section, TEXT("GfxPost"), GfxPost, GGameUserSettingsIni);
+	GConfig->GetInt(Section, TEXT("GfxTexture"), GfxTexture, GGameUserSettingsIni);
+	GConfig->GetInt(Section, TEXT("GfxAA"), GfxAA, GGameUserSettingsIni);
+	GConfig->GetFloat(Section, TEXT("RenderScale"), RenderScale, GGameUserSettingsIni);
+	GConfig->GetInt(Section, TEXT("FpsLimit"), FpsLimit, GGameUserSettingsIni);
+	GConfig->GetBool(Section, TEXT("VSync"), bVSync, GGameUserSettingsIni);
+	TouchSensitivity = FMath::Clamp(TouchSensitivity, 0.2f, 3.f);
+	ButtonScale = FMath::Clamp(ButtonScale, 0.7f, 1.5f);
+	ButtonOpacity = FMath::Clamp(ButtonOpacity, 0.15f, 1.f);
+	HudScale = FMath::Clamp(HudScale, 0.7f, 1.8f);
+	RenderScale = RenderScale > 0.f ? FMath::Clamp(RenderScale, 50.f, 100.f) : 0.f;
 	Sensitivity = FMath::Clamp(Sensitivity, 0.1f, 4.f);
 	Fov = FMath::Clamp(Fov, 70.f, 110.f);
 	Volume = FMath::Clamp(Volume, 0.f, 1.f);
@@ -81,6 +138,22 @@ void FDHUserSettings::Save() const
 	GConfig->SetString(Section, TEXT("LastAddress"), *LastAddress, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("BestNight"), BestNight, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("BestScore"), BestScore, GGameUserSettingsIni);
+	GConfig->SetFloat(Section, TEXT("TouchSensitivity"), TouchSensitivity, GGameUserSettingsIni);
+	GConfig->SetFloat(Section, TEXT("ButtonScale"), ButtonScale, GGameUserSettingsIni);
+	GConfig->SetFloat(Section, TEXT("ButtonOpacity"), ButtonOpacity, GGameUserSettingsIni);
+	GConfig->SetBool(Section, TEXT("AutoSprint"), bAutoSprint, GGameUserSettingsIni);
+	GConfig->SetBool(Section, TEXT("AimAssist"), bAimAssist, GGameUserSettingsIni);
+	GConfig->SetFloat(Section, TEXT("HudScale"), HudScale, GGameUserSettingsIni);
+	GConfig->SetBool(Section, TEXT("ShowFps"), bShowFps, GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("GfxView"), GfxView, GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("GfxShadow"), GfxShadow, GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("GfxEffects"), GfxEffects, GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("GfxPost"), GfxPost, GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("GfxTexture"), GfxTexture, GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("GfxAA"), GfxAA, GGameUserSettingsIni);
+	GConfig->SetFloat(Section, TEXT("RenderScale"), RenderScale, GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("FpsLimit"), FpsLimit, GGameUserSettingsIni);
+	GConfig->SetBool(Section, TEXT("VSync"), bVSync, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }
 
@@ -105,6 +178,56 @@ void FDHUserSettings::ApplyEngine(bool bWindowMode) const
 				}
 				GUS->ApplySettings(false);
 			}
+		}
+	}
+}
+
+void FDHUserSettings::ApplyGraphics() const
+{
+	// start from what is active (the phone's device profile picks levels on Android) and change only what the player set
+	Scalability::FQualityLevels L = Scalability::GetQualityLevels();
+	if (GfxView >= 0)    L.SetViewDistanceQuality(GfxView);
+	if (GfxShadow >= 0)  L.SetShadowQuality(GfxShadow);
+	if (GfxEffects >= 0) L.SetEffectsQuality(GfxEffects);
+	if (GfxPost >= 0)    L.SetPostProcessQuality(GfxPost);
+	if (GfxTexture >= 0) L.SetTextureQuality(GfxTexture);
+	if (GfxAA >= 0)      L.SetAntiAliasingQuality(GfxAA);
+	if (RenderScale > 0.f)
+	{
+		L.ResolutionQuality = RenderScale;
+	}
+	// forced: device profiles set these with a higher priority than normal scalability changes
+	Scalability::SetQualityLevels(L, true);
+	UGameUserSettings* GUS = GEngine ? GEngine->GetGameUserSettings() : nullptr;
+	if (GUS)
+	{
+		GUS->ScalabilityQuality = L; // so the engine's own settings pass doesn't undo it
+	}
+	if (FpsLimit >= 0)
+	{
+		if (IConsoleVariable* MaxFps = IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS")))
+		{
+			MaxFps->SetWithCurrentPriority((float)FpsLimit);
+		}
+		if (GUS)
+		{
+			GUS->SetFrameRateLimit((float)FpsLimit);
+		}
+		if (IsMobile() && GEngine)
+		{
+			// phones pace frames to the display; ask for the rate we want
+			GEngine->Exec(nullptr, *FString::Printf(TEXT("r.SetFramePace %d"), FpsLimit > 0 ? FpsLimit : 120));
+		}
+	}
+	if (!IsMobile())
+	{
+		if (IConsoleVariable* VSync = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VSync")))
+		{
+			VSync->SetWithCurrentPriority(bVSync ? 1 : 0);
+		}
+		if (GUS)
+		{
+			GUS->SetVSyncEnabled(bVSync);
 		}
 	}
 }
@@ -140,26 +263,119 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("ToMain", "HAUPTMENUE"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuMainMenu(); return FReply::Handled(); }))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Quit2", "SPIEL BEENDEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuQuit(); return FReply::Handled(); }))];
 
-	TSharedRef<SVerticalBox> SettingsBox = SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 8)[MakeSlider(LOCTEXT("Sens", "Maus-Empfindlichkeit"),
+	// ---- settings: controls, touch, graphics, HUD (scrolls on small screens) ----
+	TArray<FText> Levels = { LOCTEXT("Low", "Niedrig"), LOCTEXT("Mid", "Mittel"), LOCTEXT("High", "Hoch"), LOCTEXT("Epic", "Episch") };
+	auto Level = [](int32 Value) { return FMath::Clamp(Value, 0, 3); };
+	TSharedRef<SVerticalBox> SettingsList = SNew(SVerticalBox);
+	auto Row = [&SettingsList](TSharedRef<SWidget> Widget, float Top = 8.f) { SettingsList->AddSlot().AutoHeight().Padding(0, Top, 0, 0)[Widget]; };
+
+	Row(MakeHeader(LOCTEXT("HdrControls", "STEUERUNG & TON")), 0.f);
+	if (!FDHUserSettings::IsMobile())
+	{
+		Row(MakeSlider(LOCTEXT("Sens", "Maus-Empfindlichkeit"),
 			[]() { return (FDHUserSettings::Get().Sensitivity - 0.1f) / 3.9f; },
 			[](float V) { FDHUserSettings::Get().Sensitivity = 0.1f + V * 3.9f; },
-			[]() { return FText::AsNumber(FMath::RoundToFloat(FDHUserSettings::Get().Sensitivity * 100.f) / 100.f); })]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 8)[MakeSlider(LOCTEXT("Fov", "Sichtfeld (FOV)"),
-			[]() { return (FDHUserSettings::Get().Fov - 70.f) / 40.f; },
-			[](float V) { FDHUserSettings::Get().Fov = FMath::RoundToFloat(70.f + V * 40.f); },
-			[]() { return FText::AsNumber(FMath::RoundToInt(FDHUserSettings::Get().Fov)); })]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 8)[MakeSlider(LOCTEXT("Vol", "Lautstaerke"),
-			[]() { return FDHUserSettings::Get().Volume; },
-			[](float V) { FDHUserSettings::Get().Volume = V; FDHUserSettings::Get().ApplyEngine(); },
-			[]() { return FText::AsPercent(FDHUserSettings::Get().Volume); })]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 8)[MakeCheck(LOCTEXT("Invert", "Maus Y invertieren"),
-			[]() { return FDHUserSettings::Get().bInvertY; },
-			[](bool b) { FDHUserSettings::Get().bInvertY = b; })]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 8)[MakeCheck(LOCTEXT("Full", "Vollbild"),
+			[]() { return FText::AsNumber(FMath::RoundToFloat(FDHUserSettings::Get().Sensitivity * 100.f) / 100.f); }));
+	}
+	Row(MakeSlider(LOCTEXT("Fov", "Sichtfeld (FOV)"),
+		[]() { return (FDHUserSettings::Get().Fov - 70.f) / 40.f; },
+		[](float V) { FDHUserSettings::Get().Fov = FMath::RoundToFloat(70.f + V * 40.f); },
+		[]() { return FText::AsNumber(FMath::RoundToInt(FDHUserSettings::Get().Fov)); }));
+	Row(MakeSlider(LOCTEXT("Vol", "Lautstaerke"),
+		[]() { return FDHUserSettings::Get().Volume; },
+		[](float V) { FDHUserSettings::Get().Volume = V; FDHUserSettings::Get().ApplyEngine(); },
+		[]() { return FText::AsPercent(FDHUserSettings::Get().Volume); }));
+	Row(MakeCheck(LOCTEXT("Invert", "Y-Achse invertieren"),
+		[]() { return FDHUserSettings::Get().bInvertY; },
+		[](bool b) { FDHUserSettings::Get().bInvertY = b; }));
+
+	if (FDHUserSettings::IsTouchDevice())
+	{
+		Row(MakeHeader(LOCTEXT("HdrTouch", "TOUCH")), 16.f);
+		Row(MakeSlider(LOCTEXT("TouchSens", "Touch-Empfindlichkeit"),
+			[]() { return (FDHUserSettings::Get().TouchSensitivity - 0.2f) / 2.8f; },
+			[](float V) { FDHUserSettings::Get().TouchSensitivity = 0.2f + V * 2.8f; },
+			[]() { return FText::AsNumber(FMath::RoundToFloat(FDHUserSettings::Get().TouchSensitivity * 100.f) / 100.f); }));
+		Row(MakeSlider(LOCTEXT("BtnSize", "Button-Groesse"),
+			[]() { return (FDHUserSettings::Get().ButtonScale - 0.7f) / 0.8f; },
+			[](float V) { FDHUserSettings::Get().ButtonScale = FMath::RoundToFloat((0.7f + V * 0.8f) * 20.f) / 20.f; },
+			[]() { return FText::AsPercent(FDHUserSettings::Get().ButtonScale); }));
+		Row(MakeSlider(LOCTEXT("BtnAlpha", "Button-Deckkraft"),
+			[]() { return (FDHUserSettings::Get().ButtonOpacity - 0.15f) / 0.85f; },
+			[](float V) { FDHUserSettings::Get().ButtonOpacity = 0.15f + V * 0.85f; },
+			[]() { return FText::AsPercent(FDHUserSettings::Get().ButtonOpacity); }));
+		Row(MakeCheck(LOCTEXT("AutoSprint", "Automatisch sprinten (Stick ganz nach vorne)"),
+			[]() { return FDHUserSettings::Get().bAutoSprint; },
+			[](bool b) { FDHUserSettings::Get().bAutoSprint = b; }));
+		Row(MakeCheck(LOCTEXT("AimAssist", "Zielhilfe"),
+			[]() { return FDHUserSettings::Get().bAimAssist; },
+			[](bool b) { FDHUserSettings::Get().bAimAssist = b; }));
+	}
+
+	Row(MakeHeader(LOCTEXT("HdrGfx", "GRAFIK")), 16.f);
+	Row(MakeChoice(LOCTEXT("Preset", "Qualitaet"), Levels,
+		[]()
+		{
+			const Scalability::FQualityLevels L = Scalability::GetQualityLevels();
+			const int32 V = FMath::Min(L.ViewDistanceQuality, 3);
+			const bool bSame = FMath::Min(L.ShadowQuality, 3) == V && FMath::Min(L.EffectsQuality, 3) == V && FMath::Min(L.PostProcessQuality, 3) == V
+				&& FMath::Min(L.TextureQuality, 3) == V && FMath::Min(L.AntiAliasingQuality, 3) == V;
+			return bSame ? V : -1;
+		},
+		[](int32 V)
+		{
+			FDHUserSettings& U = FDHUserSettings::Get();
+			U.GfxView = U.GfxShadow = U.GfxEffects = U.GfxPost = U.GfxTexture = U.GfxAA = V;
+			U.ApplyGraphics();
+		}));
+	Row(MakeSlider(LOCTEXT("RenderScale", "Aufloesung (3D)"),
+		[]() { const float R = FDHUserSettings::Get().RenderScale; return R > 0.f ? (R - 50.f) / 50.f : 1.f; },
+		[](float V) { FDHUserSettings::Get().RenderScale = FMath::RoundToFloat(50.f + V * 50.f); FDHUserSettings::Get().ApplyGraphics(); },
+		[]() { const float R = FDHUserSettings::Get().RenderScale; return R > 0.f ? FText::FromString(FString::Printf(TEXT("%d %%"), FMath::RoundToInt(R))) : LOCTEXT("Auto", "Auto"); }));
+	Row(MakeChoice(LOCTEXT("View", "Sichtweite"), Levels, [Level]() { return Level(Scalability::GetQualityLevels().ViewDistanceQuality); }, [](int32 V) { FDHUserSettings::Get().GfxView = V; FDHUserSettings::Get().ApplyGraphics(); }));
+	Row(MakeChoice(LOCTEXT("Shadows", "Schatten"), Levels, [Level]() { return Level(Scalability::GetQualityLevels().ShadowQuality); }, [](int32 V) { FDHUserSettings::Get().GfxShadow = V; FDHUserSettings::Get().ApplyGraphics(); }));
+	Row(MakeChoice(LOCTEXT("Effects", "Effekte"), Levels, [Level]() { return Level(Scalability::GetQualityLevels().EffectsQuality); }, [](int32 V) { FDHUserSettings::Get().GfxEffects = V; FDHUserSettings::Get().ApplyGraphics(); }));
+	Row(MakeChoice(LOCTEXT("Post", "Nachbearbeitung"), Levels, [Level]() { return Level(Scalability::GetQualityLevels().PostProcessQuality); }, [](int32 V) { FDHUserSettings::Get().GfxPost = V; FDHUserSettings::Get().ApplyGraphics(); }));
+	Row(MakeChoice(LOCTEXT("Textures", "Texturen"), Levels, [Level]() { return Level(Scalability::GetQualityLevels().TextureQuality); }, [](int32 V) { FDHUserSettings::Get().GfxTexture = V; FDHUserSettings::Get().ApplyGraphics(); }));
+	Row(MakeChoice(LOCTEXT("AA", "Kantenglaettung"), Levels, [Level]() { return Level(Scalability::GetQualityLevels().AntiAliasingQuality); }, [](int32 V) { FDHUserSettings::Get().GfxAA = V; FDHUserSettings::Get().ApplyGraphics(); }));
+	Row(MakeChoice(LOCTEXT("Fps", "Bildrate (FPS-Limit)"),
+		{ FText::FromString(TEXT("30")), FText::FromString(TEXT("45")), FText::FromString(TEXT("60")), FText::FromString(TEXT("90")), FText::FromString(TEXT("120")), LOCTEXT("Unlimited", "Unbegrenzt") },
+		[]()
+		{
+			const int32 Limit = FDHUserSettings::Get().FpsLimit < 0 ? 0 : FDHUserSettings::Get().FpsLimit;
+			for (int32 i = 0; i < UE_ARRAY_COUNT(FpsChoices); ++i) if (FpsChoices[i] == Limit) return i;
+			return -1;
+		},
+		[](int32 I) { FDHUserSettings::Get().FpsLimit = FpsChoices[FMath::Clamp(I, 0, (int32)UE_ARRAY_COUNT(FpsChoices) - 1)]; FDHUserSettings::Get().ApplyGraphics(); }));
+	if (!FDHUserSettings::IsMobile())
+	{
+		Row(MakeCheck(LOCTEXT("VSync", "VSync"),
+			[]() { return FDHUserSettings::Get().bVSync; },
+			[](bool b) { FDHUserSettings::Get().bVSync = b; FDHUserSettings::Get().ApplyGraphics(); }));
+		Row(MakeCheck(LOCTEXT("Full", "Vollbild"),
 			[]() { return FDHUserSettings::Get().bFullscreen; },
-			[](bool b) { FDHUserSettings::Get().bFullscreen = b; FDHUserSettings::Get().ApplyEngine(true); })]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 18, 0, 0)[MakeButton(LOCTEXT("Back", "ZURUECK"), FOnClicked::CreateLambda([this]() { Click(); return Back(); }), true)];
+			[](bool b) { FDHUserSettings::Get().bFullscreen = b; FDHUserSettings::Get().ApplyEngine(true); }));
+	}
+
+	Row(MakeHeader(LOCTEXT("HdrHud", "ANZEIGE")), 16.f);
+	Row(MakeSlider(LOCTEXT("HudScale", "HUD-Groesse"),
+		[]() { return (FDHUserSettings::Get().HudScale - 0.7f) / 1.1f; },
+		[](float V) { FDHUserSettings::Get().HudScale = FMath::RoundToFloat((0.7f + V * 1.1f) * 20.f) / 20.f; },
+		[]() { return FText::AsPercent(FDHUserSettings::Get().HudScale); }));
+	Row(MakeCheck(LOCTEXT("ShowFps", "FPS anzeigen"),
+		[]() { return FDHUserSettings::Get().bShowFps; },
+		[](bool b) { FDHUserSettings::Get().bShowFps = b; }));
+
+	TSharedRef<SVerticalBox> SettingsBox = SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(SBox).MaxDesiredHeight(RowHeight(600.f, 400.f))
+			[
+				SAssignNew(SettingsScroll, SScrollBox)
+				+ SScrollBox::Slot().Padding(0, 0, 14, 0)[SettingsList]
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 16, 0, 0)[MakeButton(LOCTEXT("Back", "ZURUECK"), FOnClicked::CreateLambda([this]() { Click(); return Back(); }), true)];
 
 	TSharedRef<SVerticalBox> JoinBox = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
@@ -205,12 +421,17 @@ void SDHMenu::Construct(const FArguments& InArgs)
 			{
 				const ADHPlayerState* PS = GetPS();
 				const int32 Points = PS ? PS->PerkPoints : 0;
+				if (FDHUserSettings::IsTouchDevice())
+				{
+					return Points > 1 ? FText::Format(LOCTEXT("PerkMoreTouch", "Noch {0} Perks zu waehlen"), Points) : FText::GetEmpty();
+				}
 				return Points > 1 ? FText::Format(LOCTEXT("PerkMore", "Noch {0} Perks zu waehlen  |  1/2/3 waehlen  |  Esc spaeter"), Points)
 				                  : LOCTEXT("PerkKeys", "1/2/3 waehlen  |  Esc spaeter");
 			})
 			.Font(Font(12))
 			.ColorAndOpacity(FLinearColor(0.7f, 0.7f, 0.7f))
-		];
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 12, 0, 0)[MakeButton(LOCTEXT("PerkLater", "SPAETER"), FOnClicked::CreateLambda([this]() { Click(); return Back(); }))];
 
 	// ---- trader ----
 	TSharedRef<SScrollBox> ShopList = SNew(SScrollBox);
@@ -268,7 +489,7 @@ void SDHMenu::Construct(const FArguments& InArgs)
 			SAssignNew(Switcher, SWidgetSwitcher)
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("Title", "DEAD HOUR"), Tagline, MainButtons)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("Paused", "PAUSE"), FText::GetEmpty(), PauseButtons)]
-			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("SettingsT", "EINSTELLUNGEN"), FText::GetEmpty(), SettingsBox)]
+			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("SettingsT", "EINSTELLUNGEN"), FText::GetEmpty(), SettingsBox, 600.f)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("JoinT", "BEITRETEN"), LOCTEXT("JoinSub", "Spiel im LAN / per IP beitreten (Port 7777)"), JoinBox)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[MakePanel(LOCTEXT("PerksT", "LEVEL UP"), LOCTEXT("PerksSub", "Waehle einen Perk. Er bleibt fuer den Rest des Spiels."), PerkBox, 560.f)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[MakePanel(LOCTEXT("ShopT", "HAENDLER"), LOCTEXT("ShopSub", "Geld gibt es fuer Kills, Kopfschuesse, Versorgungskisten und jede ueberlebte Nacht."), ShopBox, 620.f)]
@@ -277,7 +498,7 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(24.f)
 		[
 			SNew(STextBlock)
-			.Visibility_Lambda([this]() { return CurrentPage == EDHMenuPage::Main ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+			.Visibility_Lambda([this]() { return CurrentPage == EDHMenuPage::Main && !FDHUserSettings::IsTouchDevice() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 			.Text(LOCTEXT("Controls", "WASD laufen  |  Maus zielen/schiessen  |  Rechte Maustaste: Kimme & Korn  |  Shift sprinten / Atem anhalten  |  R nachladen  |  F benutzen / Haendler  |  G Granate  |  B bauen  |  N bereit  |  U Perks  |  Esc Pause"))
 			.Font(Font(11))
 			.ColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.6f))
@@ -319,7 +540,7 @@ TSharedRef<SWidget> SDHMenu::MakePanel(const FText& Title, const FText& Subtitle
 
 TSharedRef<SWidget> SDHMenu::MakeButton(const FText& Label, FOnClicked OnClicked, bool bPrimary)
 {
-	return SNew(SBox).HeightOverride(48.f)
+	return SNew(SBox).HeightOverride(RowHeight(48.f, 60.f))
 	[
 		SNew(SButton)
 		.ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button"))
@@ -345,11 +566,14 @@ TSharedRef<SWidget> SDHMenu::MakeSlider(const FText& Label, TFunction<float()> G
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
 		[
-			SNew(SSlider)
-			.Value_Lambda(MoveTemp(Get))
-			.SliderBarColor(FLinearColor(0.3f, 0.3f, 0.3f))
-			.SliderHandleColor(Accent)
-			.OnValueChanged_Lambda([this, Set](float V) { Set(V); if (Owner.IsValid()) Owner->ApplyUserSettings(); })
+			SNew(SBox).HeightOverride(RowHeight(20.f, 40.f))
+			[
+				SNew(SSlider)
+				.Value_Lambda(MoveTemp(Get))
+				.SliderBarColor(FLinearColor(0.3f, 0.3f, 0.3f))
+				.SliderHandleColor(Accent)
+				.OnValueChanged_Lambda([this, Set](float V) { Set(V); if (Owner.IsValid()) Owner->ApplyUserSettings(); })
+			]
 		];
 }
 
@@ -361,6 +585,69 @@ TSharedRef<SWidget> SDHMenu::MakeCheck(const FText& Label, TFunction<bool()> Get
 		[
 			SNew(STextBlock).Text(Label).Font(Font(14)).ColorAndOpacity(FLinearColor::White)
 		];
+}
+
+void SDHMenu::ScrollSettings(float Offset)
+{
+	if (SettingsScroll.IsValid())
+	{
+		SettingsScroll->SetScrollOffset(Offset);
+	}
+}
+
+TSharedRef<SWidget> SDHMenu::MakeHeader(const FText& Label)
+{
+	return SNew(STextBlock).Text(Label).Font(Font(13, true)).ColorAndOpacity(Accent);
+}
+
+TSharedRef<SWidget> SDHMenu::MakeChoice(const FText& Label, TArray<FText> Options, TFunction<int32()> Get, TFunction<void(int32)> Set)
+{
+	const float H = RowHeight(32.f, 48.f);
+	const int32 Num = Options.Num();
+	auto Step = [this, Get, Set, Num](int32 Dir)
+	{
+		const int32 Cur = Get();
+		const int32 Next = FMath::Clamp((Cur < 0 ? (Dir > 0 ? -1 : Num) : Cur) + Dir, 0, Num - 1);
+		if (Next != Cur)
+		{
+			Click();
+			Set(Next);
+			if (Owner.IsValid()) Owner->ApplyUserSettings();
+		}
+		return FReply::Handled();
+	};
+	auto Arrow = [H](const TCHAR* Glyph, TFunction<FReply()> OnClick) -> TSharedRef<SWidget>
+	{
+		return SNew(SBox).WidthOverride(H * 1.25f).HeightOverride(H)
+		[
+			SNew(SButton)
+			.ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button"))
+			.ButtonColorAndOpacity(FLinearColor(0.16f, 0.16f, 0.18f))
+			.HAlign(HAlign_Center)
+			.VAlign(VAlign_Center)
+			.OnClicked_Lambda(MoveTemp(OnClick))
+			[
+				SNew(STextBlock).Text(FText::FromString(Glyph)).Font(Font(16, true)).ColorAndOpacity(FLinearColor::White)
+			]
+		];
+	};
+	return SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+		[
+			SNew(STextBlock).Text(Label).Font(Font(14)).ColorAndOpacity(FLinearColor::White)
+		]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Arrow(TEXT("<"), [Step]() { return Step(-1); })]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+		[
+			SNew(SBox).WidthOverride(120.f).HAlign(HAlign_Center)
+			[
+				SNew(STextBlock)
+				.Text_Lambda([Options, Get]() { const int32 I = Get(); return Options.IsValidIndex(I) ? Options[I] : LOCTEXT("Custom", "Eigene"); })
+				.Font(Font(14, true))
+				.ColorAndOpacity(Accent)
+			]
+		]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Arrow(TEXT(">"), [Step]() { return Step(1); })];
 }
 
 void SDHMenu::ShowPage(EDHMenuPage Page)
@@ -422,7 +709,7 @@ FReply SDHMenu::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEve
 	{
 		return Back();
 	}
-	if (Key == EKeys::Escape || Key == EKeys::Gamepad_FaceButton_Right || Key == EKeys::Gamepad_Special_Right)
+	if (Key == EKeys::Escape || Key == EKeys::Android_Back || Key == EKeys::Gamepad_FaceButton_Right || Key == EKeys::Gamepad_Special_Right)
 	{
 		return Back();
 	}
@@ -509,7 +796,7 @@ TSharedRef<SWidget> SDHMenu::MakeShopRow(int32 Index)
 {
 	const FDHShopDef& Def = DHData::GetShopItem(Index);
 	auto CanBuy = [this, Index]() { return Owner.IsValid() && Owner->ShopBlockReason(Index).IsEmpty(); };
-	return SNew(SBox).HeightOverride(40.f)
+	return SNew(SBox).HeightOverride(RowHeight(40.f, 54.f))
 	[
 		SNew(SButton)
 		.ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button"))

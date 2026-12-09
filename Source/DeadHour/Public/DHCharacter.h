@@ -86,6 +86,14 @@ public:
 	UPROPERTY(EditAnywhere, Category = "DH|Input")    float GamepadLookRate = 160.f;
 	UPROPERTY(EditAnywhere, Category = "DH|Input")    bool bInvertMouseY = false;
 	UPROPERTY(EditAnywhere, Category = "DH|Camera")   float HipFov = 90.f;
+	/** Touch: degrees per screen height swiped (x100). */
+	float TouchSensitivity = 1.f;
+	/** Touch players get aim assist (friction over targets, snap on ADS). */
+	bool bTouchAimAssist = false;
+	/** Touch: turn the camera by a finger swipe (pixels moved, viewport height in pixels). */
+	void AddTouchLook(const FVector2D& Delta, float ViewHeight);
+	/** Forward input of the move stick / keys (-1..1). */
+	float GetForwardInput() const { return ForwardInput; }
 
 	// ---------------- Public API (used by HUD / touch controls / game mode) ----------------
 	const FDHWeaponDef& CurrentWeapon() const;
@@ -198,6 +206,12 @@ protected:
 	void TickWeaponVisual(float DeltaSeconds);
 	void TickBuildGhost();
 	void TickInteractTrace();
+	void TickAimAssist(float DeltaSeconds);
+	FVector AimAssistPoint(const class ADHZombie* Z) const;
+	TWeakObjectPtr<class ADHZombie> AssistTarget;
+	float NextAssistScan = 0.f;
+	/** Look speed multiplier while the crosshair is on a target. */
+	float AssistFriction = 1.f;
 	void TickSlide();
 
 	bool ComputeBuildTransform(FVector& OutLocation, float& OutYaw) const;

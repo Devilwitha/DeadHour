@@ -5,7 +5,8 @@
 Ein Unreal Engine 5 Survival-Shooter in C++:
 - **Gunplay wie CoD**: schnelles ADS, Hipfire-Bloom, Rückstoß mit teilweiser Erholung, Sprint-Out-Delay, Slide, Hitmarker (weiß / gelb = Kopf / rot = Kill), Headshot-Multiplikator, kurze Time-to-Kill.
 - **Zielen über Kimme und Korn**: First-Person-Arme mit Animationen für Sprint, Schuss, Nachladen und Ziehen. Aus der Hüfte liegt die Waffe waagerecht rechts unten wie in den meisten Shootern. Beim ADS liegt die Visierlinie der Waffe (oder der Optik) genau auf der Bildmitte. Red Dot und Prism zeigen ihren Leuchtpunkt, das Sniper-Scope ein Zielfernrohr mit Atem anhalten. Dazu Mündungsfeuer, Hülsenauswurf und Einschläge (Niagara).
-- **Menüs**: Hauptmenü (Solo, Server hosten, Server beitreten, Einstellungen), Pausemenü und Einstellungen für Empfindlichkeit, Sichtfeld, Lautstärke, invertierte Maus und Vollbild.
+- **Menüs**: Hauptmenü (Solo, Server hosten, Server beitreten, Einstellungen) und Pausemenü. In den Einstellungen findest du Steuerung, Ton, Grafik (Qualitätsstufe, 3D-Auflösung, Sichtweite, Schatten, Effekte, Bildrate) und die HUD-Größe.
+- **Android**: Touch-Steuerung wie in Handy-Shootern. Links ein Lauf-Stick, rechts wischst du zum Umsehen. Dazu kommen Feuer-Cluster, Item-Leiste, Auto-Sprint und Zielhilfe.
 - **Survival wie DayZ**: Hunger, Durst, Ausdauer, Blutung, Infektion, Inventar, durchsuchbare Container. Beim Tod lässt du alles in einem Rucksack fallen.
 - **Horden wie in Days Gone**: Hunderte Freaker strömen aus 1 bis 3 Richtungen durch die Straßen. Sie reißen deine Barrikaden ein. Jede Nacht wird die Horde größer und zäher, neue Zombie-Arten kommen dazu. Jede dritte Nacht kommt ein Boss, abwechselnd der Behemoth und die Matriarchin. Manche Nächte bringen ein Event wie Blutmond, Nebel, Schwarm oder Giftnacht.
 - **Ein Lauf, der zählt**: Geld und XP für jeden Kill, Level-ups mit Perks, drei tägliche Aufträge, ein Händler, Waffen-Upgrades bis Mk IV, Granaten, Claymores, Geschütztürme, explosive Fässer und ein täglicher Versorgungsabwurf. Im Solo-Spiel ist der Tod endgültig, dein bester Lauf wird gespeichert.
@@ -129,8 +130,18 @@ Bosse kommen jede dritte Nacht mit der zweiten Hälfte der Horde, abwechselnd Be
 | Atem anhalten (beim Zielen mit Sniper-Scope) | Shift halten | L3 halten |
 | Pausemenü | Esc / P | Start |
 
-**Android:** Links ist ein virtueller Stick zum Laufen, rechts einer zum Umsehen, dazu Buttons für FIRE, ADS, R, JUMP, CROUCH, SWAP, MELEE, RUN, LOOT, HEAL, LIGHT, BUILD, NADE, READY und PERK.
-Auf dem PC kannst du die Touch-Buttons mit `DeadHour.exe -touch` testen.
+**Android (Touch):**
+- **Laufen:** Der Daumen irgendwo links unten greift den Lauf-Stick. Schiebst du ihn ganz nach vorne, sprintest du automatisch. **RUN** schaltet den Sprint auch von Hand um, im Sniper-Scope hältst du damit den Atem an.
+- **Umsehen:** Wische irgendwo auf der rechten Bildschirmhälfte. Auch der Finger auf **FIRE** dreht die Kamera, so kannst du schießen und gleichzeitig zielen.
+- **Rechter Daumen:** FIRE (im Baumodus PLACE), ADS (umschalten), RELOAD, JUMP, CROUCH (beim Sprinten SLIDE), MELEE, NADE, SWAP und USE (leuchtet, wenn du vor einer Kiste, dem Händler, der Werkbank oder einem Turm stehst). Im Baumodus kommen NEXT und ROT dazu.
+- **Item-Leiste unten:** HEAL, EAT, DRINK, CURE (bei Infektion), LIGHT, BUILD, SPARE (Ersatzwaffe), READY und PERK, jeweils mit der Anzahl, die du noch hast. Ein Button leuchtet, wenn er gerade gebraucht wird (Blutung, Hunger, leeres Magazin).
+- **Pause:** Der Button **II** oben rechts oder die Zurück-Taste von Android.
+- **Zielhilfe** (abschaltbar): Über einem Zombie wird das Fadenkreuz langsamer. Beim Zielen über Kimme und Korn springt es auf den Kopf, beim Schießen folgt es dem Ziel leicht.
+- In den Einstellungen gibt es unter *Touch* die Empfindlichkeit, Größe und Deckkraft der Buttons, Auto-Sprint und Zielhilfe.
+
+Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faketouches` steuert die Maus die Finger, dann erscheint auch der Lauf-Stick.
+
+**Grafik:** Die *Qualität* stellt alle Stufen auf einmal ein, darunter lassen sie sich einzeln ändern. Die *3D-Auflösung* (50–100 %) rendert die Welt kleiner, das HUD bleibt scharf. Das *FPS-Limit* reicht von 30 bis Unbegrenzt, auf dem Handy ist 60 voreingestellt. Auf dem Handy wählt Unreal die Anfangsstufen nach dem Gerät (Device Profile). Erst was du selbst änderst, wird gespeichert und bei jedem Start wieder angewendet. VSync und Vollbild gibt es nur auf dem PC. Unter *Anzeige* stellst du die HUD-Größe ein (auf Touch-Geräten 140 % voreingestellt) und kannst einen FPS-Zähler einblenden.
 
 ## Zielen, Waffen und Menüs
 
@@ -154,6 +165,8 @@ Auf dem PC kannst du die Touch-Buttons mit `DeadHour.exe -touch` testen.
 | `cash`, `levelup`, `perks`, `shop` | +$5000 / zwei Level / Perk-Auswahl öffnen / zum nächsten Händler und Shop öffnen |
 | `zoo`, `live` | Jede Zombie-Art 10 m vor dir, eingefroren (mit `live` laufen sie los). `live` allein lässt die Zombies in Ruhe |
 | `night`, `airdrop`, `nade`, `banner`, `gameover` | Sofort zur Horde / Abwurf vor dir / Granate werfen / Banner testen / Game-Over-Bildschirm |
+| `settings`, `scroll400` | Öffnet die Einstellungen, auf Wunsch um 400 Einheiten nach unten gescrollt |
+| `touchsim` | Simuliert Finger über den normalen Touch-Weg: wischt nach rechts, hält dann eine Sekunde FIRE und meldet Drehung und Schüsse |
 | `deploy` | 3 Claymores und 2 Geschütztürme ins Inventar, dazu ein Turm, eine Claymore und zwei Fässer vor dir |
 | `day6` (beliebige Zahl) | Setzt die Nacht, z. B. für Boss-Nächte |
 | `eventblood`, `eventfog`, `eventswarm`, `eventtoxic` | Erzwingt das Event der nächsten Nacht |
@@ -202,7 +215,10 @@ Der erste Befehl startet einen Host, der zweite verbindet sich mit der IP des Ho
 
 ### Voraussetzungen
 1. **Unreal Engine 5.8** (Epic Games Launcher) mit **Visual Studio 2022** (Workload „Spieleentwicklung mit C++“).
-2. Für Android: **Android Studio**, dann in UE *Plattformen → Android → SDK installieren* (Turnkey) oder `Engine\Extras\Android\SetupAndroid.bat`. Die Android-SDK-Lizenz einmal im Editor akzeptieren: *Projekteinstellungen → Android → Accept SDK License*.
+2. Für Android:
+   - Im **Epic Games Launcher** bei UE 5.8 unter *Optionen → Zielplattformen* **Android** installieren. Ohne diese Option fehlt `Engine\Binaries\Android` und der Build bricht ab.
+   - **Android Studio** mit SDK (Plattform android-36, Build-Tools 36.1.0), dazu **NDK 27.2.12479018**, **CMake 3.22.1** und JDK 17. Am einfachsten geht das mit `Engine\Extras\Android\SetupAndroid.bat`. Das braucht die *Android SDK Command-line Tools* aus dem SDK Manager von Android Studio. Es setzt `ANDROID_HOME`, `NDKROOT` und `NDK_ROOT`.
+   - Die Android-SDK-Lizenz einmal akzeptieren, im Editor unter *Projekteinstellungen → Android → Accept SDK License*.
 
 ### Im Editor
 Rechtsklick auf `DeadHour.uproject` → *Generate Visual Studio project files*. Danach öffnen und kompilieren. Gepackt wird über *Plattformen → Windows / Android → Projekt packen*.
@@ -215,7 +231,7 @@ Das legt `Build\Windows\Windows\DeadHour.exe` an.
 ```bat
 Scripts\BuildAndroid.bat "C:\Program Files\Epic Games\UE_5.8"
 ```
-Das legt `Build\Android\...\DeadHour-arm64.apk` an. Die APK enthält alle Daten (`bPackageDataInsideApk`).
+Das legt `Build\Android\Android_ASTC\DeadHour-arm64.apk` an. Die APK enthält alle Daten (`bPackageDataInsideApk`) und läuft ab Android 8 (API 26) mit Vulkan oder OpenGL ES 3.1. Installieren kannst du sie per USB oder WLAN-Debugging mit `adb install -r Build\Android\Android_ASTC\DeadHour-arm64.apk`. Auf dem Handy sind Menüs und HUD größer (`Config/Android/AndroidEngine.ini`, `ApplicationScale`), und die Horde ist kleiner (höchstens 45 Zombies gleichzeitig).
 Auf Linux/macOS: `Scripts/build.sh /pfad/zur/Engine Android`.
 
 ### GitHub Actions
@@ -306,12 +322,12 @@ Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committ
 | `DHEditorLibrary` | Editor-Helfer für Skripte, z. B. Sockets an Skeletal Meshes setzen |
 | `DHCityGenerator` | Prozedurale Stadt aus instanzierten Meshes |
 | `DHEnvironment` | Sonne und Mond, Himmel, Nebel (bei der Horde rot), Stimmung der Nacht-Events |
-| `DHHUD` | Canvas-HUD, Touch-Buttons und das Waffen-Editor-Panel |
+| `DHHUD` | Canvas-HUD, Touch-Layout (Feuer-Cluster, Item-Leiste) und das Waffen-Editor-Panel |
 | `DHWorkbench` | Werkbank (Platzhalter-Tisch oder eigenes Modell) |
 | `DHAssetSettings` | Projekteinstellung „Dead Hour Assets“ für eigene Modelle, Animationen und Sounds |
 | `DHFPAnimInstance` | Anim-Instanz der First-Person-Arme: mischt Idle, Laufen, Sprint, ADS, Schuss, Nachladen und Ziehen ohne Anim-Blueprint |
 | `DHPlayerController` | Eingaben, Haupt- und Pausemenü, Host / Join, Test-Befehle (`DHBench`, `DHTest`) |
-| `DHMenu` | Slate-Menüs (Haupt, Pause, Einstellungen, Beitreten, Perks, Händler, Game Over), gespeicherte Einstellungen und Rekord |
+| `DHMenu` | Slate-Menüs (Haupt, Pause, Einstellungen, Beitreten, Perks, Händler, Game Over), gespeicherte Einstellungen inklusive Grafik und Touch, Rekord |
 
 Die Werte für Waffen, Perks, Zombies und den Händler änderst du in `Source/DeadHour/Private/DHTypes.cpp` (`GWeapons`, `GPerks`, `GZombies`, `GShop`).
 

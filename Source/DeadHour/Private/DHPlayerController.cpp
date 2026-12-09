@@ -26,6 +26,8 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Widgets/SWeakWidget.h"
 #include "GameFramework/GameModeBase.h"
+#include "GameFramework/TouchInterface.h"
+#include "Engine/Texture2D.h"
 
 void ADHPlayerController::BeginPlay()
 {
@@ -41,7 +43,12 @@ void ADHPlayerController::BeginPlay()
 		SetInputMode(Mode);
 		bShowMouseCursor = false;
 		FDHUserSettings::Get().ApplyEngine();
+		FDHUserSettings::Get().ApplyGraphics();
 		ApplyUserSettings();
+		if (bShowTouch)
+		{
+			UpdateTouchInterface();
+		}
 		// Fresh start of the game: main menu over the city. Travel with ?nomenu (host / join / solo) skips it.
 		const bool bTesting = FParse::Param(FCommandLine::Get(), TEXT("DHBench")) || FCommandLine::Get() && FCString::Stristr(FCommandLine::Get(), TEXT("DHTest=")) || FParse::Param(FCommandLine::Get(), TEXT("nomenu"));
 		if (GetNetMode() == NM_Standalone && !GetWorld()->URL.HasOption(TEXT("nomenu")) && !bTesting)
@@ -69,6 +76,9 @@ void ADHPlayerController::SetupInputComponent()
 	InputComponent->BindAction(TEXT("Pause"), IE_Pressed, this, &ADHPlayerController::PausePressed).bExecuteWhenPaused = true;
 	InputComponent->BindTouch(IE_Pressed, this, &ADHPlayerController::OnTouchPressed);
 	InputComponent->BindTouch(IE_Released, this, &ADHPlayerController::OnTouchReleased);
+	InputComponent->BindTouch(IE_Repeat, this, &ADHPlayerController::OnTouchMoved);
+	// Android back button = Esc
+	InputComponent->BindKey(EKeys::Android_Back, IE_Pressed, this, &ADHPlayerController::PausePressed).bExecuteWhenPaused = true;
 }
 
 void ADHPlayerController::OnTouchPressed(ETouchIndex::Type FingerIndex, FVector Location)
@@ -78,20 +88,145 @@ void ADHPlayerController::OnTouchPressed(ETouchIndex::Type FingerIndex, FVector 
 	{
 		return;
 	}
-	const FName Action = DHHUD->HitTestTouchButton(FVector2D(Location.X, Location.Y));
+	const FVector2D Pos(Location.X, Location.Y);
+	const FName Action = DHHUD->HitTestTouchButton(Pos);
 	if (!Action.IsNone())
 	{
 		ActiveTouches.Add((int32)FingerIndex, Action);
 		DispatchTouchAction(Action, true);
+		// the finger on FIRE also turns the camera, like in mobile shooters
+		if (Action == TEXT("Fire") && LookFinger < 0)
+		{
+			LookFinger = (int32)FingerIndex;
+			LookLast = Pos;
+		}
+		return;
+	}
+	// a swipe anywhere on the right side of the screen turns the camera (the move stick takes touches bottom left)
+	int32 ViewX = 0, ViewY = 0;
+	GetViewportSize(ViewX, ViewY);
+	if (LookFinger < 0 && Pos.X > ViewX * 0.3f)
+	{
+		LookFinger = (int32)FingerIndex;
+		LookLast = Pos;
+	}
+}
+
+void ADHPlayerController::OnTouchMoved(ETouchIndex::Type FingerIndex, FVector Location)
+{
+	if ((int32)FingerIndex != LookFinger)
+	{
+		return;
+	}
+	const FVector2D Pos(Location.X, Location.Y);
+	const FVector2D Delta = Pos - LookLast;
+	LookLast = Pos;
+	if (ADHCharacter* Char = Cast<ADHCharacter>(GetPawn()))
+	{
+		int32 ViewX = 0, ViewY = 0;
+		GetViewportSize(ViewX, ViewY);
+		Char->AddTouchLook(Delta, (float)ViewY);
 	}
 }
 
 void ADHPlayerController::OnTouchReleased(ETouchIndex::Type FingerIndex, FVector Location)
 {
+	if ((int32)FingerIndex == LookFinger)
+	{
+		LookFinger = -1;
+	}
 	FName Action;
 	if (ActiveTouches.RemoveAndCopyValue((int32)FingerIndex, Action))
 	{
 		DispatchTouchAction(Action, false);
+	}
+}
+
+void ADHPlayerController::ReleaseTouches()
+{
+	TArray<FName> Held;
+	ActiveTouches.GenerateValueArray(Held);
+	ActiveTouches.Reset();
+	LookFinger = -1;
+	for (const FName& Action : Held)
+	{
+		DispatchTouchAction(Action, false);
+	}
+}
+
+bool ADHPlayerController::IsTouchActionHeld(FName Action) const
+{
+	for (const TPair<int32, FName>& Pair : ActiveTouches)
+	{
+		if (Pair.Value == Action)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void ADHPlayerController::UpdateTouchInterface()
+{
+	if (!IsLocalController() || !bShowTouch)
+	{
+		return;
+	}
+	int32 ViewX = 0, ViewY = 0;
+	GetViewportSize(ViewX, ViewY);
+	const FDHUserSettings& Set = FDHUserSettings::Get();
+	if (ViewX <= 0 || ViewY <= 0 || (TouchStick && FIntPoint(ViewX, ViewY) == TouchStickViewport && TouchStickScale == Set.ButtonScale && TouchStickOpacity == Set.ButtonOpacity))
+	{
+		return;
+	}
+	TouchStickViewport = FIntPoint(ViewX, ViewY);
+	TouchStickScale = Set.ButtonScale;
+	TouchStickOpacity = Set.ButtonOpacity;
+
+	// The HUD lays out touch buttons in 1080-tall units; the virtual joystick measures in 1024-wide units.
+	const float U = (ViewY / 1080.f) * (1024.f / FMath::Max(ViewX, ViewY)) * Set.ButtonScale;
+	FTouchInputControl Stick;
+	Stick.Image1 = LoadObject<UTexture2D>(nullptr, TEXT("/Engine/MobileResources/HUD/VirtualJoystick_Thumb.VirtualJoystick_Thumb"));
+	Stick.Image2 = LoadObject<UTexture2D>(nullptr, TEXT("/Engine/MobileResources/HUD/VirtualJoystick_Background.VirtualJoystick_Background"));
+	Stick.Center = FVector2D(260.f * U, -260.f * U);          // from the left, from the bottom
+	Stick.VisualSize = FVector2D(300.f * U, 300.f * U);
+	Stick.ThumbSize = FVector2D(120.f * U, 120.f * U);
+	Stick.InteractionSize = FVector2D(620.f * U, 540.f * U);  // a thumb anywhere bottom left grabs the stick
+	Stick.InputScale = FVector2D(1.f, 1.f);
+	Stick.MainInputKey = EKeys::Gamepad_LeftX;
+	Stick.AltInputKey = EKeys::Gamepad_LeftY;
+
+	TouchStick = NewObject<UTouchInterface>(this);
+	TouchStick->Controls.Add(Stick);
+	TouchStick->ActiveOpacity = FMath::Clamp(Set.ButtonOpacity + 0.3f, 0.f, 1.f);
+	TouchStick->InactiveOpacity = Set.ButtonOpacity;
+	TouchStick->TimeUntilDeactive = 0.5f;
+	TouchStick->TimeUntilReset = 2.f;
+	TouchStick->ActivationDelay = 0.f;
+	TouchStick->StartupDelay = 0.f;
+	ActivateTouchInterface(TouchStick);
+}
+
+void ADHPlayerController::TickAutoSprint(float DeltaTime)
+{
+	ADHCharacter* Char = Cast<ADHCharacter>(GetPawn());
+	if (!Char || Char->bDead || !FDHUserSettings::Get().bAutoSprint || Menu.IsValid())
+	{
+		AutoSprintHold = 0.f;
+		return;
+	}
+	if (Char->GetForwardInput() > 0.92f && !Char->bSprinting && !Char->bAiming && !Char->IsScoped() && !Char->IsBuildMode())
+	{
+		AutoSprintHold += DeltaTime;
+		if (AutoSprintHold > 0.3f)
+		{
+			Char->SprintPressed(); // ends by itself when the stick comes back
+			AutoSprintHold = 0.f;
+		}
+	}
+	else
+	{
+		AutoSprintHold = 0.f;
 	}
 }
 
@@ -108,8 +243,14 @@ void ADHPlayerController::DispatchTouchAction(FName Action, bool bPressed)
 		return;
 	}
 	if (Action == TEXT("Fire"))        { bPressed ? Char->FirePressed() : Char->FireReleased(); return; }
-	if (Action == TEXT("Sprint"))      { bPressed ? Char->SprintPressed() : Char->SprintReleased(); return; }
 	if (Action == TEXT("Jump"))        { bPressed ? Char->JumpPressed() : Char->JumpReleased(); return; }
+	if (Action == TEXT("Sprint"))
+	{
+		// in a sniper scope: hold to hold your breath; otherwise a tap toggles sprinting
+		if (Char->IsScoped()) { bPressed ? Char->SprintPressed() : Char->SprintReleased(); }
+		else if (bPressed)    { Char->bSprinting ? Char->SprintReleased() : Char->SprintPressed(); }
+		return;
+	}
 	if (!bPressed) return;
 	if (Action == TEXT("Aim"))         Char->ToggleAim();
 	else if (Action == TEXT("Reload"))   Char->ReloadPressed();
@@ -125,6 +266,11 @@ void ADHPlayerController::DispatchTouchAction(FName Action, bool bPressed)
 	else if (Action == TEXT("Grenade"))  Char->ThrowGrenade();
 	else if (Action == TEXT("Perks"))    Char->PerksPressed();
 	else if (Action == TEXT("Ready"))    Char->ReadyPressed();
+	else if (Action == TEXT("Eat"))      Char->UseFood();
+	else if (Action == TEXT("Drink"))    Char->UseWater();
+	else if (Action == TEXT("Cure"))     Char->UseAntibiotics();
+	else if (Action == TEXT("Spare"))    Char->CycleSpareWeapon();
+	else if (Action == TEXT("Pause"))    PausePressed();
 }
 
 void ADHPlayerController::ClientNotify_Implementation(const FString& Text, FLinearColor Color)
@@ -170,6 +316,11 @@ void ADHPlayerController::ClientDamaged_Implementation(float Amount)
 void ADHPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	if (bShowTouch && IsLocalController())
+	{
+		UpdateTouchInterface();
+		TickAutoSprint(DeltaTime);
+	}
 	if (!Menu.IsValid())
 	{
 		return;
@@ -204,7 +355,7 @@ void ADHPlayerController::ShowBanner(const FString& Title, const FString& Subtit
 
 void ADHPlayerController::ClientLevelUp_Implementation(int32 NewLevel)
 {
-	ShowBanner(FString::Printf(TEXT("LEVEL %d"), NewLevel), TEXT("Press [U] to pick a perk"), FLinearColor(1.f, 0.8f, 0.25f));
+	ShowBanner(FString::Printf(TEXT("LEVEL %d"), NewLevel), bShowTouch ? TEXT("Tap PERK to pick a perk") : TEXT("Press [U] to pick a perk"), FLinearColor(1.f, 0.8f, 0.25f));
 	if (USoundBase* Sound = DHAssets::Load(UDHAssetSettings::Get()->LevelUpSound))
 	{
 		UGameplayStatics::PlaySound2D(this, Sound);
@@ -643,9 +794,47 @@ void ADHPlayerController::RunClientTest()
 	{
 		Char->AimPressed();
 	}
+	if (Spec.Contains(TEXT("touchsim")))
+	{
+		// fake fingers through the normal touch path: swipe right on the right half, then hold FIRE for a second
+		int32 VX = 0, VY = 0;
+		GetViewportSize(VX, VY);
+		const FInputDeviceId Device = FInputDeviceId::CreateFromInternalId(0);
+		const FTouchId Swipe(Device, ETouchIndex::Touch2), Trigger(Device, ETouchIndex::Touch3);
+		const FVector2D Start(VX * 0.62f, VY * 0.3f);
+		const float U = VY / 1080.f * FDHUserSettings::Get().ButtonScale;
+		const FVector2D FireAt(VX - 250.f * U, VY - 300.f * U);
+		const float Yaw0 = GetControlRotation().Yaw;
+		const int32 Mag0 = Char->CurrentMag();
+		InputTouch(Swipe, ETouchType::Began, Start, 1.f, FPlatformTime::Cycles64());
+		for (int32 i = 1; i <= 12; ++i)
+		{
+			FTimerHandle H;
+			GetWorldTimerManager().SetTimer(H, [this, Swipe, Start, i]() { InputTouch(Swipe, i < 12 ? ETouchType::Moved : ETouchType::Ended, Start + FVector2D(25.f * i, 0.f), 1.f, FPlatformTime::Cycles64()); }, 0.05f * i, false);
+		}
+		FTimerHandle H1, H2, H3;
+		GetWorldTimerManager().SetTimer(H1, [this, Trigger, FireAt]() { InputTouch(Trigger, ETouchType::Began, FireAt, 1.f, FPlatformTime::Cycles64()); }, 1.2f, false);
+		GetWorldTimerManager().SetTimer(H2, [this, Trigger, FireAt]() { InputTouch(Trigger, ETouchType::Ended, FireAt, 1.f, FPlatformTime::Cycles64()); }, 2.2f, false);
+		GetWorldTimerManager().SetTimer(H3, [this, Char, Yaw0, Mag0]()
+		{
+			if (IsValid(Char))
+			{
+				PushMessage(FString::Printf(TEXT("touchsim: yaw %.0f -> %.0f, mag %d -> %d"), Yaw0, GetControlRotation().Yaw, Mag0, Char->CurrentMag()), FLinearColor(0.4f, 1.f, 1.f));
+			}
+		}, 2.6f, false);
+	}
 	if (Spec.Contains(TEXT("shop")))
 	{
 		OpenMenu(EDHMenuPage::Shop);
+	}
+	if (Spec.Contains(TEXT("settings")))
+	{
+		OpenMenu(EDHMenuPage::Settings);
+		int32 Scroll = 0;
+		if (Menu.IsValid() && FParse::Value(*Spec, TEXT("scroll"), Scroll))
+		{
+			Menu->ScrollSettings((float)Scroll);
+		}
 	}
 	if (Spec.Contains(TEXT("perks")))
 	{
@@ -704,6 +893,7 @@ void ADHPlayerController::OpenMenu(EDHMenuPage Page)
 		Char->FireReleased();
 		Char->AimReleased();
 	}
+	ReleaseTouches();
 	if (Menu.IsValid())
 	{
 		Menu->ShowPage(Page);
@@ -839,6 +1029,8 @@ void ADHPlayerController::ApplyUserSettings()
 		Char->MouseSensitivity = S.Sensitivity;
 		Char->HipFov = S.Fov;
 		Char->bInvertMouseY = S.bInvertY;
+		Char->TouchSensitivity = S.TouchSensitivity;
+		Char->bTouchAimAssist = bShowTouch && S.bAimAssist;
 	}
 }
 
