@@ -970,9 +970,14 @@ void ADHCharacter::TickWeaponVisual(float DeltaSeconds)
 		{
 			Anim->PlayReload(W.ReloadTime);
 		}
-		const FTransform Ads = ComputeAdsRoot();
-		Base.SetLocation(FMath::Lerp(FVector::ZeroVector, Ads.GetLocation(), Eased));
-		Base.SetRotation(FQuat::Slerp(FQuat::Identity, Ads.GetRotation(), Eased));
+		FTransform Hip, Ads;
+		ComputeSightRoots(Hip, Ads);
+		Base.SetLocation(FMath::Lerp(Hip.GetLocation(), Ads.GetLocation(), Eased));
+		Base.SetRotation(FQuat::Slerp(Hip.GetRotation(), Ads.GetRotation(), Eased));
+		// sprint, reload and equip animations place the gun themselves (template camera)
+		const float Own = Anim->GetOwnPlacementAlpha();
+		Base.SetLocation(FMath::Lerp(Base.GetLocation(), FVector::ZeroVector, Own));
+		Base.SetRotation(FQuat::Slerp(Base.GetRotation(), FQuat::Identity, Own));
 	}
 	else
 	{
@@ -986,7 +991,14 @@ void ADHCharacter::TickWeaponVisual(float DeltaSeconds)
 	Offset.Z += Sway.Y * (1.f - AdsAlpha * 0.8f);
 
 	FRotator Rot(KickBack * (bArmsMode ? 0.25f : 0.6f), 0.f, 0.f);
-	if (!bArmsMode)
+	if (bArmsMode)
+	{
+		// the arms hold the still ironsight pose, so breathe a little at the hip
+		const float Inhale = FMath::Sin(GetWorld()->GetTimeSeconds() * 1.6f) * (1.f - AdsAlpha);
+		Offset.Z += Inhale * 0.3f;
+		Rot.Pitch += Inhale * 0.4f;
+	}
+	else
 	{
 		// procedural stand-ins for the arm animations
 		Offset += FVector(-6.f, -4.f, -8.f) * SprintVis;
@@ -1036,11 +1048,11 @@ bool ADHCharacter::IsScoped() const
 	return AdsAlpha > 0.9f && !bEditorOpen && GetInstalledMods().Optic == EDHMod::SniperScope && CurrentWeapon().Id != EDHWeaponId::None;
 }
 
-bool ADHCharacter::GetAimPoint(FTransform& OutWorld) const
+bool ADHCharacter::GetAimPoint(FTransform& OutWorld, bool bOptic) const
 {
 	const UDHAssetSettings* Art = UDHAssetSettings::Get();
 	// optic first: its own sight line
-	const EDHMod Optic = bEditorOpen ? PreviewMods.Optic : GetInstalledMods().Optic;
+	const EDHMod Optic = !bOptic ? EDHMod::None : bEditorOpen ? PreviewMods.Optic : GetInstalledMods().Optic;
 	if (Optic != EDHMod::None && FPAttach[0]->IsVisible())
 	{
 		const FDHModVisual* ModArt = Art->ModVisuals.Find(Optic);
@@ -1066,33 +1078,47 @@ bool ADHCharacter::GetAimPoint(FTransform& OutWorld) const
 	return false;
 }
 
-FTransform ADHCharacter::ComputeAdsRoot()
+void ADHCharacter::ComputeSightRoots(FTransform& OutHip, FTransform& OutAds)
 {
-	// Find the WeaponRoot transform that puts the sight line exactly on the camera axis:
-	// rear sight -> front sight -> crosshair, like Kimme und Korn in CoD.
+	// The arms hold the gun in the ironsight pose; the WeaponRoot places it by its sight line:
+	// aiming puts rear sight -> front sight -> crosshair on the camera axis (Kimme und Korn, like in CoD),
+	// the hip rests it low on the right with the barrel turned in, like in most shooters.
+	OutHip = FTransform::Identity;
+	OutAds = FTransform(AdsOffset);
 	UDHFPAnimInstance* Anim = GetArmsAnim();
-	FTransform AimWorld;
-	if (!Anim || !GetAimPoint(AimWorld))
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	const FDHWeaponVisual* V = Art->FindWeapon(CurrentWeapon().Id);
+	FTransform OpticWorld, IronWorld;
+	if (!Anim || !V || !GetAimPoint(OpticWorld) || !GetAimPoint(IronWorld, false))
 	{
-		return FTransform(AdsOffset);
+		return;
 	}
-	const FTransform Live = AimWorld.GetRelativeTransform(FPArms->GetComponentTransform());
-	// the shot / reload animations must still move the gun, so use the settled ironsight pose then
+	FTransform Optic = OpticWorld.GetRelativeTransform(FPArms->GetComponentTransform());
+	FTransform Iron = IronWorld.GetRelativeTransform(FPArms->GetComponentTransform());
+	// the shot animations must still move the gun, so place it by the settled pose
 	if (Anim->IsPureIronsight())
 	{
-		AimCache = Live;
+		AimCache[0] = Iron;
+		AimCache[1] = Optic;
 		bAimCached = true;
 	}
-	const FTransform AimInArms = (bAimCached && !Anim->IsPureIronsight()) ? AimCache : Live;
-	const FTransform AimInRoot = AimInArms * FPArms->GetRelativeTransform();
+	else if (bAimCached)
+	{
+		Iron = AimCache[0];
+		Optic = AimCache[1];
+	}
+	const FTransform ArmsInRoot = FPArms->GetRelativeTransform();
 
-	const FDHWeaponVisual* V = UDHAssetSettings::Get()->FindWeapon(CurrentWeapon().Id);
-	float Eye = V ? V->AimEyeDistance : 14.f;
-	const EDHMod Optic = GetInstalledMods().Optic;
-	if (Optic == EDHMod::RedDot || Optic == EDHMod::PrismScope) Eye += 4.f;
-	if (Optic == EDHMod::SniperScope) Eye += 2.f;
+	float Eye = V->AimEyeDistance;
+	const EDHMod Mod = GetInstalledMods().Optic;
+	if (Mod == EDHMod::RedDot || Mod == EDHMod::PrismScope) Eye += 4.f;
+	if (Mod == EDHMod::SniperScope) Eye += 2.f;
 	// sight point on the camera axis, barrel along the view, sights upright (no cant)
-	return AimInRoot.Inverse() * FTransform(FVector(Eye, 0.f, 0.f));
+	OutAds = (Optic * ArmsInRoot).Inverse() * FTransform(FVector(Eye, 0.f, 0.f));
+
+	// hip: by the iron sight, so an optic does not change where the gun rests
+	const FVector Rest = FVector(V->AimEyeDistance, 0.f, 0.f) + Art->FirstPersonHipOffset + V->FPHipOffset;
+	OutHip = (Iron * ArmsInRoot).Inverse() * FTransform(Art->FirstPersonHipRotation + V->FPHipRotation, Rest);
 }
 
 void ADHCharacter::ApplyCharacterArt()

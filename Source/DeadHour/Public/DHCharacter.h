@@ -194,8 +194,9 @@ protected:
 	void PlayWeaponSound(bool bReload) const;
 	UDHFPAnimInstance* GetArmsAnim() const;
 	/** World transform of the sight line point (optic or iron sight), X down the barrel. */
-	bool GetAimPoint(FTransform& OutWorld) const;
-	FTransform ComputeAdsRoot();
+	bool GetAimPoint(FTransform& OutWorld, bool bOptic = true) const;
+	/** WeaponRoot transforms (camera space) for the hip and for aiming down the sights. */
+	void ComputeSightRoots(FTransform& OutHip, FTransform& OutAds);
 	void TickScopeSway(float DeltaSeconds);
 	void SpawnFireFX(bool bFirstPerson) const;
 	void SpawnImpactFX(const FVector& Location, const FVector& Normal, bool bFlesh) const;
@@ -268,7 +269,7 @@ private:
 	// first person arms / aiming down sights (local)
 	bool bArmsMode = false;
 	bool bAimCached = false;
-	FTransform AimCache;
+	FTransform AimCache[2]; // iron sight, optic (arms space)
 	EDHWeaponId LastVisualWeapon = EDHWeaponId::None;
 	EDHMod LastVisualOptic = EDHMod::None;
 	bool bWasReloading = false;

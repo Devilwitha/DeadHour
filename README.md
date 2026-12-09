@@ -4,7 +4,7 @@
 
 Ein Unreal Engine 5 Survival-Shooter in C++:
 - **Gunplay wie CoD**: schnelles ADS, Hipfire-Bloom, Rückstoß mit teilweiser Erholung, Sprint-Out-Delay, Slide, Hitmarker (weiß / gelb = Kopf / rot = Kill), Headshot-Multiplikator, kurze Time-to-Kill.
-- **Zielen über Kimme und Korn**: First-Person-Arme mit Animationen für Idle, Laufen, Sprint, Schuss, Nachladen und Ziehen. Beim ADS liegt die Visierlinie der Waffe (oder der Optik) genau auf der Bildmitte. Red Dot und Prism zeigen ihren Leuchtpunkt, das Sniper-Scope ein Zielfernrohr mit Atem anhalten. Dazu Mündungsfeuer, Hülsenauswurf und Einschläge (Niagara).
+- **Zielen über Kimme und Korn**: First-Person-Arme mit Animationen für Sprint, Schuss, Nachladen und Ziehen. Aus der Hüfte liegt die Waffe waagerecht rechts unten wie in den meisten Shootern. Beim ADS liegt die Visierlinie der Waffe (oder der Optik) genau auf der Bildmitte. Red Dot und Prism zeigen ihren Leuchtpunkt, das Sniper-Scope ein Zielfernrohr mit Atem anhalten. Dazu Mündungsfeuer, Hülsenauswurf und Einschläge (Niagara).
 - **Menüs**: Hauptmenü (Solo, Server hosten, Server beitreten, Einstellungen), Pausemenü und Einstellungen für Empfindlichkeit, Sichtfeld, Lautstärke, invertierte Maus und Vollbild.
 - **Survival wie DayZ**: Hunger, Durst, Ausdauer, Blutung, Infektion, Inventar, durchsuchbare Container. Beim Tod lässt du alles in einem Rucksack fallen.
 - **Horden wie in Days Gone**: Hunderte Freaker strömen aus 1 bis 3 Richtungen durch die Straßen, meist Runner, dazu ein paar Brutes. Sie reißen deine Barrikaden ein. Jede Nacht wird die Horde größer.
@@ -51,6 +51,8 @@ Auf dem PC kannst du die Touch-Buttons mit `DeadHour.exe -touch` testen.
 **Arme und Waffe:** Die Arme sind `SKM_Manny` mit den FPP-Animationen aus dem FPS-Template (`/Game/FPS/Animations/FPP/<Set>`). Jede Waffe nennt in `FP Anim Prefix` ihr Set (AR, SMG, Shotgun, Pistol, Rifle). Die Waffe sitzt am Knochen `hand_r` mit genau dem Griff, den das Template selbst benutzt (`FP Grip Rotation` / `FP Grip Offset`). Ein eigenes Anim-Blueprint braucht es nicht: `DHFPAnimInstance` mischt die Animationen im Code.
 
 **ADS:** Beim Zielen wird die ganze Waffe so verschoben, dass ihr Socket `aimSocket` (Kimme und Korn) mittig vor der Kamera liegt, im Abstand `Aim Eye Distance`. Mit Optik zählt deren `aimSocket`. Schuss- und Nachladeanimationen laufen auch beim Zielen weiter. Ohne Arme (Platzhalter-Waffe, Werkbank) wird die Waffe wie bisher frei vor der Kamera gehalten.
+
+**Hüfte:** Die Arme halten in der Hüfte dieselbe Zielhaltung wie beim ADS. Die Waffe wird dafür nur nach rechts unten versetzt und leicht nach innen gedreht, wie in den meisten Shootern. Die Idle-Animationen des Templates nutzt das Spiel bewusst nicht: Sie halten die Waffen 9 bis 15 Grad nach oben gekippt und bei jeder Waffe anders hoch. Wo die Waffe liegt, stellst du global mit `First Person Hip Offset` / `First Person Hip Rotation` ein und pro Waffe mit `FP Hip Offset` / `FP Hip Rotation`, die dazu addiert werden. Die Pistole sitzt so etwas weiter rechts unten. Sprint, Nachladen und Ziehen spielen ihre Template-Animation mit der Template-Kamera ab.
 
 **Sniper-Scope:** Ab etwa 90 % ADS erscheint das Zielfernrohr mit Absehen. Das Bild schwankt. Mit Shift (Gamepad L3) hältst du bis zu 4 Sekunden den Atem an, danach erholt sich die Luft in 3 Sekunden.
 
@@ -138,6 +140,8 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Player | `First Person Arms`, `First Person Arms Transform`, `First Person Weapon Bone`, `First Person Hidden Bones` | Skelett für die Arme in der Ich-Perspektive, seine Lage zur Kamera, der Knochen, an dem die Waffe hängt, und Knochen, die ausgeblendet werden (Kopf, Beine) |
 | Weapons | `Weapons` → `FP Anim Prefix`, `FP Grip Rotation`, `FP Grip Offset` | Animations-Set der Arme und Griff der Waffe am Knochen (leer = Waffe ohne Arme) |
 | Weapons | `Weapons` → `Aim Socket`, `Aim Eye Distance` | Socket für Kimme und Korn und Abstand der Visierung zum Auge beim ADS |
+| Player | `First Person Hip Offset`, `First Person Hip Rotation` | Hüfthaltung aller Waffen: Lage der Kimme gegenüber dem ADS (X vor, Y rechts, Z hoch, cm) und Drehung/Neigung der Waffe |
+| Weapons | `Weapons` → `FP Hip Offset`, `FP Hip Rotation` | Feinkorrektur der Hüfthaltung für eine Waffe (wird zu den globalen Werten addiert) |
 | Weapons | `Weapons` → `Muzzle Flash FX`, `Shell Eject FX` (+ Sockets) | Niagara-Effekte für Mündungsfeuer und Hülsenauswurf |
 | Weapons | `Impact FX`, `Flesh Impact FX`, `Impact Sound` | Einschläge in Wände und in Körper |
 | UI | `Menu Music`, `Menu Click Sound` | Musik im Hauptmenü und Klick-Sound der Buttons |

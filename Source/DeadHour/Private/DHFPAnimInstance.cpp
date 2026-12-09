@@ -150,7 +150,8 @@ void UDHFPAnimInstance::PlayShot(bool bAds)
 	{
 		return;
 	}
-	PlayAction(bAds && AdsShot ? AdsShot.Get() : Shot.Get(), 1.f, 0.f);
+	// the hip holds the ironsight pose too, so its kick fits there as well
+	PlayAction((bAds || Ads) && AdsShot ? AdsShot.Get() : Shot.Get(), 1.f, 0.f);
 }
 
 void UDHFPAnimInstance::PlayReload(float Duration)
@@ -174,7 +175,13 @@ void UDHFPAnimInstance::StopAction()
 
 bool UDHFPAnimInstance::IsPureIronsight() const
 {
-	return AdsAlpha > 0.99f && SprintAlpha < 0.01f && ActionWeight < 0.01f;
+	return (Ads || AdsAlpha > 0.99f) && SprintAlpha < 0.01f && ActionWeight < 0.01f;
+}
+
+float UDHFPAnimInstance::GetOwnPlacementAlpha() const
+{
+	const bool bPlaced = Action && Action != Shot && Action != AdsShot && !Action->IsValidAdditive();
+	return FMath::Max(FMath::Clamp(SprintAlpha, 0.f, 1.f), bPlaced ? ActionWeight : 0.f);
 }
 
 void UDHFPAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
@@ -219,14 +226,21 @@ void UDHFPAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 			L.bLoop = bLoop;
 		}
 	};
-	const float A = FMath::Clamp(AdsAlpha, 0.f, 1.f) * (1.f - SprintAlpha);
 	const float S = FMath::Clamp(SprintAlpha, 0.f, 1.f);
-	const float M = FMath::Clamp(MoveAlpha, 0.f, 1.f) * (Walk ? 1.f : 0.f);
 	const float FullAction = (Action && !Action->IsValidAdditive()) ? ActionWeight : 0.f;
-	const float Keep = (1.f - A) * (1.f - FullAction);
-	Add(Idle, LoopTime, (1.f - M) * (1.f - S) * Keep, true);
-	Add(Walk, WalkTime, M * (1.f - S) * Keep, true);
-	Add(Sprint, SprintTime, S * Keep, true);
-	Add(Ads ? Ads.Get() : Idle.Get(), LoopTime, A * (1.f - FullAction), true);
+	if (Ads)
+	{
+		// Hip and aiming share the ironsight pose: the character only moves the gun between the two places,
+		// like most shooters do (the template idles hold the guns tilted up and at different heights).
+		Add(Ads, LoopTime, (1.f - S) * (1.f - FullAction), true);
+		Add(Sprint, SprintTime, S * (1.f - FullAction), true);
+	}
+	else
+	{
+		const float M = FMath::Clamp(MoveAlpha, 0.f, 1.f) * (Walk ? 1.f : 0.f);
+		Add(Idle, LoopTime, (1.f - M) * (1.f - S) * (1.f - FullAction), true);
+		Add(Walk, WalkTime, M * (1.f - S) * (1.f - FullAction), true);
+		Add(Sprint, SprintTime, S * (1.f - FullAction), true);
+	}
 	Add(Action, ActionTime, ActionWeight, false);
 }

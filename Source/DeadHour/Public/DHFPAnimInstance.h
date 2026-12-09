@@ -16,8 +16,8 @@ struct FDHFPLayer
 };
 
 /**
- * First person arms without an Animation Blueprint: blends the weapon's idle, walk, sprint and
- * ironsight sequences by the character's state and plays shot / reload / equip on top.
+ * First person arms without an Animation Blueprint: holds the weapon's ironsight pose at the hip and when
+ * aiming (idle / walk only for sets without one), blends in sprint and plays shot / reload / equip on top.
  * The sequences come from an anim set prefix, e.g. "/Game/FPS/Animations/FPP/AR/A_FPP_AR_".
  */
 UCLASS(Transient, NotBlueprintable)
@@ -40,8 +40,11 @@ public:
 	void PlayEquip();
 	void StopAction();
 
-	/** True while only the ironsight pose is shown (no shot/reload/equip, no sprint). */
+	/** True while only the ironsight pose is shown (no shot/reload/equip, no sprint); the hip uses it too. */
 	bool IsPureIronsight() const;
+
+	/** How much a sprint / reload / equip animation is showing, which places the gun itself (0..1). */
+	float GetOwnPlacementAlpha() const;
 
 	/** Copied by the proxy before evaluation. */
 	TArray<FDHFPLayer, TInlineAllocator<8>> Layers;

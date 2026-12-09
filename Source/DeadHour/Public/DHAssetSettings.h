@@ -40,6 +40,10 @@ struct FDHWeaponVisual
 	UPROPERTY(EditAnywhere, Category = "Weapon") FName AimSocket = TEXT("aimSocket");
 	/** How far in front of the eye the rear sight sits when aiming (cm). */
 	UPROPERTY(EditAnywhere, Category = "Weapon") float AimEyeDistance = 14.f;
+	/** Hip fire: added to the project's First Person Hip Offset for this weapon (X forward, Y right, Z up, cm). */
+	UPROPERTY(EditAnywhere, Category = "Weapon") FVector FPHipOffset = FVector::ZeroVector;
+	/** Hip fire: added to the project's First Person Hip Rotation for this weapon. */
+	UPROPERTY(EditAnywhere, Category = "Weapon") FRotator FPHipRotation = FRotator::ZeroRotator;
 	UPROPERTY(EditAnywhere, Category = "Weapon") TSoftObjectPtr<UNiagaraSystem> MuzzleFlashFX;
 	UPROPERTY(EditAnywhere, Category = "Weapon") FName MuzzleFlashSocket = TEXT("muzzleFlash");
 	UPROPERTY(EditAnywhere, Category = "Weapon") TSoftObjectPtr<UNiagaraSystem> ShellEjectFX;
@@ -92,6 +96,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Player") FName FirstPersonWeaponBone = TEXT("weapon_r");
 	/** Bones hidden on the first person body (head, legs). */
 	UPROPERTY(Config, EditAnywhere, Category = "Player") TArray<FName> FirstPersonHiddenBones;
+	/** Hip fire pose of the first person weapons, like in most shooters: where the rear sight rests compared to
+	 *  aiming down the sights (X forward, Y right, Z up, cm) and how the barrel is turned in and canted. */
+	UPROPERTY(Config, EditAnywhere, Category = "Player") FVector FirstPersonHipOffset = FVector(1.f, 11.f, -7.f);
+	UPROPERTY(Config, EditAnywhere, Category = "Player") FRotator FirstPersonHipRotation = FRotator(-1.f, -4.f, -6.f);
 
 	// ---------- Weapons ----------
 	UPROPERTY(Config, EditAnywhere, Category = "Weapons") TMap<EDHWeaponId, FDHWeaponVisual> Weapons;
