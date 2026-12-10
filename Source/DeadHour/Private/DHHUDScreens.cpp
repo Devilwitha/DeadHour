@@ -33,11 +33,11 @@ namespace
 		return C;
 	}
 
-	const FLinearColor Accent(0.85f, 0.55f, 0.15f, 1.f);
-	const FLinearColor Ground = Srgb(36, 40, 30);
-	const FLinearColor Asphalt = Srgb(20, 20, 23);
+	const FLinearColor ScrAccent(0.85f, 0.55f, 0.15f, 1.f);
+	const FLinearColor MapGround = Srgb(36, 40, 30);
+	const FLinearColor MapAsphalt = Srgb(20, 20, 23);
 
-	FLinearColor CategoryColor(int32 Cat)
+	FLinearColor ItemCategoryColor(int32 Cat)
 	{
 		switch (Cat)
 		{
@@ -50,7 +50,7 @@ namespace
 		}
 	}
 
-	const TCHAR* CategoryName(int32 Cat)
+	const TCHAR* ItemCategoryName(int32 Cat)
 	{
 		static const TCHAR* Names[] = { TEXT("WEAPON"), TEXT("AMMO"), TEXT("MEDICAL"), TEXT("FOOD & WATER"), TEXT("EXPLOSIVE"), TEXT("MATERIAL") };
 		return Names[FMath::Clamp(Cat, 0, 5)];
@@ -372,7 +372,7 @@ void ADHHUD::DrawCityMap(const FVector2D& Center, float HalfSize, const FVector2
 
 	// streets under everything, then the blocks in their district colour
 	const float Half = City->GetHalfExtent();
-	Rect(FVector2D::ZeroVector, FVector2D(Half), 0.f, Asphalt);
+	Rect(FVector2D::ZeroVector, FVector2D(Half), 0.f, MapAsphalt);
 	const float Pitch = City->BlockSize + City->StreetWidth;
 	for (int32 bx = 0; bx < City->GridSize; ++bx)
 	{
@@ -545,7 +545,7 @@ void ADHHUD::DrawMinimap(ADHCharacter* C, ADHGameState* GS, float W, float H, fl
 	const FVector2D Center(X0 + Size * 0.5f, Y0 + Size * 0.5f);
 
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), X0 - 3.f * S, Y0 - 3.f * S, Size + 6.f * S, Size + 6.f * S);
-	DrawRect(Ground * FLinearColor(1.f, 1.f, 1.f, 0.9f), X0, Y0, Size, Size);
+	DrawRect(MapGround * FLinearColor(1.f, 1.f, 1.f, 0.9f), X0, Y0, Size, Size);
 	const FVector Me = C->GetActorLocation();
 	const float Yaw = C->GetControlRotation().Yaw;
 	DrawCityMap(Center, Size * 0.5f, FVector2D(Me.X, Me.Y), 4500.f, Yaw, true);
@@ -580,7 +580,7 @@ void ADHHUD::DrawScreenFrame(ADHCharacter* C, float W, float H, float S, FBox2D&
 	const float PX = (W - PW) * 0.5f;
 	const float PY = FMath::Max(105.f * S, (H - PH) * 0.5f + 20.f * S);
 	DrawRect(FLinearColor(0.02f, 0.02f, 0.025f, 0.9f), PX, PY, PW, PH);
-	DrawRect(Accent, PX, PY, PW, 4.f * S);
+	DrawRect(ScrAccent, PX, PY, PW, 4.f * S);
 	ScreenBottom = PY + PH;
 
 	const bool bInv = C->GetScreen() == ADHCharacter::EDHScreen::Inventory;
@@ -638,7 +638,7 @@ void ADHHUD::DrawInventoryScreen(ADHCharacter* C, float W, float H, float S)
 		DrawRect(bActive ? FLinearColor(0.85f, 0.55f, 0.15f, 0.2f) : FLinearColor(1.f, 1.f, 1.f, 0.05f), LX, Y, LW, CardH);
 		if (bActive)
 		{
-			DrawRect(Accent, LX, Y, 4.f * S, CardH);
+			DrawRect(ScrAccent, LX, Y, 4.f * S, CardH);
 		}
 		DrawText(FString::FromInt(i + 1), Dim, LX + 14.f * S, Y + 8.f * S, Medium, 1.1f * S);
 		if (Id == EDHWeaponId::None)
@@ -723,10 +723,10 @@ void ADHHUD::DrawInventoryScreen(ADHCharacter* C, float W, float H, float S)
 		const int32 Cat = DHData::ItemCategory(St.Item);
 		const bool bSel = i == Cursor;
 		DrawRect(bSel ? FLinearColor(0.85f, 0.55f, 0.15f, 0.26f) : FLinearColor(1.f, 1.f, 1.f, 0.06f), X, TY, TileW, TileH);
-		DrawRect(CategoryColor(Cat), X, TY, TileW, 4.f * S);
+		DrawRect(ItemCategoryColor(Cat), X, TY, TileW, 4.f * S);
 		if (bSel)
 		{
-			DrawFrame(X, TY, TileW, TileH, Accent, 2.f);
+			DrawFrame(X, TY, TileW, TileH, ScrAccent, 2.f);
 		}
 		DrawItemIcon(St.Item, X + TileW * 0.5f, TY + TileH * 0.44f, FMath::Min(TileW, TileH) * 0.5f);
 		// name along the bottom, shrunk to fit
@@ -767,7 +767,7 @@ void ADHHUD::DrawInventoryScreen(ADHCharacter* C, float W, float H, float S)
 		DY += 128.f * S;
 		DrawCenteredText(DHData::ItemName(St.Item).ToUpper(), DX + DW * 0.5f, DY, FLinearColor::White, 1.5f * S);
 		DY += 34.f * S;
-		DrawCenteredText(FString::Printf(TEXT("%s   x%d"), CategoryName(Cat), St.Count), DX + DW * 0.5f, DY, CategoryColor(Cat), 1.05f * S);
+		DrawCenteredText(FString::Printf(TEXT("%s   x%d"), ItemCategoryName(Cat), St.Count), DX + DW * 0.5f, DY, ItemCategoryColor(Cat), 1.05f * S);
 		DY += 34.f * S;
 		for (const FString& Line : WrapText(DHData::ItemInfo(St.Item), Small, 1.15f * S, DW - 40.f * S))
 		{
@@ -818,7 +818,7 @@ void ADHHUD::DrawMapScreen(ADHCharacter* C, ADHGameState* GS, float W, float H, 
 	const float Label = 28.f * S;
 	const float MS = FMath::Min(Box.GetSize().Y - Label, Box.GetSize().X * 0.62f);
 	const float MX = Box.Min.X + Label, MY = Box.Min.Y + Label;
-	DrawRect(Ground, MX, MY, MS, MS);
+	DrawRect(MapGround, MX, MY, MS, MS);
 
 	ADHCityGenerator* City = GetCity();
 	if (!City || !City->IsGenerated())
