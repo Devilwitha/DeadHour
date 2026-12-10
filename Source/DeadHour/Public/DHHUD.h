@@ -57,11 +57,13 @@ protected:
 	void DrawRing(const FVector2D& Center, float Radius, const FLinearColor& Color, float Thickness);
 	void DrawFrame(float X, float Y, float BW, float BH, const FLinearColor& Color, float Thickness);
 	void DrawFps(float W, float S);
-	/** "[F] " with a keyboard, nothing on touch (the buttons are labelled). */
+	/** "[F] " with a keyboard, "[Y] " with a gamepad, nothing on touch (the buttons are labelled). */
 	FString Key(const TCHAR* KeyName) const;
 
 	/** Touch layout this frame: the move stick takes the bottom left, info moves up. */
 	bool bTouchLayout = false;
+	/** Gamepad in use this frame: hints show its buttons. */
+	bool bGamepad = false;
 	float FpsAverage = 0.f;
 
 	TArray<FDHTouchButton> TouchButtons;

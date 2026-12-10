@@ -54,13 +54,17 @@ Mit **N** meldest du dich bereit. Sind alle Spieler bereit, springt die Uhr zur 
 | Ab Nacht | Waffen |
 |---|---|
 | 1 | SMG-11 ($450), MP7 ($650), M870 ($750) |
-| 2 | SMG-90 ($1000), M4 Carbine ($1100) |
-| 3 | KA-5C ($1300), Shot-12 ($1400), M249 LMG ($1800) |
-| 4 | KA Val ($1500), R700 ($1600) |
+| 2 | M45A1 ($550), SMG-90 ($1000), M4 Carbine ($1100) |
+| 3 | Shot-12 Slug ($1250), KA-5C ($1300), Shot-12 ($1400), M249 LMG ($1800) |
+| 4 | KA Val ($1500), R700 ($1600), Mk11 DMR ($1700), KA-5C GL ($2000) |
 
 Ab Nacht 2 verkauft der Händler außerdem **Claymores** (2 Stück für $300) und **Geschütztürme** ($1200), siehe unten.
 
 **M249 LMG:** Ein leichtes MG mit 100 Schuss im Gurt, 750 Schuss pro Minute und 5,56-Munition. Es feuert stark und streut aus der Hüfte, dafür lädt es langsam nach (4,4 s). Es passt kein Schalldämpfer darauf. Manchmal liegt eins in Militärkisten oder im Versorgungsabwurf.
+
+**KA-5C GL:** Die KA-5C mit einem 40-mm-Granatwerfer unter dem Lauf. Mit der Granatentaste (**G**, Gamepad **LB**) feuerst du statt einer Handgranate eine 40-mm-Granate. Sie fliegt fast gerade, zündet beim Aufprall und reißt alles im Umkreis von gut 4 m mit. Unter 3 m ist sie noch nicht scharf und trifft nur als Blindgänger. 40-mm-Granaten kauft der Händler ab Nacht 3 (3 Stück für $300), sie liegen auch in Militärkisten. Unter den Lauf passt kein Laser mehr.
+
+**Durchschuss:** Mk11 DMR (halbautomatisch, mit Prism-Visier ab Werk), R700 und Shot-12 Slug schießen durch Körper. Die Kugel geht durch einen Zombie (beim Slug durch bis zu drei) und trifft den nächsten dahinter, mit 70 % Schaden je Körper. Wände, Autos und Barrikaden halten sie auf. Die **M45A1** ist eine schwere .45-Pistole mit 7 Schuss, die schon in Kisten und Kofferräumen liegen kann.
 
 **Granaten:** **G** wirft eine Splittergranate (du startest mit einer). Sie prallt ab und explodiert nach kurzer Zeit.
 
@@ -120,15 +124,17 @@ Bosse kommen jede dritte Nacht mit der zweiten Hälfte der Horde, abwechselnd Be
 | Durchsuchen / Werkbank / Händler benutzen | F | Y |
 | Granate werfen | G | LB (außerhalb des Baumodus) |
 | Bereit (Phase überspringen) | N | View / Back |
-| Perk wählen | U | – |
+| Perk wählen | U | Y (wenn nichts zum Benutzen vor dir ist) |
 | Nahkampf | V | R3 |
 | Waffe 1 / 2 / wechseln | 1 / 2 / Mausrad | RB |
 | Ersatzwaffe aus dem Inventar ausrüsten | T | D-Pad rechts |
 | Baumodus / nächstes Teil / drehen | B / E / Q | D-Pad hoch / LB / D-Pad links |
 | Taschenlampe | L | D-Pad runter |
-| Essen / Trinken / Verband / Medkit / Antibiotika | 3 / 4 / 5 / 6 / 7 | – |
+| Essen / Trinken / Verband / Medkit / Antibiotika | 3 / 4 / 5 / 6 / 7 | D-Pad links (nimmt, was gerade am dringendsten ist) |
 | Atem anhalten (beim Zielen mit Sniper-Scope) | Shift halten | L3 halten |
 | Pausemenü | Esc / P | Start |
+
+**Controller:** Sobald du einen Knopf am Gamepad drückst, zeigt das HUD die Gamepad-Tasten (z. B. `[X] RELOAD`). Mit Maus oder Tastatur wechselt es zurück. Auf dem Handy verschwinden die Touch-Buttons, solange du mit dem Controller spielst, und kommen bei der nächsten Berührung wieder. Alle Menüs gehen mit Steuerkreuz oder linkem Stick: A wählt, B geht zurück, links und rechts verstellen Regler und Auswahlfelder. Der markierte Eintrag hat einen hellen Rahmen. Der rechte Stick reagiert in der Mitte fein und wird zum Rand schneller. Hältst du ihn ganz zur Seite, dreht er nach kurzer Zeit noch schneller. Die Zielhilfe (wie bei Touch) und die Controller-Empfindlichkeit stellst du in den Einstellungen unter *Controller* ein. Schüsse, Explosionen und Treffer lassen das Gamepad vibrieren.
 
 **Android (Touch):**
 - **Laufen:** Der Daumen irgendwo links unten greift den Lauf-Stick. Schiebst du ihn ganz nach vorne, sprintest du automatisch. **RUN** schaltet den Sprint auch von Hand um, im Sniper-Scope hältst du damit den Atem an.
@@ -159,7 +165,7 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 
 | Token | Wirkung |
 |---|---|
-| `rifle` (Standard), `smg`, `shotgun`, `pistol`, `sniper`, `ak`, `val`, `p90`, `mac`, `shot12`, `lmg` | Waffe |
+| `rifle` (Standard), `smg`, `shotgun`, `pistol`, `sniper`, `ak`, `val`, `p90`, `mac`, `shot12`, `lmg`, `gl`, `m45`, `dmr`, `slug` | Waffe (dazu 6 40-mm-Granaten) |
 | `reddot`, `prism`, `scope`, `supp`, `laser`, `tier1` bis `tier3` | Anbauteile und Upgrade-Stufe |
 | `ads`, `fire` | Zielt dauerhaft / schießt jede Sekunde |
 | `cash`, `levelup`, `perks`, `shop` | +$5000 / zwei Level / Perk-Auswahl öffnen / zum nächsten Händler und Shop öffnen |
@@ -169,9 +175,12 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 | `touchsim` | Simuliert Finger über den normalen Touch-Weg: wischt nach rechts, hält dann eine Sekunde FIRE und meldet Drehung und Schüsse |
 | `deploy` | 3 Claymores und 2 Geschütztürme ins Inventar, dazu ein Turm, eine Claymore und zwei Fässer vor dir |
 | `day6` (beliebige Zahl) | Setzt die Nacht, z. B. für Boss-Nächte |
+| `pitch10` (beliebige Zahl) | Neigt die Kamera um so viele Grad nach unten |
 | `eventblood`, `eventfog`, `eventswarm`, `eventtoxic` | Erzwingt das Event der nächsten Nacht |
 
 Beispiel: `-DHTest=sniper,scope,ads`, `-DHTest=ak,reddot,night,live` oder `-DHTest=lmg,deploy,night,eventblood,day6`.
+
+Ohne Controller testest du die Gamepad-Steuerung mit zwei Startparametern. `-gamepad` bleibt fest im Gamepad-Modus (HUD-Tasten, Fokusrahmen). Mit `-padkeys` (nur Development) spielt der Nummernblock Gamepad: 8/2/4/6 Steuerkreuz, 5 A, 0 B, 1 X, 3 Y, 7 LB, 9 RB, + RT, − LT, * Start, / View.
 
 ## Waffen-Werkbank
 
@@ -180,7 +189,7 @@ In der Stadt stehen Werkbänke mit einer Arbeitslampe: eine am Militär-Checkpoi
 | Teil | Optionen | Wirkung | Kosten |
 |---|---|---|---|
 | Upgrade | Mk II, Mk III, Mk IV | Je Stufe +20 % Schaden, ab Mk III +20 % Magazin, Mk IV +10 % Feuerrate. Nicht rückgängig zu machen | 6 Schrott + 1 Holz / 18 + 3 / 38 + 7 |
-| Optic | Red Dot, Prism 2.5x, Sniper Scope (nur M4 / R700) | Bessere ADS-Genauigkeit und mehr Zoom, größere Optiken zielen langsamer | 3 / 5 / 8 Schrott |
+| Optic | Red Dot, Prism 2.5x (nicht auf Pistolen und der SMG-11), Sniper Scope (nur M4, R700, KA-5C, KA-5C GL, KA Val, Mk11 DMR) | Bessere ADS-Genauigkeit und mehr Zoom, größere Optiken zielen langsamer | 3 / 5 / 8 Schrott |
 | Muzzle | Suppressor | Zombies hören dich nur aus einem Drittel der Entfernung, kein Mündungsfeuer, −8 % Schaden | 6 Schrott |
 | Underbarrel | Laser | Hipfire-Streuung −40 % | 4 Schrott |
 | Magazine | Extended Mag | +50 % Magazin, etwas langsameres Nachladen | 4 Schrott, 1 Holz |
@@ -282,7 +291,7 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | First-Person-Arme | `SKM_Manny` mit den FPP-Sets AR, SMG, Shotgun, Pistol, Rifle | FPS Multiplayer Template 6 (`/Game/FPS/Demo`, `/Game/FPS/Animations/FPP`) |
 | Effekte | Mündungsfeuer, Hülsen, `NS_ImpactConcrete`, `SC_BulletImpact_05`, Menümusik `Starter_Music01` | FPS Multiplayer Template 6 |
 | Waffen | AssaultRifle, SMG, Shotgun, Pistol, Mk11 (Sniper) mit MetaSound-Schüssen und Magazin-Sounds | FPS Multiplayer Template 6 (`/Game/FPS`) |
-| Waffen | KA5c (KA-5C), KA Val, SMG90 (SMG-90, mit eingebautem Red Dot), SMG11, Shot12 | FPS Weapon Pack Vol 2 (`/Game/FPSWeaponPackVol2/Weapons`) |
+| Waffen | KA5c (KA-5C), KA5c_G203 (KA-5C GL), KA Val, SMG90 (SMG-90, mit eingebautem Red Dot), SMG11, Shot12 (Shot-12), Shot12_Folded (Shot-12 Slug), 1911 (M45A1) | FPS Weapon Pack Vol 2 (`/Game/FPSWeaponPackVol2/Weapons`) |
 | Granaten / Effekte | `SM_FragGrenade`, `NS_Grenade_Explosion`, Wurf-, Abprall- und Explosions-Sounds, `SC_PickUp_Cue` | FPS Multiplayer Template 6 |
 | Gebäude | Warehouse, Tower, Tower_01, Tower_03, Background_Building_01 | FPS Multiplayer Template 6 |
 | Container / Bauteile | LargeBox, Dumpster, Medkit, AmmoBox / Container (Metallwand), Jersey Barrier (Sandsäcke), Claymore | FPS Multiplayer Template 6 |

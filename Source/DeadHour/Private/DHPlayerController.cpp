@@ -1,4 +1,5 @@
 #include "DHPlayerController.h"
+#include "DHInputDevice.h"
 
 #include "DHCharacter.h"
 #include "DHHUD.h"
@@ -39,13 +40,15 @@ void ADHPlayerController::BeginPlay()
 #endif
 	if (IsLocalController())
 	{
+		DHInput::Init();
+		bTouchShown = ShouldShowTouchControls();
 		FInputModeGameOnly Mode;
 		SetInputMode(Mode);
 		bShowMouseCursor = false;
 		FDHUserSettings::Get().ApplyEngine();
 		FDHUserSettings::Get().ApplyGraphics();
 		ApplyUserSettings();
-		if (bShowTouch)
+		if (bTouchShown)
 		{
 			UpdateTouchInterface();
 		}
@@ -166,9 +169,14 @@ bool ADHPlayerController::IsTouchActionHeld(FName Action) const
 	return false;
 }
 
+bool ADHPlayerController::ShouldShowTouchControls() const
+{
+	return bShowTouch && DHInput::GetDevice() != DHInput::EDevice::Gamepad;
+}
+
 void ADHPlayerController::UpdateTouchInterface()
 {
-	if (!IsLocalController() || !bShowTouch)
+	if (!IsLocalController() || !ShouldShowTouchControls())
 	{
 		return;
 	}
@@ -307,6 +315,10 @@ void ADHPlayerController::ClientDamaged_Implementation(float Amount)
 {
 	DamageFlashTime = GetWorld()->GetTimeSeconds();
 	DamageFlashAmount = FMath::Clamp(Amount / 40.f, 0.2f, 1.f);
+	if (const ADHCharacter* Char = Cast<ADHCharacter>(GetPawn()))
+	{
+		Char->Rumble(0.3f + DamageFlashAmount * 0.6f, 0.2f);
+	}
 }
 
 // ============================================================================
@@ -318,8 +330,23 @@ void ADHPlayerController::PlayerTick(float DeltaTime)
 	Super::PlayerTick(DeltaTime);
 	if (bShowTouch && IsLocalController())
 	{
-		UpdateTouchInterface();
-		TickAutoSprint(DeltaTime);
+		// a gamepad on a phone or tablet: the touch controls step aside while it is in use
+		const bool bTouchNow = ShouldShowTouchControls();
+		if (bTouchNow != bTouchShown)
+		{
+			bTouchShown = bTouchNow;
+			TouchStick = nullptr; // rebuilt below when touch comes back
+			if (!bTouchNow)
+			{
+				ReleaseTouches();
+				ActivateTouchInterface(nullptr);
+			}
+		}
+		if (bTouchNow)
+		{
+			UpdateTouchInterface();
+			TickAutoSprint(DeltaTime);
+		}
 	}
 	if (!Menu.IsValid())
 	{
@@ -953,7 +980,7 @@ void ADHPlayerController::CloseMenu()
 
 bool ADHPlayerController::IsMainMenuOpen() const
 {
-	return Menu.IsValid() && (Menu->GetPage() == EDHMenuPage::Main || Menu->GetPage() == EDHMenuPage::Join);
+	return Menu.IsValid() && Menu->IsOverMainMenu();
 }
 
 void ADHPlayerController::EndPlay(const EEndPlayReason::Type Reason)
@@ -1041,6 +1068,8 @@ void ADHPlayerController::ApplyUserSettings()
 		Char->bInvertMouseY = S.bInvertY;
 		Char->TouchSensitivity = S.TouchSensitivity;
 		Char->bTouchAimAssist = bShowTouch && S.bAimAssist;
+		Char->bGamepadAimAssist = S.bAimAssist;
+		Char->GamepadSensitivity = S.GamepadSensitivity;
 	}
 }
 

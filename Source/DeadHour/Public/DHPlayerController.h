@@ -109,7 +109,8 @@ public:
 	float DamageFlashTime = -10.f;
 	float DamageFlashAmount = 0.f;
 
-	bool ShouldShowTouchControls() const { return bShowTouch; }
+	/** Touch device, and no gamepad in use right now. */
+	bool ShouldShowTouchControls() const;
 	/** A finger is on this touch button right now (HUD draws it pressed). */
 	bool IsTouchActionHeld(FName Action) const;
 
@@ -139,6 +140,8 @@ protected:
 	FString TestSpec;
 	void RunClientTest();
 	bool bShowTouch = false;
+	/** Touch controls on screen this frame (a gamepad hides them). */
+	bool bTouchShown = false;
 	TSharedPtr<SDHMenu> Menu;
 	TSharedPtr<SWidget> MenuContainer;
 };

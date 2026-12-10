@@ -90,6 +90,12 @@ public:
 	float TouchSensitivity = 1.f;
 	/** Touch players get aim assist (friction over targets, snap on ADS). */
 	bool bTouchAimAssist = false;
+	/** Gamepad players get the same aim assist while they use the gamepad. */
+	bool bGamepadAimAssist = false;
+	/** Right stick speed multiplier (settings). */
+	float GamepadSensitivity = 1.f;
+	/** Gamepad rumble (only while the gamepad is the active device). */
+	void Rumble(float Intensity, float Duration) const;
 	/** Touch: turn the camera by a finger swipe (pixels moved, viewport height in pixels). */
 	void AddTouchLook(const FVector2D& Delta, float ViewHeight);
 	/** Forward input of the move stick / keys (-1..1). */
@@ -179,6 +185,8 @@ public:
 	void UseMedkit()   { RequestUseItem(EDHItem::Medkit); }
 	void UseAntibiotics() { RequestUseItem(EDHItem::Antibiotics); }
 	void UseBestHeal();
+	/** D-pad left: the most urgent supply (bandage, cure, medkit, food or water); rotates the piece in build mode. */
+	void UseSuppliesPad();
 	void CloseMenuPressed() { CloseWeaponEditor(); }
 	void ThrowGrenade();
 	/** Toggles "ready" to skip the rest of the day. */
@@ -215,6 +223,8 @@ protected:
 	float NextAssistScan = 0.f;
 	/** Look speed multiplier while the crosshair is on a target. */
 	float AssistFriction = 1.f;
+	/** How long the right stick has been held all the way sideways (turn boost). */
+	float TurnBoostTime = 0.f;
 	void TickSlide();
 
 	bool ComputeBuildTransform(FVector& OutLocation, float& OutYaw) const;

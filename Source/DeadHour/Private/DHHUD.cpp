@@ -1,4 +1,5 @@
 #include "DHHUD.h"
+#include "DHInputDevice.h"
 
 #include "DHCharacter.h"
 #include "DHGameState.h"
@@ -75,7 +76,7 @@ void ADHHUD::DrawFrame(float X, float Y, float BW, float BH, const FLinearColor&
 
 FString ADHHUD::Key(const TCHAR* KeyName) const
 {
-	return bTouchLayout ? FString() : FString::Printf(TEXT("[%s] "), KeyName);
+	return bTouchLayout ? FString() : FString::Printf(TEXT("[%s] "), bGamepad ? DHInput::PadName(KeyName) : KeyName);
 }
 
 void ADHHUD::DrawFps(float W, float S)
@@ -112,6 +113,7 @@ void ADHHUD::DrawHUD()
 
 	ADHPlayerController* PC = Cast<ADHPlayerController>(GetOwningPlayerController());
 	bTouchLayout = PC && PC->ShouldShowTouchControls();
+	bGamepad = !bTouchLayout && DHInput::IsUsingGamepad();
 	ADHCharacter* C = Cast<ADHCharacter>(GetOwningPawn());
 	ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
 	const float Now = GetWorld()->GetTimeSeconds();
@@ -420,22 +422,24 @@ void ADHHUD::DrawVitals(ADHCharacter* C, float W, float H, float S)
 	float SX = X + BW + 14.f * S;
 	if (V->bBleeding)
 	{
-		DrawText(TEXT("BLEEDING [5]"), FLinearColor(1.f, 0.15f, 0.15f), SX, H - 170.f * S, GEngine->GetMediumFont(), 1.2f * S);
+		DrawText(TEXT("BLEEDING ") + Key(TEXT("5")), FLinearColor(1.f, 0.15f, 0.15f), SX, H - 170.f * S, GEngine->GetMediumFont(), 1.2f * S);
 	}
 	if (V->bInfected)
 	{
-		DrawText(TEXT("INFECTED [7]"), FLinearColor(0.5f, 1.f, 0.2f), SX, H - 140.f * S, GEngine->GetMediumFont(), 1.2f * S);
+		DrawText(TEXT("INFECTED ") + Key(TEXT("7")), FLinearColor(0.5f, 1.f, 0.2f), SX, H - 140.f * S, GEngine->GetMediumFont(), 1.2f * S);
 	}
 
 	// Compact inventory line
 	const UDHInventoryComponent* Inv = C->Inventory;
-	const FString InvLine = FString::Printf(TEXT("Food %d [3]  Water %d [4]  Bandage %d [5]  Medkit %d [6]  Antibiotics %d [7]  Wood %d  Scrap %d"),
-		Inv->GetCount(EDHItem::Food), Inv->GetCount(EDHItem::Water), Inv->GetCount(EDHItem::Bandage), Inv->GetCount(EDHItem::Medkit),
-		Inv->GetCount(EDHItem::Antibiotics), Inv->GetCount(EDHItem::Wood), Inv->GetCount(EDHItem::Scrap));
+	const int32 NFood = Inv->GetCount(EDHItem::Food), NWater = Inv->GetCount(EDHItem::Water), NBandage = Inv->GetCount(EDHItem::Bandage);
+	const int32 NMedkit = Inv->GetCount(EDHItem::Medkit), NPills = Inv->GetCount(EDHItem::Antibiotics), NWood = Inv->GetCount(EDHItem::Wood), NScrap = Inv->GetCount(EDHItem::Scrap);
+	const FString InvLine = bGamepad
+		? FString::Printf(TEXT("Food %d  Water %d  Bandage %d  Medkit %d  Antibiotics %d  Wood %d  Scrap %d   [D-LEFT] use what you need"), NFood, NWater, NBandage, NMedkit, NPills, NWood, NScrap)
+		: FString::Printf(TEXT("Food %d [3]  Water %d [4]  Bandage %d [5]  Medkit %d [6]  Antibiotics %d [7]  Wood %d  Scrap %d"), NFood, NWater, NBandage, NMedkit, NPills, NWood, NScrap);
 	FString Deploy;
 	if (Inv->GetCount(EDHItem::Claymore) > 0) Deploy += FString::Printf(TEXT("  Claymore %d"), Inv->GetCount(EDHItem::Claymore));
 	if (Inv->GetCount(EDHItem::Turret) > 0)   Deploy += FString::Printf(TEXT("  Turret %d"), Inv->GetCount(EDHItem::Turret));
-	if (!Deploy.IsEmpty())                    Deploy += TEXT("  [B]");
+	if (!Deploy.IsEmpty())                    Deploy += TEXT("  ") + Key(TEXT("B"));
 	DrawText(InvLine + Deploy, FLinearColor(0.9f, 0.9f, 0.9f), X, H - 36.f * S, GEngine->GetSmallFont(), 1.1f * S);
 
 	if (CPS)
@@ -484,7 +488,7 @@ void ADHHUD::DrawWeaponInfo(ADHCharacter* C, float W, float H, float S)
 		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f), X - 10.f * S, Y - 10.f * S, 320.f * S, 130.f * S);
 		if (Wpn.Id == EDHWeaponId::None)
 		{
-			DrawText(TEXT("UNARMED  [V] melee"), FLinearColor::White, X, Y, GEngine->GetMediumFont(), 1.4f * S);
+			DrawText(TEXT("UNARMED  ") + Key(TEXT("V")) + TEXT("melee"), FLinearColor::White, X, Y, GEngine->GetMediumFont(), 1.4f * S);
 			return;
 		}
 		DrawText(FString::Printf(TEXT("%d"), Mag), MagCol, X, Y, GEngine->GetLargeFont(), 2.4f * S);
@@ -502,8 +506,9 @@ void ADHHUD::DrawWeaponInfo(ADHCharacter* C, float W, float H, float S)
 			DrawText(FString::Join(Parts, TEXT(" + ")), FLinearColor(0.95f, 0.7f, 0.3f), X, Y - 30.f * S, GEngine->GetSmallFont(), 1.0f * S);
 		}
 
-		const FString SlotLine = FString::Printf(TEXT("[1] %s   [2] %s"),
-			DHData::GetWeapon(C->Slots[0]).Name, DHData::GetWeapon(C->Slots[1]).Name);
+		const TCHAR* Slot0 = DHData::GetWeapon(C->Slots[0]).Name;
+		const TCHAR* Slot1 = DHData::GetWeapon(C->Slots[1]).Name;
+		const FString SlotLine = bGamepad ? FString::Printf(TEXT("[RB] %s / %s"), Slot0, Slot1) : FString::Printf(TEXT("[1] %s   [2] %s"), Slot0, Slot1);
 		DrawText(SlotLine, FLinearColor(0.7f, 0.7f, 0.7f), X, Y + 98.f * S, GEngine->GetSmallFont(), 1.0f * S);
 	}
 
@@ -546,8 +551,8 @@ void ADHHUD::DrawPrompts(ADHCharacter* C, float W, float H, float S)
 	{
 		const FString Next = GS->Phase == EDHPhase::Day ? TEXT("dusk") : TEXT("the horde");
 		const FString Line = PS->bReady
-			? FString::Printf(TEXT("READY - waiting for others (%d/%d)   [N] cancel"), GS->ReadyCount, FMath::Max(1, GS->LivingPlayers))
-			: FString::Printf(TEXT("[N] Ready - skip to %s"), *Next);
+			? FString::Printf(TEXT("READY - waiting for others (%d/%d)"), GS->ReadyCount, FMath::Max(1, GS->LivingPlayers)) + (bTouchLayout ? FString() : TEXT("   ") + Key(TEXT("N")) + TEXT("cancel"))
+			: Key(TEXT("N")) + FString::Printf(TEXT("Ready - skip to %s"), *Next);
 		DrawCenteredText(Line, W * 0.5f, bTouchLayout ? H - 140.f * (H / 1080.f) : H - 28.f * S, PS->bReady ? FLinearColor(0.5f, 1.f, 0.5f) : FLinearColor(0.85f, 0.85f, 0.85f, 0.8f), 1.1f * S);
 	}
 	if (C->IsBuildMode())
@@ -558,6 +563,8 @@ void ADHHUD::DrawPrompts(ADHCharacter* C, float W, float H, float S)
 			: FString::Printf(TEXT("Wood %d, Scrap %d"), Def.Wood, Def.Scrap);
 		const FString Line = bTouchLayout
 			? FString::Printf(TEXT("BUILD: %s  (%s)   PLACE / NEXT / ROT, BUILD to exit"), Def.Name, *Cost)
+			: bGamepad
+			? FString::Printf(TEXT("BUILD: %s  (%s)   [RT] place  [LB] next piece  [D-LEFT] rotate  [D-UP] exit"), Def.Name, *Cost)
 			: FString::Printf(TEXT("BUILD: %s  (%s)   [LMB] place  [E] next piece  [Q] rotate  [B] exit"), Def.Name, *Cost);
 		DrawCenteredText(Line, W * 0.5f, bTouchLayout ? H - 250.f * (H / 1080.f) : H - 210.f * S, C->IsBuildPlacementValid() ? FLinearColor(0.5f, 1.f, 0.5f) : FLinearColor(1.f, 0.5f, 0.4f), 1.2f * S);
 	}
@@ -895,13 +902,14 @@ void ADHHUD::DrawWeaponEditor(ADHCharacter* C, float W, float H, float S)
 	const bool bAfford = HaveScrap >= NeedScrap && HaveWood >= NeedWood && !(Sel == EDHModSlot::Tier && Preview.Tier < Installed.Tier);
 	const FLinearColor InstallCol = !bChanged ? FLinearColor(0.25f, 0.25f, 0.25f, 0.8f) : (bAfford ? FLinearColor(0.2f, 0.55f, 0.2f, 0.95f) : FLinearColor(0.5f, 0.15f, 0.12f, 0.95f));
 	DrawRect(InstallCol, L, BY, BW, BH);
-	DrawCenteredText(Preview.Get(Sel) == 0 && bChanged ? TEXT("[F] REMOVE") : TEXT("[F] INSTALL"), L + BW * 0.5f, BY + BH * 0.5f, FLinearColor::White, 1.3f * S);
+	DrawCenteredText(Key(TEXT("F")) + (Preview.Get(Sel) == 0 && bChanged ? TEXT("REMOVE") : TEXT("INSTALL")), L + BW * 0.5f, BY + BH * 0.5f, FLinearColor::White, 1.3f * S);
 	AddEditorButton(TEXT("EdInstall"), L, BY, BW, BH);
 	DrawRect(FLinearColor(0.3f, 0.3f, 0.32f, 0.95f), L + BW + 12.f * S, BY, BW, BH);
-	DrawCenteredText(TEXT("[TAB] CLOSE"), L + BW + 12.f * S + BW * 0.5f, BY + BH * 0.5f, FLinearColor::White, 1.3f * S);
+	DrawCenteredText(Key(TEXT("TAB")) + TEXT("CLOSE"), L + BW + 12.f * S + BW * 0.5f, BY + BH * 0.5f, FLinearColor::White, 1.3f * S);
 	AddEditorButton(TEXT("EdClose"), L + BW + 12.f * S, BY, BW, BH);
 
-	DrawCenteredText(TEXT("[W/S] part   [A/D] option   [F] install   [1/2] other weapon   or click"),
+	DrawCenteredText(bGamepad ? TEXT("[L-STICK] part / option   [Y] install   [RB] other weapon   [B] close")
+		: TEXT("[W/S] part   [A/D] option   [F] install   [1/2] other weapon   or click"),
 		PX + PW * 0.5f, 110.f * S + PH + 22.f * S, FLinearColor(0.85f, 0.85f, 0.85f), 1.1f * S);
 
 	// touch: up/down for the part list (left/right are the row arrows)
@@ -963,7 +971,7 @@ void ADHHUD::DrawProgress(ADHCharacter* C, ADHPlayerController* PC, float W, flo
 	if (PS->PerkPoints > 0)
 	{
 		const float Blink = 0.6f + 0.4f * FMath::Sin(GetWorld()->GetRealTimeSeconds() * 6.f);
-		DrawText(bTouchLayout ? FString::Printf(TEXT("LEVEL UP - TAP PERK (%d)"), PS->PerkPoints) : FString::Printf(TEXT("[U] LEVEL UP - PICK A PERK (%d)"), PS->PerkPoints), FLinearColor(1.f, 0.8f, 0.25f, Blink), X, Y, Small, 1.15f * S);
+		DrawText(bTouchLayout ? FString::Printf(TEXT("LEVEL UP - TAP PERK (%d)"), PS->PerkPoints) : Key(TEXT("U")) + FString::Printf(TEXT("LEVEL UP - PICK A PERK (%d)"), PS->PerkPoints), FLinearColor(1.f, 0.8f, 0.25f, Blink), X, Y, Small, 1.15f * S);
 	}
 	else if (!PerkTags.IsEmpty())
 	{
@@ -1130,7 +1138,7 @@ void ADHHUD::DrawWorldMarkers(ADHCharacter* C, ADHGameState* GS, float W, float 
 		const FVector P = Project(At, false);
 		const bool bEmpty = It->Ammo <= 0;
 		const float HP = It->Health / FMath::Max(1.f, It->MaxHealth);
-		const FString Label = bEmpty ? TEXT("TURRET EMPTY - [F] 5.56") : FString::Printf(TEXT("TURRET %d"), It->Ammo);
+		const FString Label = bEmpty ? TEXT("TURRET EMPTY - ") + Key(TEXT("F")) + TEXT("5.56") : FString::Printf(TEXT("TURRET %d"), It->Ammo);
 		DrawCenteredText(Label, P.X, P.Y, bEmpty ? FLinearColor(1.f, 0.4f, 0.3f, 0.9f) : FLinearColor(0.6f, 0.9f, 1.f, 0.85f), 0.9f * S);
 		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), P.X - 30.f * S, P.Y + 11.f * S, 60.f * S, 5.f * S);
 		DrawRect(FLinearColor(0.3f, 0.9f, 0.4f), P.X - 30.f * S, P.Y + 11.f * S, 60.f * S * FMath::Clamp(HP, 0.f, 1.f), 5.f * S);

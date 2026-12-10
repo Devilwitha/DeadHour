@@ -5,6 +5,7 @@
 #include "DHPlayerState.h"
 #include "DHGameState.h"
 #include "DHTypes.h"
+#include "DHInputDevice.h"
 
 #include "AudioDevice.h"
 #include "Engine/Engine.h"
@@ -17,6 +18,7 @@
 #include "Scalability.h"
 #include "Sound/SoundBase.h"
 #include "Styling/CoreStyle.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
 #include "Widgets/Input/SEditableTextBox.h"
@@ -54,6 +56,33 @@ namespace
 	}
 
 	const int32 FpsChoices[] = { 30, 45, 60, 90, 120, 0 };
+
+	/** Focus moved here by the gamepad or the keyboard (not set by a mouse click or by code). */
+	bool HasNavFocus(const TWeakPtr<SWidget>& Weak)
+	{
+		const TSharedPtr<SWidget> W = Weak.Pin();
+		const TOptional<EFocusCause> Cause = W.IsValid() ? W->HasAnyUserFocus() : TOptional<EFocusCause>();
+		return Cause.IsSet() && Cause.GetValue() == EFocusCause::Navigation;
+	}
+
+	/** A light frame around the control the gamepad is on (Slate buttons show no focus by themselves). */
+	TSharedRef<SWidget> FocusFrame(TSharedRef<SWidget> Content, TSharedRef<TWeakPtr<SWidget>> Target)
+	{
+		static const FSlateRoundedBoxBrush Frame(FLinearColor::Transparent, 4.f, FLinearColor(1.f, 0.82f, 0.45f), 2.f);
+		return SNew(SOverlay)
+			+ SOverlay::Slot()[Content]
+			+ SOverlay::Slot()
+			[
+				SNew(SImage)
+				.Image(&Frame)
+				.Visibility_Lambda([Target]() { return HasNavFocus(*Target) ? EVisibility::HitTestInvisible : EVisibility::Hidden; })
+			];
+	}
+
+	FLinearColor Brighter(const FLinearColor& C)
+	{
+		return FLinearColor(C.R * 1.5f + 0.08f, C.G * 1.5f + 0.08f, C.B * 1.5f + 0.08f, 1.f);
+	}
 }
 
 bool FDHUserSettings::IsMobile()
@@ -107,6 +136,7 @@ void FDHUserSettings::Load()
 	GConfig->GetFloat(Section, TEXT("ButtonOpacity"), ButtonOpacity, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("AutoSprint"), bAutoSprint, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("AimAssist"), bAimAssist, GGameUserSettingsIni);
+	GConfig->GetFloat(Section, TEXT("GamepadSensitivity"), GamepadSensitivity, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("HudScale"), HudScale, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("ShowFps"), bShowFps, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("GfxView"), GfxView, GGameUserSettingsIni);
@@ -119,6 +149,7 @@ void FDHUserSettings::Load()
 	GConfig->GetInt(Section, TEXT("FpsLimit"), FpsLimit, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("VSync"), bVSync, GGameUserSettingsIni);
 	TouchSensitivity = FMath::Clamp(TouchSensitivity, 0.2f, 3.f);
+	GamepadSensitivity = FMath::Clamp(GamepadSensitivity, 0.3f, 3.f);
 	ButtonScale = FMath::Clamp(ButtonScale, 0.7f, 1.5f);
 	ButtonOpacity = FMath::Clamp(ButtonOpacity, 0.15f, 1.f);
 	HudScale = FMath::Clamp(HudScale, 0.7f, 1.8f);
@@ -143,6 +174,7 @@ void FDHUserSettings::Save() const
 	GConfig->SetFloat(Section, TEXT("ButtonOpacity"), ButtonOpacity, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("AutoSprint"), bAutoSprint, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("AimAssist"), bAimAssist, GGameUserSettingsIni);
+	GConfig->SetFloat(Section, TEXT("GamepadSensitivity"), GamepadSensitivity, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("HudScale"), HudScale, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("ShowFps"), bShowFps, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("GfxView"), GfxView, GGameUserSettingsIni);
@@ -242,8 +274,10 @@ void SDHMenu::Construct(const FArguments& InArgs)
 	FDHUserSettings& S = FDHUserSettings::Get();
 
 	// ---- pages ----
+	TSharedRef<SWidget> SoloButton = MakeButton(LOCTEXT("Solo", "SOLO SPIELEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuSolo(); return FReply::Handled(); }), true);
+	AddFocus(EDHMenuPage::Main, LastFocusable);
 	TSharedRef<SVerticalBox> MainButtons = SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Solo", "SOLO SPIELEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuSolo(); return FReply::Handled(); }), true)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[SoloButton]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Host", "SERVER HOSTEN (LAN)"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuHost(); return FReply::Handled(); }))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Join", "SERVER BEITRETEN"), FOnClicked::CreateLambda([this]() { Click(); ShowPage(EDHMenuPage::Join); return FReply::Handled(); }))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Settings", "EINSTELLUNGEN"), FOnClicked::CreateLambda([this]() { Click(); SettingsReturn = EDHMenuPage::Main; ShowPage(EDHMenuPage::Settings); return FReply::Handled(); }))]
@@ -257,8 +291,10 @@ void SDHMenu::Construct(const FArguments& InArgs)
 			.ColorAndOpacity(FLinearColor(1.f, 0.8f, 0.3f))
 		];
 
+	TSharedRef<SWidget> ResumeButton = MakeButton(LOCTEXT("Resume", "WEITERSPIELEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->CloseMenu(); return FReply::Handled(); }), true);
+	AddFocus(EDHMenuPage::Pause, LastFocusable);
 	TSharedRef<SVerticalBox> PauseButtons = SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Resume", "WEITERSPIELEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->CloseMenu(); return FReply::Handled(); }), true)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[ResumeButton]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Settings2", "EINSTELLUNGEN"), FOnClicked::CreateLambda([this]() { Click(); SettingsReturn = EDHMenuPage::Pause; ShowPage(EDHMenuPage::Settings); return FReply::Handled(); }))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("ToMain", "HAUPTMENUE"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuMainMenu(); return FReply::Handled(); }))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Quit2", "SPIEL BEENDEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuQuit(); return FReply::Handled(); }))];
@@ -276,11 +312,13 @@ void SDHMenu::Construct(const FArguments& InArgs)
 			[]() { return (FDHUserSettings::Get().Sensitivity - 0.1f) / 3.9f; },
 			[](float V) { FDHUserSettings::Get().Sensitivity = 0.1f + V * 3.9f; },
 			[]() { return FText::AsNumber(FMath::RoundToFloat(FDHUserSettings::Get().Sensitivity * 100.f) / 100.f); }));
+		AddFocus(EDHMenuPage::Settings, LastFocusable);
 	}
 	Row(MakeSlider(LOCTEXT("Fov", "Sichtfeld (FOV)"),
 		[]() { return (FDHUserSettings::Get().Fov - 70.f) / 40.f; },
 		[](float V) { FDHUserSettings::Get().Fov = FMath::RoundToFloat(70.f + V * 40.f); },
 		[]() { return FText::AsNumber(FMath::RoundToInt(FDHUserSettings::Get().Fov)); }));
+	AddFocus(EDHMenuPage::Settings, LastFocusable);
 	Row(MakeSlider(LOCTEXT("Vol", "Lautstaerke"),
 		[]() { return FDHUserSettings::Get().Volume; },
 		[](float V) { FDHUserSettings::Get().Volume = V; FDHUserSettings::Get().ApplyEngine(); },
@@ -288,6 +326,15 @@ void SDHMenu::Construct(const FArguments& InArgs)
 	Row(MakeCheck(LOCTEXT("Invert", "Y-Achse invertieren"),
 		[]() { return FDHUserSettings::Get().bInvertY; },
 		[](bool b) { FDHUserSettings::Get().bInvertY = b; }));
+
+	Row(MakeHeader(LOCTEXT("HdrPad", "CONTROLLER")), 16.f);
+	Row(MakeSlider(LOCTEXT("PadSens", "Controller-Empfindlichkeit"),
+		[]() { return (FDHUserSettings::Get().GamepadSensitivity - 0.3f) / 2.7f; },
+		[](float V) { FDHUserSettings::Get().GamepadSensitivity = FMath::RoundToFloat((0.3f + V * 2.7f) * 20.f) / 20.f; },
+		[]() { return FText::AsNumber(FDHUserSettings::Get().GamepadSensitivity); }));
+	Row(MakeCheck(LOCTEXT("AimAssist", "Zielhilfe (Controller und Touch)"),
+		[]() { return FDHUserSettings::Get().bAimAssist; },
+		[](bool b) { FDHUserSettings::Get().bAimAssist = b; }));
 
 	if (FDHUserSettings::IsTouchDevice())
 	{
@@ -307,9 +354,6 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		Row(MakeCheck(LOCTEXT("AutoSprint", "Automatisch sprinten (Stick ganz nach vorne)"),
 			[]() { return FDHUserSettings::Get().bAutoSprint; },
 			[](bool b) { FDHUserSettings::Get().bAutoSprint = b; }));
-		Row(MakeCheck(LOCTEXT("AimAssist", "Zielhilfe"),
-			[]() { return FDHUserSettings::Get().bAimAssist; },
-			[](bool b) { FDHUserSettings::Get().bAimAssist = b; }));
 	}
 
 	Row(MakeHeader(LOCTEXT("HdrGfx", "GRAFIK")), 16.f);
@@ -366,17 +410,30 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		[]() { return FDHUserSettings::Get().bShowFps; },
 		[](bool b) { FDHUserSettings::Get().bShowFps = b; }));
 
+	TSharedRef<SWidget> SettingsBack = MakeButton(LOCTEXT("Back", "ZURUECK"), FOnClicked::CreateLambda([this]() { Click(); return Back(); }), true);
+	AddFocus(EDHMenuPage::Settings, LastFocusable);
 	TSharedRef<SVerticalBox> SettingsBox = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()
 		[
 			SNew(SBox).MaxDesiredHeight(RowHeight(600.f, 400.f))
 			[
 				SAssignNew(SettingsScroll, SScrollBox)
+				.ScrollWhenFocusChanges(EScrollWhenFocusChanges::AnimatedScroll)
 				+ SScrollBox::Slot().Padding(0, 0, 14, 0)[SettingsList]
 			]
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 16, 0, 0)[MakeButton(LOCTEXT("Back", "ZURUECK"), FOnClicked::CreateLambda([this]() { Click(); return Back(); }), true)];
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 16, 0, 0)[SettingsBack];
 
+	TSharedRef<SWidget> ConnectButton = MakeButton(LOCTEXT("Connect", "VERBINDEN"), FOnClicked::CreateLambda([this]()
+	{
+		Click();
+		if (Owner.IsValid() && AddressBox.IsValid())
+		{
+			Owner->MenuJoin(AddressBox->GetText().ToString());
+		}
+		return FReply::Handled();
+	}), true);
+	AddFocus(EDHMenuPage::Join, LastFocusable);
 	TSharedRef<SVerticalBox> JoinBox = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
 		[
@@ -398,22 +455,22 @@ void SDHMenu::Construct(const FArguments& InArgs)
 				})
 			]
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 10)[MakeButton(LOCTEXT("Connect", "VERBINDEN"), FOnClicked::CreateLambda([this]()
-		{
-			Click();
-			if (Owner.IsValid() && AddressBox.IsValid())
-			{
-				Owner->MenuJoin(AddressBox->GetText().ToString());
-			}
-			return FReply::Handled();
-		}), true)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 10)[ConnectButton]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Back2", "ZURUECK"), FOnClicked::CreateLambda([this]() { Click(); return Back(); }))];
 
 	// ---- level up: three perks to pick from ----
+	TSharedRef<SWidget> Perk0 = MakePerkButton(0);
+	AddFocus(EDHMenuPage::Perks, LastFocusable);
+	TSharedRef<SWidget> Perk1 = MakePerkButton(1);
+	AddFocus(EDHMenuPage::Perks, LastFocusable);
+	TSharedRef<SWidget> Perk2 = MakePerkButton(2);
+	AddFocus(EDHMenuPage::Perks, LastFocusable);
+	TSharedRef<SWidget> PerkLater = MakeButton(LOCTEXT("PerkLater", "SPAETER"), FOnClicked::CreateLambda([this]() { Click(); return Back(); }));
+	AddFocus(EDHMenuPage::Perks, LastFocusable);
 	TSharedRef<SVerticalBox> PerkBox = SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 5)[MakePerkButton(0)]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 5)[MakePerkButton(1)]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 5)[MakePerkButton(2)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 5)[Perk0]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 5)[Perk1]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 5)[Perk2]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 12, 0, 0)
 		[
 			SNew(STextBlock)
@@ -421,6 +478,11 @@ void SDHMenu::Construct(const FArguments& InArgs)
 			{
 				const ADHPlayerState* PS = GetPS();
 				const int32 Points = PS ? PS->PerkPoints : 0;
+				if (DHInput::IsUsingGamepad())
+				{
+					return Points > 1 ? FText::Format(LOCTEXT("PerkMorePad", "Noch {0} Perks zu waehlen  |  A waehlen  |  B spaeter"), Points)
+					                  : LOCTEXT("PerkPad", "A waehlen  |  B spaeter");
+				}
 				if (FDHUserSettings::IsTouchDevice())
 				{
 					return Points > 1 ? FText::Format(LOCTEXT("PerkMoreTouch", "Noch {0} Perks zu waehlen"), Points) : FText::GetEmpty();
@@ -431,14 +493,17 @@ void SDHMenu::Construct(const FArguments& InArgs)
 			.Font(Font(12))
 			.ColorAndOpacity(FLinearColor(0.7f, 0.7f, 0.7f))
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 12, 0, 0)[MakeButton(LOCTEXT("PerkLater", "SPAETER"), FOnClicked::CreateLambda([this]() { Click(); return Back(); }))];
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 12, 0, 0)[PerkLater];
 
 	// ---- trader ----
-	TSharedRef<SScrollBox> ShopList = SNew(SScrollBox);
+	TSharedRef<SScrollBox> ShopList = SNew(SScrollBox).ScrollWhenFocusChanges(EScrollWhenFocusChanges::AnimatedScroll);
 	for (int32 i = 0; i < DHData::NumShopItems(); ++i)
 	{
 		ShopList->AddSlot().Padding(0, 3, 8, 3)[MakeShopRow(i)];
+		AddPreferredFocus(EDHMenuPage::Shop, LastFocusable, [this, i]() { return Owner.IsValid() && Owner->ShopBlockReason(i).IsEmpty(); });
 	}
+	TSharedRef<SWidget> ShopClose = MakeButton(LOCTEXT("ShopClose", "SCHLIESSEN"), FOnClicked::CreateLambda([this]() { Click(); return Back(); }));
+	AddFocus(EDHMenuPage::Shop, LastFocusable);
 	TSharedRef<SVerticalBox> ShopBox = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
 		[
@@ -451,9 +516,11 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		[
 			SNew(SBox).MaxDesiredHeight(560.f)[ShopList]
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 14, 0, 0)[MakeButton(LOCTEXT("ShopClose", "SCHLIESSEN"), FOnClicked::CreateLambda([this]() { Click(); return Back(); }))];
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 14, 0, 0)[ShopClose];
 
 	// ---- game over (solo) ----
+	TSharedRef<SWidget> AgainButton = MakeButton(LOCTEXT("Again", "NOCHMAL SPIELEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuRestart(); return FReply::Handled(); }), true);
+	AddFocus(EDHMenuPage::GameOver, LastFocusable);
 	TSharedRef<SVerticalBox> OverBox = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()
 		[
@@ -463,7 +530,7 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		[
 			SNew(STextBlock).Text_Lambda([this]() { return GameOverRecord(); }).Font(Font(18, true)).ColorAndOpacity(FLinearColor(1.f, 0.8f, 0.3f))
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Again", "NOCHMAL SPIELEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuRestart(); return FReply::Handled(); }), true)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[AgainButton]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("ToMain3", "HAUPTMENUE"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuMainMenu(); return FReply::Handled(); }))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Quit3", "BEENDEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuQuit(); return FReply::Handled(); }))];
 
@@ -498,8 +565,14 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(24.f)
 		[
 			SNew(STextBlock)
-			.Visibility_Lambda([this]() { return CurrentPage == EDHMenuPage::Main && !FDHUserSettings::IsTouchDevice() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
-			.Text(LOCTEXT("Controls", "WASD laufen  |  Maus zielen/schiessen  |  Rechte Maustaste: Kimme & Korn  |  Shift sprinten / Atem anhalten  |  R nachladen  |  F benutzen / Haendler  |  G Granate  |  B bauen  |  N bereit  |  U Perks  |  Esc Pause"))
+			.Visibility_Lambda([this]() { return CurrentPage == EDHMenuPage::Main && (!FDHUserSettings::IsTouchDevice() || DHInput::IsUsingGamepad()) ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+			.Text_Lambda([]()
+			{
+				return DHInput::IsUsingGamepad()
+					? LOCTEXT("ControlsPad", "Linker Stick laufen  |  Rechter Stick zielen  |  RT schiessen  |  LT Kimme & Korn  |  L3 sprinten  |  R3 Messer  |  X nachladen  |  Y benutzen / Perks  |  LB Granate  |  RB Waffe wechseln  |  Steuerkreuz: hoch bauen, links heilen / essen, rechts Ersatzwaffe, runter Lampe  |  View bereit  |  Start Pause")
+					: LOCTEXT("Controls", "WASD laufen  |  Maus zielen/schiessen  |  Rechte Maustaste: Kimme & Korn  |  Shift sprinten / Atem anhalten  |  R nachladen  |  F benutzen / Haendler  |  G Granate  |  B bauen  |  N bereit  |  U Perks  |  Esc Pause");
+			})
+			.WrapTextAt(1100.f)
 			.Font(Font(11))
 			.ColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.6f))
 		]
@@ -540,24 +613,39 @@ TSharedRef<SWidget> SDHMenu::MakePanel(const FText& Title, const FText& Subtitle
 
 TSharedRef<SWidget> SDHMenu::MakeButton(const FText& Label, FOnClicked OnClicked, bool bPrimary)
 {
-	return SNew(SBox).HeightOverride(RowHeight(48.f, 60.f))
-	[
-		SNew(SButton)
+	const TSharedRef<TWeakPtr<SWidget>> Self = MakeShared<TWeakPtr<SWidget>>();
+	const FLinearColor Base = bPrimary ? Accent : FLinearColor(0.16f, 0.16f, 0.18f);
+	const TSharedRef<SButton> Button = SNew(SButton)
 		.ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button"))
-		.ButtonColorAndOpacity(bPrimary ? Accent : FLinearColor(0.16f, 0.16f, 0.18f))
+		.ButtonColorAndOpacity_Lambda([Self, Base]() { return HasNavFocus(*Self) ? Brighter(Base) : Base; })
 		.HAlign(HAlign_Left)
 		.VAlign(VAlign_Center)
 		.ContentPadding(FMargin(16.f, 0.f))
 		.OnClicked(OnClicked)
 		[
 			SNew(STextBlock).Text(Label).Font(Font(16, true)).ColorAndOpacity(FLinearColor::White)
-		]
-	];
+		];
+	*Self = Button;
+	LastFocusable = Button;
+	return SNew(SBox).HeightOverride(RowHeight(48.f, 60.f))[FocusFrame(Button, Self)];
 }
 
 TSharedRef<SWidget> SDHMenu::MakeSlider(const FText& Label, TFunction<float()> Get, TFunction<void(float)> Set, TFunction<FText()> ValueText)
 {
-	return SNew(SVerticalBox)
+	const TSharedRef<TWeakPtr<SWidget>> Self = MakeShared<TWeakPtr<SWidget>>();
+	// left / right on the d-pad or stick moves it in 5 % steps, no need to press A first
+	const TSharedRef<SSlider> Slider = SNew(SSlider)
+		.Value_Lambda(MoveTemp(Get))
+		.RequiresControllerLock(false)
+		.StepSize(0.05f)
+		.SliderBarColor(FLinearColor(0.3f, 0.3f, 0.3f))
+		.SliderHandleColor(Accent)
+		.OnValueChanged_Lambda([this, Set](float V) { Set(V); if (Owner.IsValid()) Owner->ApplyUserSettings(); });
+	*Self = Slider;
+	LastFocusable = Slider;
+	return FocusFrame(SNew(SBox).Padding(FMargin(6.f, 3.f))
+	[
+		SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()
 		[
 			SNew(SHorizontalBox)
@@ -566,25 +654,23 @@ TSharedRef<SWidget> SDHMenu::MakeSlider(const FText& Label, TFunction<float()> G
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
 		[
-			SNew(SBox).HeightOverride(RowHeight(20.f, 40.f))
-			[
-				SNew(SSlider)
-				.Value_Lambda(MoveTemp(Get))
-				.SliderBarColor(FLinearColor(0.3f, 0.3f, 0.3f))
-				.SliderHandleColor(Accent)
-				.OnValueChanged_Lambda([this, Set](float V) { Set(V); if (Owner.IsValid()) Owner->ApplyUserSettings(); })
-			]
-		];
+			SNew(SBox).HeightOverride(RowHeight(20.f, 40.f))[Slider]
+		]
+	], Self);
 }
 
 TSharedRef<SWidget> SDHMenu::MakeCheck(const FText& Label, TFunction<bool()> Get, TFunction<void(bool)> Set)
 {
-	return SNew(SCheckBox)
+	const TSharedRef<TWeakPtr<SWidget>> Self = MakeShared<TWeakPtr<SWidget>>();
+	const TSharedRef<SCheckBox> Check = SNew(SCheckBox)
 		.IsChecked_Lambda([Get]() { return Get() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
 		.OnCheckStateChanged_Lambda([this, Set](ECheckBoxState State) { Set(State == ECheckBoxState::Checked); if (Owner.IsValid()) Owner->ApplyUserSettings(); })
 		[
 			SNew(STextBlock).Text(Label).Font(Font(14)).ColorAndOpacity(FLinearColor::White)
 		];
+	*Self = Check;
+	LastFocusable = Check;
+	return FocusFrame(SNew(SBox).Padding(FMargin(6.f, 3.f))[Check], Self);
 }
 
 void SDHMenu::ScrollSettings(float Offset)
@@ -618,11 +704,13 @@ TSharedRef<SWidget> SDHMenu::MakeChoice(const FText& Label, TArray<FText> Option
 	};
 	auto Arrow = [H](const TCHAR* Glyph, TFunction<FReply()> OnClick) -> TSharedRef<SWidget>
 	{
+		// the mouse clicks the arrows; the gamepad sits on the value and steps it with left / right
 		return SNew(SBox).WidthOverride(H * 1.25f).HeightOverride(H)
 		[
 			SNew(SButton)
 			.ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button"))
 			.ButtonColorAndOpacity(FLinearColor(0.16f, 0.16f, 0.18f))
+			.IsFocusable(false)
 			.HAlign(HAlign_Center)
 			.VAlign(VAlign_Center)
 			.OnClicked_Lambda(MoveTemp(OnClick))
@@ -631,21 +719,38 @@ TSharedRef<SWidget> SDHMenu::MakeChoice(const FText& Label, TArray<FText> Option
 			]
 		];
 	};
+	const TSharedRef<TWeakPtr<SWidget>> Self = MakeShared<TWeakPtr<SWidget>>();
+	const TSharedRef<SButton> Value = SNew(SButton)
+		.ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button"))
+		.ButtonColorAndOpacity_Lambda([Self]() { return HasNavFocus(*Self) ? FLinearColor(0.24f, 0.24f, 0.27f) : FLinearColor(0.08f, 0.08f, 0.09f); })
+		.HAlign(HAlign_Center)
+		.VAlign(VAlign_Center)
+		// A: next option, round and round
+		.OnClicked_Lambda([this, Get, Set, Num]()
+		{
+			Click();
+			Set((FMath::Max(Get(), -1) + 1) % FMath::Max(Num, 1));
+			if (Owner.IsValid()) Owner->ApplyUserSettings();
+			return FReply::Handled();
+		})
+		[
+			SNew(STextBlock)
+			.Text_Lambda([Options, Get]() { const int32 I = Get(); return Options.IsValidIndex(I) ? Options[I] : LOCTEXT("Custom", "Eigene"); })
+			.Font(Font(14, true))
+			.ColorAndOpacity(Accent)
+		];
+	*Self = Value;
+	LastFocusable = Value;
+	ChoiceSteps.Add(&Value.Get(), [Step](int32 Dir) { Step(Dir); });
 	return SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 		[
 			SNew(STextBlock).Text(Label).Font(Font(14)).ColorAndOpacity(FLinearColor::White)
 		]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Arrow(TEXT("<"), [Step]() { return Step(-1); })]
-		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4.f, 0.f)
 		[
-			SNew(SBox).WidthOverride(120.f).HAlign(HAlign_Center)
-			[
-				SNew(STextBlock)
-				.Text_Lambda([Options, Get]() { const int32 I = Get(); return Options.IsValidIndex(I) ? Options[I] : LOCTEXT("Custom", "Eigene"); })
-				.Font(Font(14, true))
-				.ColorAndOpacity(Accent)
-			]
+			SNew(SBox).WidthOverride(120.f).HeightOverride(H)[FocusFrame(Value, Self)]
 		]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Arrow(TEXT(">"), [Step]() { return Step(1); })];
 }
@@ -661,6 +766,86 @@ void SDHMenu::ShowPage(EDHMenuPage Page)
 	{
 		Switcher->SetActiveWidgetIndex((int32)Page);
 	}
+	FocusDefault();
+}
+
+void SDHMenu::FocusDefault()
+{
+	if (!bFocusQueued)
+	{
+		bFocusQueued = true;
+		RegisterActiveTimer(0.f, FWidgetActiveTimerDelegate::CreateSP(this, &SDHMenu::OnFocusTimer));
+	}
+}
+
+void SDHMenu::AddPreferredFocus(EDHMenuPage Page, const TWeakPtr<SWidget>& Widget, TFunction<bool()> Prefer)
+{
+	AddFocus(Page, Widget);
+	if (const TSharedPtr<SWidget> W = Widget.Pin())
+	{
+		FocusPreferred.Add(W.Get(), MoveTemp(Prefer));
+	}
+}
+
+EActiveTimerReturnType SDHMenu::OnFocusTimer(double InCurrentTime, float InDeltaTime)
+{
+	bFocusQueued = false;
+	// a gamepad player sees the focus frame at once; mouse and touch players get no frame until they navigate
+	const EFocusCause Cause = DHInput::IsUsingGamepad() ? EFocusCause::Navigation : EFocusCause::SetDirectly;
+	// first pass: preferred candidates whose condition holds; second pass: the plain ones
+	for (int32 Pass = 0; Pass < 2; ++Pass)
+	{
+		for (const TWeakPtr<SWidget>& Weak : PageFocus[(int32)CurrentPage])
+		{
+			const TSharedPtr<SWidget> W = Weak.Pin();
+			const TFunction<bool()>* Prefer = W.IsValid() ? FocusPreferred.Find(W.Get()) : nullptr;
+			if (!W.IsValid() || !W->IsEnabled() || (Pass == 0) != (Prefer != nullptr) || (Prefer && !(*Prefer)()))
+			{
+				continue;
+			}
+			FSlateApplication::Get().SetAllUserFocus(W, Cause);
+			if (W->HasAnyUserFocus().IsSet())
+			{
+				return EActiveTimerReturnType::Stop; // hidden ones (perk slots without an offer) cannot take focus, try the next
+			}
+		}
+	}
+	return EActiveTimerReturnType::Stop;
+}
+
+FNavigationReply SDHMenu::OnNavigation(const FGeometry& MyGeometry, const FNavigationEvent& InNavigationEvent)
+{
+	const EUINavigation Dir = InNavigationEvent.GetNavigationType();
+	const TSharedPtr<SWidget> Focused = FSlateApplication::Get().GetUserFocusedWidget(InNavigationEvent.GetUserIndex());
+	if (!Focused.IsValid() || Focused.Get() == this)
+	{
+		// nothing inside has focus yet (a click on the background): start on the page's first control
+		for (const TWeakPtr<SWidget>& Weak : PageFocus[(int32)CurrentPage])
+		{
+			const TSharedPtr<SWidget> W = Weak.Pin();
+			if (W.IsValid() && W->IsEnabled() && W->GetVisibility().IsVisible())
+			{
+				return FNavigationReply::Explicit(W);
+			}
+		}
+		return SCompoundWidget::OnNavigation(MyGeometry, InNavigationEvent);
+	}
+	if (Dir == EUINavigation::Left || Dir == EUINavigation::Right)
+	{
+		if (const TFunction<void(int32)>* Step = ChoiceSteps.Find(Focused.Get()))
+		{
+			(*Step)(Dir == EUINavigation::Right ? 1 : -1);
+			return FNavigationReply::Stop();
+		}
+	}
+	// focus set by a click or by code shows no frame: the first press only shows where you are
+	const TOptional<EFocusCause> Cause = Focused->HasUserFocus(InNavigationEvent.GetUserIndex());
+	if (Cause.IsSet() && Cause.GetValue() != EFocusCause::Navigation && Dir != EUINavigation::Next && Dir != EUINavigation::Previous)
+	{
+		FSlateApplication::Get().SetUserFocus(InNavigationEvent.GetUserIndex(), Focused, EFocusCause::Navigation);
+		return FNavigationReply::Stop();
+	}
+	return SCompoundWidget::OnNavigation(MyGeometry, InNavigationEvent);
 }
 
 FReply SDHMenu::Back()
@@ -748,12 +933,10 @@ void SDHMenu::PickPerk(int32 Index)
 TSharedRef<SWidget> SDHMenu::MakePerkButton(int32 Index)
 {
 	auto Def = [this, Index]() -> const FDHPerkDef* { const uint8 P = GetOffer(Index); return P < (uint8)EDHPerk::MAX ? &DHData::GetPerk((EDHPerk)P) : nullptr; };
-	return SNew(SBox).HeightOverride(86.f)
-	.Visibility_Lambda([this, Index]() { return GetOffer(Index) < (uint8)EDHPerk::MAX ? EVisibility::Visible : EVisibility::Collapsed; })
-	[
-		SNew(SButton)
+	const TSharedRef<TWeakPtr<SWidget>> Self = MakeShared<TWeakPtr<SWidget>>();
+	const TSharedRef<SButton> Button = SNew(SButton)
 		.ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button"))
-		.ButtonColorAndOpacity(FLinearColor(0.16f, 0.16f, 0.18f))
+		.ButtonColorAndOpacity_Lambda([Self]() { return HasNavFocus(*Self) ? Brighter(FLinearColor(0.16f, 0.16f, 0.18f)) : FLinearColor(0.16f, 0.16f, 0.18f); })
 		.ContentPadding(FMargin(16.f, 8.f))
 		.VAlign(VAlign_Center)
 		.OnClicked_Lambda([this, Index]() { PickPerk(Index); return FReply::Handled(); })
@@ -788,7 +971,13 @@ TSharedRef<SWidget> SDHMenu::MakePerkButton(int32 Index)
 			[
 				SNew(STextBlock).Text_Lambda([Def]() { const FDHPerkDef* D = Def(); return D ? FText::FromString(D->Effect) : FText::GetEmpty(); }).Font(Font(13)).AutoWrapText(true).ColorAndOpacity(FLinearColor(0.8f, 0.8f, 0.8f))
 			]
-		]
+		];
+	*Self = Button;
+	LastFocusable = Button;
+	return SNew(SBox).HeightOverride(86.f)
+	.Visibility_Lambda([this, Index]() { return GetOffer(Index) < (uint8)EDHPerk::MAX ? EVisibility::Visible : EVisibility::Collapsed; })
+	[
+		FocusFrame(Button, Self)
 	];
 }
 
@@ -796,15 +985,25 @@ TSharedRef<SWidget> SDHMenu::MakeShopRow(int32 Index)
 {
 	const FDHShopDef& Def = DHData::GetShopItem(Index);
 	auto CanBuy = [this, Index]() { return Owner.IsValid() && Owner->ShopBlockReason(Index).IsEmpty(); };
-	return SNew(SBox).HeightOverride(RowHeight(40.f, 54.f))
-	[
-		SNew(SButton)
+	const TSharedRef<TWeakPtr<SWidget>> Self = MakeShared<TWeakPtr<SWidget>>();
+	const TSharedRef<SButton> Button = SNew(SButton)
 		.ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button"))
-		.ButtonColorAndOpacity_Lambda([CanBuy]() { return CanBuy() ? FLinearColor(0.16f, 0.16f, 0.18f) : FLinearColor(0.07f, 0.07f, 0.08f); })
-		.IsEnabled_Lambda(CanBuy)
+		.ButtonColorAndOpacity_Lambda([CanBuy, Self]()
+		{
+			const FLinearColor Base = CanBuy() ? FLinearColor(0.16f, 0.16f, 0.18f) : FLinearColor(0.07f, 0.07f, 0.08f);
+			return HasNavFocus(*Self) ? Brighter(Base) : Base;
+		})
 		.ContentPadding(FMargin(14.f, 0.f))
 		.VAlign(VAlign_Center)
-		.OnClicked_Lambda([this, Index]() { Click(); if (Owner.IsValid()) Owner->ServerBuy(Index); return FReply::Handled(); })
+		.OnClicked_Lambda([this, Index, CanBuy]()
+		{
+			if (CanBuy())
+			{
+				Click();
+				Owner->ServerBuy(Index);
+			}
+			return FReply::Handled();
+		})
 		[
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
@@ -827,8 +1026,10 @@ TSharedRef<SWidget> SDHMenu::MakeShopRow(int32 Index)
 					.ColorAndOpacity_Lambda([CanBuy]() { return CanBuy() ? FLinearColor(1.f, 0.8f, 0.3f) : FLinearColor(0.5f, 0.42f, 0.2f); })
 				]
 			]
-		]
-	];
+		];
+	*Self = Button;
+	LastFocusable = Button;
+	return SNew(SBox).HeightOverride(RowHeight(40.f, 54.f))[FocusFrame(Button, Self)];
 }
 
 FText SDHMenu::GameOverStats() const

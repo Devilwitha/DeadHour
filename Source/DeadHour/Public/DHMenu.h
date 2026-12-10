@@ -22,8 +22,10 @@ struct DEADHOUR_API FDHUserSettings
 	float ButtonOpacity = 0.6f;
 	/** Push the move stick all the way forward to sprint. */
 	bool bAutoSprint = true;
-	/** Touch only: the crosshair sticks to the infected and aiming down sights snaps onto them. */
+	/** Touch and gamepad: the crosshair sticks to the infected and aiming down sights snaps onto them. */
 	bool bAimAssist = true;
+	/** Gamepad right stick speed (1 = 160 degrees a second at full tilt). */
+	float GamepadSensitivity = 1.f;
 	float HudScale = 1.f;
 	bool bShowFps = false;
 	/** Graphics. -1 / 0 = leave what the engine (or the phone's device profile) picked. */
@@ -71,11 +73,16 @@ public:
 	void Construct(const FArguments& InArgs);
 	void ShowPage(EDHMenuPage Page);
 	EDHMenuPage GetPage() const { return CurrentPage; }
+	/** Main menu, or a page opened from it (join, settings): the game has not started yet. */
+	bool IsOverMainMenu() const { return CurrentPage == EDHMenuPage::Main || CurrentPage == EDHMenuPage::Join || (CurrentPage == EDHMenuPage::Settings && SettingsReturn == EDHMenuPage::Main); }
 	/** Scrolls the settings list (tests). */
 	void ScrollSettings(float Offset);
+	/** Puts gamepad / keyboard focus on the page's first control (next frame, once the page is laid out). */
+	void FocusDefault();
 
 	virtual bool SupportsKeyboardFocus() const override { return true; }
 	virtual FReply OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
+	virtual FNavigationReply OnNavigation(const FGeometry& MyGeometry, const FNavigationEvent& InNavigationEvent) override;
 
 private:
 	TSharedRef<SWidget> MakeButton(const FText& Label, FOnClicked OnClicked, bool bPrimary = false);
@@ -96,6 +103,20 @@ private:
 	FText GameOverStats() const;
 	FText GameOverRecord() const;
 	double LastPickTime = 0.0;
+
+	// ---- gamepad / keyboard navigation ----
+	/** Candidates for a page's first focus, in order (the first enabled, visible one wins). */
+	void AddFocus(EDHMenuPage Page, const TWeakPtr<SWidget>& Widget) { PageFocus[(int32)Page].Add(Widget); }
+	/** Candidate that is only taken while Prefer() is true (shop: the first item you can afford). */
+	void AddPreferredFocus(EDHMenuPage Page, const TWeakPtr<SWidget>& Widget, TFunction<bool()> Prefer);
+	TMap<const SWidget*, TFunction<bool()>> FocusPreferred;
+	EActiveTimerReturnType OnFocusTimer(double InCurrentTime, float InDeltaTime);
+	TArray<TWeakPtr<SWidget>> PageFocus[7];
+	/** The control the last Make* call built (to register it with AddFocus). */
+	TWeakPtr<SWidget> LastFocusable;
+	/** "< value >" rows: the focusable value button -> step left / right with the d-pad or stick. */
+	TMap<const SWidget*, TFunction<void(int32)>> ChoiceSteps;
+	bool bFocusQueued = false;
 
 	TWeakObjectPtr<ADHPlayerController> Owner;
 	TSharedPtr<SWidgetSwitcher> Switcher;

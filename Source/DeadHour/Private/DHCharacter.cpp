@@ -1,4 +1,5 @@
 #include "DHCharacter.h"
+#include "DHInputDevice.h"
 
 #include "DHSurvivalComponent.h"
 #include "DHInventoryComponent.h"
@@ -298,6 +299,8 @@ void ADHCharacter::SetupPlayerInputComponent(UInputComponent* PIC)
 	PIC->BindAction(TEXT("Grenade"), IE_Pressed, this, &ADHCharacter::ThrowGrenade);
 	PIC->BindAction(TEXT("Ready"), IE_Pressed, this, &ADHCharacter::ReadyPressed);
 	PIC->BindAction(TEXT("Perks"), IE_Pressed, this, &ADHCharacter::PerksPressed);
+	// gamepad extras (DefaultInput.ini maps d-pad left to BuildRotate, this adds supplies outside build mode)
+	PIC->BindKey(EKeys::Gamepad_DPad_Left, IE_Pressed, this, &ADHCharacter::UseSuppliesPad);
 }
 
 void ADHCharacter::MoveForward(float Value)
@@ -346,16 +349,29 @@ void ADHCharacter::LookUpMouse(float Value)
 	AddLook(0.f, Value * Sens * (bInvertMouseY ? -1.f : 1.f));
 }
 
+namespace
+{
+	/** Right stick response: fine aim near the centre, full speed at full tilt. */
+	float StickCurve(float Value)
+	{
+		return FMath::Sign(Value) * FMath::Pow(FMath::Abs(Value), 1.8f);
+	}
+}
+
 void ADHCharacter::TurnRate(float Value)
 {
-	const float Rate = GamepadLookRate * FMath::Lerp(1.f, 0.55f, AdsAlpha);
-	AddLook(Value * Rate * GetWorld()->GetDeltaSeconds(), 0.f);
+	const float DeltaSeconds = GetWorld()->GetDeltaSeconds();
+	// held all the way sideways for a moment: turn faster, to spin round at the horde behind you
+	TurnBoostTime = FMath::Abs(Value) > 0.97f ? TurnBoostTime + DeltaSeconds : 0.f;
+	const float Boost = FMath::Lerp(1.f, 1.6f, FMath::Clamp((TurnBoostTime - 0.25f) / 0.35f, 0.f, 1.f) * (1.f - AdsAlpha));
+	const float Rate = GamepadLookRate * GamepadSensitivity * FMath::Lerp(1.f, 0.55f, AdsAlpha) * AssistFriction * Boost;
+	AddLook(StickCurve(Value) * Rate * DeltaSeconds, 0.f);
 }
 
 void ADHCharacter::LookUpRate(float Value)
 {
-	const float Rate = GamepadLookRate * 0.75f * FMath::Lerp(1.f, 0.55f, AdsAlpha);
-	AddLook(0.f, Value * Rate * GetWorld()->GetDeltaSeconds());
+	const float Rate = GamepadLookRate * GamepadSensitivity * 0.75f * FMath::Lerp(1.f, 0.55f, AdsAlpha) * AssistFriction;
+	AddLook(0.f, StickCurve(Value) * Rate * GetWorld()->GetDeltaSeconds() * (bInvertMouseY ? -1.f : 1.f));
 }
 
 void ADHCharacter::AddTouchLook(const FVector2D& Delta, float ViewHeight)
@@ -376,7 +392,8 @@ FVector ADHCharacter::AimAssistPoint(const ADHZombie* Z) const
 void ADHCharacter::TickAimAssist(float DeltaSeconds)
 {
 	AssistFriction = 1.f;
-	if (!bTouchAimAssist || bEditorOpen || bBuildMode || !Controller || CurrentWeapon().Id == EDHWeaponId::None)
+	const bool bAssist = bTouchAimAssist || (bGamepadAimAssist && DHInput::IsUsingGamepad());
+	if (!bAssist || bEditorOpen || bBuildMode || !Controller || CurrentWeapon().Id == EDHWeaponId::None)
 	{
 		AssistTarget = nullptr;
 		return;
@@ -848,6 +865,7 @@ void ADHCharacter::FireOnce()
 	SpawnFireFX(true);
 	SpawnTracer(GetMuzzleLocation(true), End);
 	PlayWeaponSound(false);
+	Rumble(bHeavy ? 0.6f : 0.28f, bHeavy ? 0.12f : 0.06f);
 
 	ServerFire(Start, Dir, Spread, Seed);
 }
@@ -1794,11 +1812,42 @@ void ADHCharacter::RequestUseItem(EDHItem Item)
 
 void ADHCharacter::UseBestHeal()
 {
+	// the most urgent thing first; nothing is used up when it would not help
+	const bool bHurt = Survival->Health < Survival->MaxHealthRep - 5.f;
 	if (Survival->bBleeding && Inventory->Has(EDHItem::Bandage, 1)) { UseBandage(); return; }
+	if (Survival->bBleeding && Inventory->Has(EDHItem::Medkit, 1)) { UseMedkit(); return; }
 	if (Survival->bInfected && Inventory->Has(EDHItem::Antibiotics, 1)) { UseAntibiotics(); return; }
-	if (Inventory->Has(EDHItem::Medkit, 1)) { UseMedkit(); return; }
-	if (Inventory->Has(EDHItem::Bandage, 1)) { UseBandage(); return; }
-	if (Survival->Thirst < Survival->Hunger) { UseWater(); } else { UseFood(); }
+	if (bHurt && Survival->Health < Survival->MaxHealthRep * 0.6f && Inventory->Has(EDHItem::Medkit, 1)) { UseMedkit(); return; }
+	if (bHurt && Inventory->Has(EDHItem::Bandage, 1)) { UseBandage(); return; }
+	if (bHurt && Inventory->Has(EDHItem::Medkit, 1)) { UseMedkit(); return; }
+	const bool bThirsty = Survival->Thirst < 85.f && Inventory->Has(EDHItem::Water, 1);
+	const bool bHungry = Survival->Hunger < 85.f && Inventory->Has(EDHItem::Food, 1);
+	if (bThirsty && (!bHungry || Survival->Thirst <= Survival->Hunger)) { UseWater(); return; }
+	if (bHungry) { UseFood(); return; }
+	if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
+	{
+		PC->PushMessage(TEXT("Nothing to use right now"), FLinearColor(0.8f, 0.8f, 0.8f));
+	}
+}
+
+void ADHCharacter::UseSuppliesPad()
+{
+	if (!bDead && !bEditorOpen && !bBuildMode)
+	{
+		UseBestHeal();
+	}
+}
+
+void ADHCharacter::Rumble(float Intensity, float Duration) const
+{
+	if (!IsLocallyControlled() || !DHInput::IsUsingGamepad())
+	{
+		return; // phones would buzz on every shot
+	}
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		PC->PlayDynamicForceFeedback(FMath::Clamp(Intensity, 0.f, 1.f), Duration, true, true, true, true);
+	}
 }
 
 void ADHCharacter::ServerUseItem_Implementation(EDHItem Item)
@@ -1877,6 +1926,13 @@ void ADHCharacter::InteractPressed()
 	if (FocusedLoot)
 	{
 		ServerInteract(FocusedLoot);
+		return;
+	}
+	// gamepad: Y with nothing in front of you opens a waiting level up (the keyboard has U)
+	const ADHPlayerState* PS = GetPlayerState<ADHPlayerState>();
+	if (DHInput::IsUsingGamepad() && PS && PS->PerkPoints > 0)
+	{
+		PerksPressed();
 	}
 }
 
@@ -2422,6 +2478,7 @@ void ADHCharacter::AddCameraShake(float Strength)
 	if (IsLocallyControlled() && !bDead)
 	{
 		ShakeAmount = FMath::Min(ShakeAmount + Strength, 1.5f);
+		Rumble(Strength, 0.15f + Strength * 0.3f); // blasts, hits and the launcher
 	}
 }
 
