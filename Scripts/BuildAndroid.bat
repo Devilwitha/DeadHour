@@ -24,4 +24,4 @@ call "%UE_ROOT%\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun ^
   -archivedirectory="%OUT%" -utf8output
 if errorlevel 1 exit /b 1
 echo.
-echo Done: look for DeadHour-arm64.apk in %OUT%
+echo Done: look for DeadHour-Android-Shipping-arm64.apk in %OUT%
