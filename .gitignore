@@ -3,7 +3,14 @@ Binaries/
 Intermediate/
 Saved/
 DerivedDataCache/
-Build/
+# Build/ holds packaged output, except the app icons and Android res overrides
+Build/*
+!Build/Windows/
+Build/Windows/*
+!Build/Windows/Application.ico
+!Build/Android/
+Build/Android/*
+!Build/Android/res/
 .vs/
 .vscode/
 .idea/

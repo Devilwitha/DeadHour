@@ -9,6 +9,6 @@ EXTRA=()
 [ "$PLATFORM" = "Android" ] && EXTRA+=(-cookflavor=ASTC)
 "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun \
   -project="$DIR/DeadHour.uproject" -noP4 -platform="$PLATFORM" -clientconfig=Shipping \
-  -build -cook -stage -pak -package -archive -archivedirectory="$DIR/Build/$PLATFORM" \
+  -build -cook -stage -pak -package -archive -archivedirectory="$DIR/Build/Packaged/$PLATFORM" \
   -utf8output "${EXTRA[@]}"
-echo "Done: $DIR/Build/$PLATFORM"
+echo "Done: $DIR/Build/Packaged/$PLATFORM"

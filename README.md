@@ -231,7 +231,7 @@ Das legt `Build\Windows\Windows\DeadHour.exe` an.
 ```bat
 Scripts\BuildAndroid.bat "C:\Program Files\Epic Games\UE_5.8"
 ```
-Das legt `Build\Android\DeadHour-Android-Shipping-arm64.apk` an, dazu `Install_DeadHour-Android-Shipping-arm64.bat` zum Installieren per adb. Die APK enthält alle Daten (`bPackageDataInsideApk`) und läuft ab Android 8 (API 26) mit Vulkan oder OpenGL ES 3.1. Installieren kannst du sie per USB oder WLAN-Debugging mit `adb install -r Build\Android\DeadHour-Android-Shipping-arm64.apk`. Das AndroidFileServer-Plugin ist abgeschaltet: Die Daten stecken in der APK, und sein Hilfsprojekt bricht in der Launcher-Version von 5.8 den Shipping-Build ab. Auf dem Handy sind Menüs und HUD größer (`Config/Android/AndroidEngine.ini`, `ApplicationScale`), und die Horde ist kleiner (höchstens 45 Zombies gleichzeitig).
+Das legt `Build\Packaged\Android\DeadHour-Android-Shipping-arm64.apk` an, dazu `Install_DeadHour-Android-Shipping-arm64.bat` zum Installieren per adb. Die APK enthält alle Daten (`bPackageDataInsideApk`) und läuft ab Android 8 (API 26) mit Vulkan oder OpenGL ES 3.1. Installieren kannst du sie per USB oder WLAN-Debugging mit `adb install -r Build\Packaged\Android\DeadHour-Android-Shipping-arm64.apk`. Das AndroidFileServer-Plugin ist abgeschaltet: Die Daten stecken in der APK, und sein Hilfsprojekt bricht in der Launcher-Version von 5.8 den Shipping-Build ab. Auf dem Handy sind Menüs und HUD größer (`Config/Android/AndroidEngine.ini`, `ApplicationScale`), und die Horde ist kleiner (höchstens 45 Zombies gleichzeitig).
 Auf Linux/macOS: `Scripts/build.sh /pfad/zur/Engine Android`.
 
 ### GitHub Actions
