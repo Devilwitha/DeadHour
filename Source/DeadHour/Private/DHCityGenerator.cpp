@@ -1066,6 +1066,7 @@ void ADHCityGenerator::BuildStreets()
 			if (bOuter && (i + j) % 2 == 0)
 			{
 				PlayerSpawnSpots.Add(FVector(Co, Coord(j), 120.f));
+				ClearSpots.Add(FVector(Co, Coord(j), 0.f));   // no wreck on top of a fresh spawn
 			}
 		}
 	}
