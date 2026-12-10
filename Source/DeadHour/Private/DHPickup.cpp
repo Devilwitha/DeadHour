@@ -186,7 +186,7 @@ bool ADHPickup::GiveTo(ADHCharacter* Char)
 			const FDHWeaponDef& W = DHData::GetWeapon(Char->Slots[i]);
 			if (W.Id != EDHWeaponId::None && W.AmmoItem != EDHItem::None)
 			{
-				const int32 Count = FMath::Max(2, FMath::RoundToInt(W.MagSize * 0.6f * Scav));
+				const int32 Count = FMath::Max(3, FMath::RoundToInt(W.MagSize * 0.75f * Scav));
 				Char->Inventory->Add(W.AmmoItem, Count);
 				Parts.Add(FString::Printf(TEXT("+%d %s"), Count, *DHData::ItemName(W.AmmoItem)));
 			}

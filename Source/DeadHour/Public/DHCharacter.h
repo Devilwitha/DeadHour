@@ -150,6 +150,29 @@ public:
 	/** Buttons of the editor panel (mouse click and touch): EdSlot<i>, EdPrev<i>, EdNext<i>, EdInstall, EdClose. */
 	void HandleEditorButton(FName Action);
 
+	// ---------------- Inventory and map screen ----------------
+	enum class EDHScreen : uint8 { None, Inventory, Map };
+	EDHScreen GetScreen() const { return Screen; }
+	bool IsScreenOpen() const { return Screen != EDHScreen::None; }
+	/** The workbench editor or the inventory / map screen is up: no shooting, looking or walking. */
+	bool IsPanelOpen() const { return bEditorOpen || Screen != EDHScreen::None; }
+	void OpenScreen(EDHScreen Page);
+	void CloseScreen();
+	/** I / Tab / the BAG touch button. */
+	void ToggleInventory();
+	/** M / tapping the minimap. */
+	void ToggleMap();
+	/** Gamepad VIEW: a tap opens the screen, holding it toggles "ready". */
+	void ViewPressed();
+	void ViewReleased();
+	/** Items in the inventory screen, in the order it lists them (cash is never stored). */
+	TArray<FDHItemStack> GetInventoryList() const;
+	int32 GetInventoryCursor() const { return InvCursor; }
+	/** Columns of the inventory grid (the HUD draws it, the stick walks it). */
+	static constexpr int32 InventoryColumns = 5;
+	/** Buttons of the screen (mouse click and touch): ScrItem<i>, ScrUse, ScrDrop, ScrClose, ScrTabInv, ScrTabMap. */
+	void HandleScreenButton(FName Action);
+
 	void GiveStarterKit();
 	void OnRep_Weapons_Public() { OnRep_Weapons(); }
 	/** Server: picking up a weapon from loot. */
@@ -173,7 +196,7 @@ public:
 	void MeleePressed();
 	void SelectSlot0() { SelectSlot(0); }
 	void SelectSlot1() { SelectSlot(1); }
-	void SwapWeapon()  { SelectSlot(ActiveSlot == 0 ? 1 : 0); }
+	void SwapWeapon();
 	void CycleSpareWeapon();
 	void ToggleBuildMode();
 	void NextBuildPiece();
@@ -187,7 +210,8 @@ public:
 	void UseBestHeal();
 	/** D-pad left: the most urgent supply (bandage, cure, medkit, food or water); rotates the piece in build mode. */
 	void UseSuppliesPad();
-	void CloseMenuPressed() { CloseWeaponEditor(); }
+	/** Tab: closes the workbench or the screen, otherwise opens the inventory. */
+	void CloseMenuPressed();
 	void ThrowGrenade();
 	/** Toggles "ready" to skip the rest of the day. */
 	void ReadyPressed();
@@ -267,6 +291,10 @@ protected:
 	UFUNCTION(Server, Reliable) void ServerBuild(EDHBuildPiece Piece, FVector_NetQuantize Location, float Yaw);
 	UFUNCTION(Server, Reliable) void ServerSetFlashlight(bool bOn);
 	UFUNCTION(Server, Reliable) void ServerCycleSpare();
+	/** Inventory screen: a spare weapon goes into an empty slot or replaces the one in your hands. */
+	UFUNCTION(Server, Reliable) void ServerEquipItem(EDHItem Item);
+	/** Inventory screen: the whole stack goes into a backpack at your feet (others can pick it up). */
+	UFUNCTION(Server, Reliable) void ServerDropItem(EDHItem Item);
 	UFUNCTION(Server, Reliable) void ServerInstallMod(uint8 WeaponSlot, EDHModSlot Slot, uint8 Value);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastCraftFX();
 	UFUNCTION(Server, Reliable) void ServerThrowGrenade(FVector_NetQuantize Start, FVector_NetQuantizeNormal Dir);
@@ -317,6 +345,23 @@ private:
 	float ShakeTime = 0.f;
 	FVector2D ShakePrev = FVector2D::ZeroVector;
 	void TickCameraShake(float DeltaSeconds);
+
+	// inventory / map screen (local)
+	EDHScreen Screen = EDHScreen::None;
+	/** The page the gamepad VIEW button opens. */
+	EDHScreen LastScreen = EDHScreen::Inventory;
+	int32 InvCursor = 0;
+	float ViewPressTime = -1.f;
+	void ScreenStep(int32 DX, int32 DY);
+	void ScreenUseSelected();
+	void ScreenDropSelected();
+	void ScreenNextTab();
+	void ScreenClickAt(const FVector2D& ScreenPos);
+	/** D-pad walks the inventory grid while the screen is open. */
+	void PadUp()    { if (Screen != EDHScreen::None) ScreenStep(0, -1); }
+	void PadDown()  { if (Screen != EDHScreen::None) ScreenStep(0, 1); }
+	void PadLeft()  { if (Screen != EDHScreen::None) ScreenStep(-1, 0); }
+	void PadRight() { if (Screen != EDHScreen::None) ScreenStep(1, 0); }
 
 	// weapon editor (local)
 	bool bEditorOpen = false;

@@ -405,6 +405,74 @@ namespace DHData
 		}
 	}
 
+	int32 ItemCategory(EDHItem Item)
+	{
+		if (WeaponFromItem(Item) != EDHWeaponId::None)
+		{
+			return 0;
+		}
+		switch (Item)
+		{
+		case EDHItem::AmmoRifle: case EDHItem::AmmoSMG: case EDHItem::AmmoShotgun: case EDHItem::AmmoPistol: case EDHItem::AmmoSniper: case EDHItem::Ammo40mm:
+			return 1;
+		case EDHItem::Bandage: case EDHItem::Medkit: case EDHItem::Antibiotics:
+			return 2;
+		case EDHItem::Food: case EDHItem::Water:
+			return 3;
+		case EDHItem::Grenade: case EDHItem::Claymore: case EDHItem::Turret:
+			return 4;
+		default:
+			return 5;
+		}
+	}
+
+	FString ItemInfo(EDHItem Item)
+	{
+		const EDHWeaponId Weapon = WeaponFromItem(Item);
+		if (Weapon != EDHWeaponId::None)
+		{
+			const FDHWeaponDef& W = GetWeapon(Weapon);
+			const FString Dmg = W.Pellets > 1 ? FString::Printf(TEXT("%dx%d"), W.Pellets, FMath::RoundToInt(W.Damage)) : FString::Printf(TEXT("%d"), FMath::RoundToInt(W.Damage));
+			return FString::Printf(TEXT("%s damage, %d rounds, %s - uses %s"), *Dmg, W.MagSize, W.bAutomatic ? TEXT("full auto") : TEXT("semi auto"), *ItemName(W.AmmoItem));
+		}
+		if (ItemCategory(Item) == 1)
+		{
+			if (Item == EDHItem::Ammo40mm)
+			{
+				return TEXT("For the KA-5C GL launcher - fire it with the grenade button");
+			}
+			TArray<FString> Guns;
+			for (int32 i = 1; i < (int32)EDHItem::MAX; ++i)
+			{
+				const EDHWeaponId Id = WeaponFromItem((EDHItem)i);
+				if (Id != EDHWeaponId::None && GetWeapon(Id).AmmoItem == Item)
+				{
+					Guns.Add(GetWeapon(Id).Name);
+				}
+			}
+			FString Line = TEXT("For: ") + FString::Join(Guns, TEXT(", "));
+			if (Item == EDHItem::AmmoRifle)
+			{
+				Line += TEXT(" and sentry turrets");
+			}
+			return Line;
+		}
+		switch (Item)
+		{
+		case EDHItem::Food:        return TEXT("Fills hunger by 45");
+		case EDHItem::Water:       return TEXT("Fills thirst by 50");
+		case EDHItem::Bandage:     return TEXT("Stops bleeding, +15 health");
+		case EDHItem::Medkit:      return TEXT("Stops bleeding, +60 health");
+		case EDHItem::Antibiotics: return TEXT("Cures the infection");
+		case EDHItem::Scrap:       return TEXT("Weapon parts at a workbench, metal walls, sandbags and spike traps");
+		case EDHItem::Wood:        return TEXT("Barricades, sandbags and spike traps in build mode");
+		case EDHItem::Grenade:     return TEXT("Throw it with the grenade button");
+		case EDHItem::Claymore:    return TEXT("Place it in build mode, it goes off when infected walk by");
+		case EDHItem::Turret:      return TEXT("Place it in build mode, it shoots 5.56");
+		default:                   return FString();
+		}
+	}
+
 	EDHWeaponId WeaponFromItem(EDHItem Item)
 	{
 		switch (Item)

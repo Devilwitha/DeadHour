@@ -16,6 +16,7 @@
 #include "Engine/SCS_Node.h"
 #include "Engine/SimpleConstructionScript.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
@@ -186,6 +187,29 @@ bool ADHCityGenerator::FindDistrict(EDistrict Kind, FVector& OutCenter) const
 	return false;
 }
 
+ADHCityGenerator::EDistrict ADHCityGenerator::GetDistrict(int32 bx, int32 by) const
+{
+	const int32 Idx = by * GridSize + bx;
+	return bx >= 0 && by >= 0 && bx < GridSize && by < GridSize && BlockDistricts.IsValidIndex(Idx) ? (EDistrict)BlockDistricts[Idx] : EDistrict::Residential;
+}
+
+ADHCityGenerator* ADHCityGenerator::Find(const UWorld* World)
+{
+	if (World)
+	{
+		for (TActorIterator<ADHCityGenerator> It(World); It; ++It)
+		{
+			return *It;
+		}
+	}
+	return nullptr;
+}
+
+void ADHCityGenerator::AddMapShape(const FVector& Center, const FVector2D& Size, float Yaw, uint8 Kind)
+{
+	MapShapes.Add({ FVector2D(Center.X, Center.Y), Size * 0.5f, Yaw, Kind });
+}
+
 bool ADHCityGenerator::FindHouse(FVector& OutCenter, float& OutYaw) const
 {
 	if (HouseSpots.Num() == 0)
@@ -200,6 +224,24 @@ bool ADHCityGenerator::FindHouse(FVector& OutCenter, float& OutYaw) const
 void ADHCityGenerator::AddBox(UInstancedStaticMeshComponent* ISM, const FVector& Center, const FVector& Size, float Yaw)
 {
 	ISM->AddInstance(FTransform(FRotator(0.f, Yaw, 0.f), Center, Size / 100.f), true);
+	// the map shows buildings, walls and lawns
+	const FVector2D Foot(Size.X, Size.Y);
+	if (ISM == GrassISM)
+	{
+		AddMapShape(Center, Foot, Yaw, MapGreen);
+	}
+	else if (Size.Z >= 200.f && (ISM == BuildingISM_A || ISM == BuildingISM_B || ISM == BuildingISM_C))
+	{
+		AddMapShape(Center, Foot, Yaw, MapBuilding);
+	}
+	else if (Size.Z >= 200.f && ISM == HospitalISM)
+	{
+		AddMapShape(Center, Foot, Yaw, MapHospital);
+	}
+	else if (Size.Z >= 100.f && ISM == MilitaryISM && FMath::Min(Size.X, Size.Y) >= 100.f)
+	{
+		AddMapShape(Center, Foot, Yaw, MapMilitary);
+	}
 }
 
 UInstancedStaticMeshComponent* ADHCityGenerator::GetCustomISM(UStaticMesh* Mesh, const UPrimitiveComponent* CollisionFrom)
@@ -228,6 +270,8 @@ void ADHCityGenerator::AddFitted(UStaticMesh* Mesh, const FVector& BottomCenter,
 	const FTransform Fit = DHAssets::FitMesh(Mesh, FVector(Footprint.X, Footprint.Y, 1000000.f), true);
 	const FTransform Place(FRotator(0.f, Yaw, 0.f), BottomCenter);
 	GetCustomISM(Mesh)->AddInstance(Fit * Place, true);
+	const FVector Size = Mesh->GetBoundingBox().GetSize() * Fit.GetScale3D();
+	AddMapShape(BottomCenter, FVector2D(Size.X, Size.Y), Yaw, MapBuilding);
 }
 
 void ADHCityGenerator::AddProp(EDHProp Prop, const FVector& Location, float Yaw, float Scale, float Roll)
@@ -241,9 +285,18 @@ void ADHCityGenerator::AddProp(EDHProp Prop, const FVector& Location, float Yaw,
 		const FVector Anchor = bPivot ? FVector(0.f, 0.f, Bounds.Min.Z) : FVector(Bounds.GetCenter().X, Bounds.GetCenter().Y, Bounds.Min.Z);
 		const FTransform Fit(FQuat::Identity, -Anchor * Scale, FVector(Scale));
 		GetCustomISM(*Model)->AddInstance(Fit * FTransform(Rot, Location), true);
+		if (Prop == EDHProp::Container || Prop == EDHProp::Warehouse || Prop == EDHProp::WaterTank)
+		{
+			const FVector Size = Bounds.GetSize() * Scale;
+			AddMapShape(Location, FVector2D(Size.X, Size.Y), Yaw, MapIndustrial);
+		}
 		return;
 	}
 	const FVector Size = PropSize(Prop) * Scale;
+	if (Prop == EDHProp::Container || Prop == EDHProp::Warehouse || Prop == EDHProp::WaterTank)
+	{
+		AddMapShape(Location, FVector2D(Size.X, Size.Y), Yaw, MapIndustrial);
+	}
 	UInstancedStaticMeshComponent* ISM = Prop == EDHProp::Bush ? CrownISM : (Prop == EDHProp::LampHead ? LightISM : PropISM);
 	ISM->AddInstance(FTransform(Rot, Location + Rot.RotateVector(FVector(0.f, 0.f, Size.Z * 0.5f)), Size / 100.f), true);
 }
@@ -442,6 +495,8 @@ void ADHCityGenerator::AddKit(const FKit& Kit, const FVector& BottomCenter, floa
 		InteriorFloors.Add({ FTransform(Top) * Place, FVector2D(Floor.GetExtent().X, Floor.GetExtent().Y), bGround ? 2 : 1 });
 	}
 	HouseSpots.Add(FTransform(FRotator(0.f, Yaw, 0.f), BottomCenter));
+	const FVector Size = Kit.Bounds.GetSize();
+	AddMapShape(BottomCenter, FVector2D(Size.X, Size.Y), Yaw, MapHouse);
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -796,6 +851,7 @@ void ADHCityGenerator::BuildConstruction(const FVector& C)
 	const FVector2D FrameSize(1800.f, 1500.f);
 	const int32 Storeys = Rng.RandRange(2, 4);
 	AddBox(ConcreteISM, P(Frame.X, Frame.Y, 35.f), FVector(FrameSize.X, FrameSize.Y, 30.f), Yaw);
+	AddMapShape(P(Frame.X, Frame.Y), FrameSize, Yaw, MapFrame);
 	for (int32 f = 1; f <= Storeys; ++f)
 	{
 		const bool bTop = f == Storeys;
@@ -966,6 +1022,7 @@ void ADHCityGenerator::BuildGasStation(const FVector& C)
 	// canopy over three pump islands
 	AddBox(MetalISM, P(0.f, -1150.f, 545.f), FVector(1900.f, 1000.f, 50.f), Yaw);
 	AddBox(RedISM, P(0.f, -1150.f, 545.f), FVector(1920.f, 1020.f, 26.f), Yaw);
+	AddMapShape(P(0.f, -1150.f), FVector2D(1920.f, 1020.f), Yaw, MapFrame);
 	for (int32 k = 0; k < 4; ++k)
 	{
 		AddBox(MetalISM, P((k % 2 ? 1.f : -1.f) * 800.f, -1150.f + (k / 2 ? 1.f : -1.f) * 350.f, 270.f), FVector(40.f, 40.f, 500.f), Yaw);
@@ -1296,6 +1353,7 @@ void ADHCityGenerator::BuildGeometry()
 	InteriorFloors.Reset();
 	HouseSpots.Reset();
 	ClearSpots.Reset();
+	MapShapes.Reset();
 
 	const float Pitch = BlockSize + StreetWidth;
 	const float Half = GetHalfExtent();

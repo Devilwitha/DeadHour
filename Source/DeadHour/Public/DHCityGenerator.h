@@ -36,6 +36,16 @@ public:
 	/** Center of the first house the city placed (ground level); false if there is none. */
 	bool FindHouse(FVector& OutCenter, float& OutYaw) const;
 
+	/** Top view footprint of something big, for the map (filled while the city is built, on every machine). */
+	struct FMapShape { FVector2D Center; FVector2D Half; float Yaw = 0.f; uint8 Kind = 0; };
+	enum EMapKind : uint8 { MapBuilding, MapHouse, MapMilitary, MapIndustrial, MapGreen, MapHospital, MapFrame };
+	const TArray<FMapShape>& GetMapShapes() const { return MapShapes; }
+	/** District of block (bx, by); Residential when out of range or not built yet. */
+	EDistrict GetDistrict(int32 bx, int32 by) const;
+	bool IsGenerated() const { return bGenerated; }
+	/** The city of this world, if there is one. */
+	static ADHCityGenerator* Find(const UWorld* World);
+
 	UPROPERTY(EditAnywhere, Category = "City") int32 GridSize = 7;
 	UPROPERTY(EditAnywhere, Category = "City") float BlockSize = 4200.f;
 	UPROPERTY(EditAnywhere, Category = "City") float StreetWidth = 1400.f;
@@ -75,6 +85,7 @@ protected:
 	void AddLamp(const FVector& Base, const FVector& Out, bool bBroken);
 	void AddTree(const FVector& Base, float Size);
 	void AddLoot(const FVector& Location, float Yaw, EDHContainer Kind);
+	void AddMapShape(const FVector& Center, const FVector2D& Size, float Yaw, uint8 Kind);
 
 	// ---- enterable houses ----
 	struct FKitPart { UStaticMesh* Mesh = nullptr; FTransform Xform; const UPrimitiveComponent* Template = nullptr; };
@@ -133,6 +144,7 @@ protected:
 	TArray<FKit> Kits;
 
 	TArray<uint8> BlockDistricts;
+	TArray<FMapShape> MapShapes;
 
 	// Filled by BuildGeometry (deterministic), consumed by the server for gameplay actors
 	struct FLootSpot { FTransform Xform; uint8 Kind; };

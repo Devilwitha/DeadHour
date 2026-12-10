@@ -20,11 +20,11 @@ ADHHordeDirector::ADHHordeDirector()
 	PrimaryActorTick.bCanEverTick = true;
 	bReplicates = false;
 #if PLATFORM_ANDROID || PLATFORM_IOS
-	MaxAlive = 45;
-	HordeBase = 25;
-	HordePerDay = 15;
-	HordeCap = 150;
-	AmbientPerPlayer = 3;
+	MaxAlive = 60;
+	HordeBase = 32;
+	HordePerDay = 18;
+	HordeCap = 180;
+	AmbientPerPlayer = 6;
 #endif
 }
 
@@ -403,12 +403,13 @@ void ADHHordeDirector::TickAmbient()
 		}
 	}
 
-	const int32 Budget = FMath::Min(MaxAlive / 2, AmbientPerPlayer * Players.Num());
+	const int32 PerPlayer = AmbientPerPlayer + FMath::Clamp(CurrentNight() - 1, 0, 6);
+	const int32 Budget = FMath::Min(MaxAlive / 2, PerPlayer * Players.Num());
 	int32 ToSpawn = Budget - Zombies.Num();
 	// a player who just (re)spawned gets a moment to look around before roamers turn up nearby
 	const float Now = GetWorld()->GetTimeSeconds();
 	auto IsFresh = [Now](const ADHCharacter* C) { return Now - C->CreationTime < 20.f; };
-	for (int32 Attempt = 0; Attempt < 8 && ToSpawn > 0 && Players.Num() > 0; ++Attempt)
+	for (int32 Attempt = 0; Attempt < 12 && ToSpawn > 0 && Players.Num() > 0; ++Attempt)
 	{
 		ADHCharacter* P = Players[FMath::RandRange(0, Players.Num() - 1)];
 		if (IsFresh(P))
@@ -425,9 +426,23 @@ void ADHHordeDirector::TickAmbient()
 			if (FVector::Dist2D(Other->GetActorLocation(), XY) < (IsFresh(Other) ? 6000.f : 2500.f)) bTooClose = true;
 		}
 		FVector Loc;
-		if (!bTooClose && FindGround(XY, Loc) && SpawnZombie(Loc, false, PickType(CurrentNight(), false)))
+		if (bTooClose || !FindGround(XY, Loc))
 		{
-			ToSpawn--;
+			continue;
+		}
+		// roamers walk in small groups of one to three
+		const int32 Group = FMath::Min(ToSpawn, FMath::RandRange(1, 3));
+		for (int32 g = 0; g < Group; ++g)
+		{
+			FVector At = Loc;
+			if (g > 0 && !FindGround(XY + FVector(FMath::FRandRange(-250.f, 250.f), FMath::FRandRange(-250.f, 250.f), 0.f), At))
+			{
+				continue;
+			}
+			if (SpawnZombie(At, false, PickType(CurrentNight(), false)))
+			{
+				ToSpawn--;
+			}
 		}
 	}
 }

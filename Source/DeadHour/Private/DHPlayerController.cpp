@@ -253,6 +253,11 @@ void ADHPlayerController::DispatchTouchAction(FName Action, bool bPressed)
 		if (bPressed) Char->HandleEditorButton(Action); // weapon editor panel
 		return;
 	}
+	if (Action.ToString().StartsWith(TEXT("Scr")))
+	{
+		if (bPressed) Char->HandleScreenButton(Action); // inventory / map screen
+		return;
+	}
 	if (Action == TEXT("Fire"))        { bPressed ? Char->FirePressed() : Char->FireReleased(); return; }
 	if (Action == TEXT("Jump"))        { bPressed ? Char->JumpPressed() : Char->JumpReleased(); return; }
 	if (Action == TEXT("Sprint"))
@@ -281,6 +286,8 @@ void ADHPlayerController::DispatchTouchAction(FName Action, bool bPressed)
 	else if (Action == TEXT("Drink"))    Char->UseWater();
 	else if (Action == TEXT("Cure"))     Char->UseAntibiotics();
 	else if (Action == TEXT("Spare"))    Char->CycleSpareWeapon();
+	else if (Action == TEXT("Bag"))      Char->ToggleInventory();
+	else if (Action == TEXT("Map"))      Char->ToggleMap();
 	else if (Action == TEXT("Pause"))    PausePressed();
 }
 
@@ -701,6 +708,17 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		Mods.Optic = EDHMod::PrismScope;
 	}
 	Char->Inventory->Add(EDHItem::Grenade, 5);
+	if (Parts.Contains(TEXT("kit")))
+	{
+		// a full bag for the inventory screen
+		const TPair<EDHItem, int32> Kit[] = { { EDHItem::AmmoRifle, 120 }, { EDHItem::AmmoShotgun, 24 }, { EDHItem::AmmoSniper, 15 }, { EDHItem::Bandage, 3 },
+			{ EDHItem::Medkit, 2 }, { EDHItem::Antibiotics, 1 }, { EDHItem::Food, 3 }, { EDHItem::Water, 2 }, { EDHItem::Claymore, 2 }, { EDHItem::Turret, 1 },
+			{ EDHItem::WeaponDMR, 1 }, { EDHItem::WeaponSMG, 1 }, { EDHItem::Scrap, 12 }, { EDHItem::Wood, 9 } };
+		for (const TPair<EDHItem, int32>& K : Kit)
+		{
+			Char->Inventory->Add(K.Key, K.Value);
+		}
+	}
 	ADHPlayerState* PS = GetPlayerState<ADHPlayerState>();
 	if (PS && Parts.Contains(TEXT("cash")))
 	{
@@ -954,6 +972,14 @@ void ADHPlayerController::RunClientTest()
 	{
 		OpenMenu(EDHMenuPage::Shop);
 	}
+	if (Spec.Contains(TEXT("invscreen")))
+	{
+		Char->OpenScreen(ADHCharacter::EDHScreen::Inventory);
+	}
+	if (Spec.Contains(TEXT("mapscreen")))
+	{
+		Char->OpenScreen(ADHCharacter::EDHScreen::Map);
+	}
 	if (Spec.Contains(TEXT("settings")))
 	{
 		OpenMenu(EDHMenuPage::Settings);
@@ -1017,6 +1043,7 @@ void ADHPlayerController::OpenMenu(EDHMenuPage Page)
 		{
 			Char->CloseWeaponEditor();
 		}
+		Char->CloseScreen();
 		Char->FireReleased();
 		Char->AimReleased();
 	}
@@ -1099,6 +1126,11 @@ void ADHPlayerController::PausePressed()
 		if (Char->IsWeaponEditorOpen())
 		{
 			Char->CloseWeaponEditor();
+			return;
+		}
+		if (Char->IsScreenOpen())
+		{
+			Char->CloseScreen();
 			return;
 		}
 	}

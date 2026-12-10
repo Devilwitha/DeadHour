@@ -916,9 +916,9 @@ void ADHZombie::DropLoot(AController* Killer)
 		ADHPickup::Spawn(GetWorld(), EDHPickupKind::Armor, At + FVector(-60.f, -60.f, 0.f), 100);
 		return;
 	}
-	float Chance = 0.12f;
-	if (Type == EDHZombieType::Brute || Type == EDHZombieType::Armored || Type == EDHZombieType::Screamer) Chance = 0.4f;
-	if (Type == EDHZombieType::Spitter || Type == EDHZombieType::Bloater) Chance = 0.25f;
+	float Chance = 0.22f;
+	if (Type == EDHZombieType::Brute || Type == EDHZombieType::Armored || Type == EDHZombieType::Screamer) Chance = 0.5f;
+	if (Type == EDHZombieType::Spitter || Type == EDHZombieType::Bloater) Chance = 0.35f;
 	Chance *= 1.f + 0.5f * PS->GetPerk(EDHPerk::Scavenger);
 	if (Type == EDHZombieType::Armored && FMath::FRand() < 0.5f)
 	{
@@ -929,7 +929,7 @@ void ADHZombie::DropLoot(AController* Killer)
 		return;
 	}
 	const float R = FMath::FRand();
-	const EDHPickupKind Kind = R < 0.45f ? EDHPickupKind::Ammo : R < 0.75f ? EDHPickupKind::Cash : R < 0.93f ? EDHPickupKind::Health : EDHPickupKind::Grenade;
+	const EDHPickupKind Kind = R < 0.6f ? EDHPickupKind::Ammo : R < 0.8f ? EDHPickupKind::Cash : R < 0.94f ? EDHPickupKind::Health : EDHPickupKind::Grenade;
 	ADHPickup::Spawn(GetWorld(), Kind, At, Kind == EDHPickupKind::Cash ? FMath::RandRange(20, 50) : 0);
 }
 

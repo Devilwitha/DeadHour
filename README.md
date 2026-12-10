@@ -8,6 +8,7 @@ Ein Unreal Engine 5 Survival-Shooter in C++:
 - **Menüs**: Hauptmenü (Solo, Server hosten, Server beitreten, Einstellungen) und Pausemenü. In den Einstellungen findest du Steuerung, Ton, Grafik (Qualitätsstufe, 3D-Auflösung, Sichtweite, Schatten, Effekte, Bildrate) und die HUD-Größe.
 - **Android**: Touch-Steuerung wie in Handy-Shootern. Links ein Lauf-Stick, rechts wischst du zum Umsehen. Dazu kommen Feuer-Cluster, Item-Leiste, Auto-Sprint und Zielhilfe.
 - **Survival wie DayZ**: Hunger, Durst, Ausdauer, Blutung, Infektion, Inventar, durchsuchbare Container. Beim Tod lässt du alles in einem Rucksack fallen.
+- **Inventar, Karte und Minimap**: Ein Inventar-Bildschirm zum Ausrüsten, Benutzen und Ablegen, eine Stadtkarte mit Vierteln, Händlern und Abwurf und eine Minimap oben rechts, die sich mit dir dreht und Zombies in der Nähe zeigt.
 - **Horden wie in Days Gone**: Hunderte Freaker strömen aus 1 bis 3 Richtungen durch die Straßen. Sie reißen deine Barrikaden ein. Jede Nacht wird die Horde größer und zäher, neue Zombie-Arten kommen dazu. Jede dritte Nacht kommt ein Boss, abwechselnd der Behemoth und die Matriarchin. Manche Nächte bringen ein Event wie Blutmond, Nebel, Schwarm oder Giftnacht.
 - **Ein Lauf, der zählt**: Geld und XP für jeden Kill, Level-ups mit Perks, drei tägliche Aufträge, ein Händler, Waffen-Upgrades bis Mk IV, Granaten, Claymores, Geschütztürme, explosive Fässer und ein täglicher Versorgungsabwurf. Im Solo-Spiel ist der Tod endgültig, dein bester Lauf wird gespeichert.
 
@@ -17,18 +18,18 @@ Ein Unreal Engine 5 Survival-Shooter in C++:
 
 | Uhrzeit | Phase | Was passiert | Echtzeit (Standard) |
 |---|---|---|---|
-| 06:00–18:00 | **DAY** | Stadt plündern, PvP, Händler besuchen, ein paar Zombies streifen umher. Gegen Mittag landet ein Versorgungsabwurf | 4 min (Start um 09:00) |
+| 06:00–18:00 | **DAY** | Stadt plündern, PvP, Händler besuchen, Zombies streifen in kleinen Gruppen umher. Gegen Mittag landet ein Versorgungsabwurf | 4 min (Start um 09:00) |
 | 18:00–24:00 | **DUSK** | Barrikaden, Metallwände, Stachelfallen und Sandsäcke bauen, Claymores und Geschütztürme aufstellen. Das Banner nennt die neuen Zombie-Arten und das Nacht-Event, falls eins kommt | 1,5 min |
 | 00:00–05:00 | **HORDE** | Die Horde greift an. Wer alle tötet, beendet die Nacht sofort | 5 min |
 | 05:00–06:00 | **DAWN** | Übrige Zombies verbrennen in der Sonne. Jeder Überlebende bekommt $100 + $75 und 40 XP pro Nacht. Um 06:00 werden alle Container neu befüllt, die Fässer stehen wieder und es gibt neue Aufträge | 20 s |
 
-Mit **N** meldest du dich bereit. Sind alle Spieler bereit, springt die Uhr zur nächsten Phase (Tag → Abend → Horde). Die Zeiten stellst du in `Config/DefaultGame.ini` unter `[/Script/DeadHour.DHGameMode]` ein.
+Mit **N** (Gamepad: View halten) meldest du dich bereit. Sind alle Spieler bereit, springt die Uhr zur nächsten Phase (Tag → Abend → Horde). Die Zeiten stellst du in `Config/DefaultGame.ini` unter `[/Script/DeadHour.DHGameMode]` ein.
 
 **Tod:** Im Solo-Spiel ist der Lauf vorbei. Der Bildschirm zeigt Nacht, Kills, Headshots, Boss-Kills, Level und Punkte, ein neuer Rekord wird gespeichert und im Hauptmenü angezeigt. *Nochmal spielen* startet sofort eine neue Stadt. Im Multiplayer spawnst du neu und lässt deinen Rucksack fallen.
 
 ## Fortschritt: Geld, Level, Perks, Händler
 
-**Geld und XP** gibt es für jeden Kill (Headshots zahlen mehr), für Kill-Serien (DOUBLE KILL bis UNSTOPPABLE) und für jede überlebte Nacht. Zombies lassen manchmal Munition, Geld, Medizin oder Granaten fallen, Brutes, Armored und Screamer öfter. Gepanzerte Zombies verlieren oft eine Rüstungsplatte.
+**Geld und XP** gibt es für jeden Kill (Headshots zahlen mehr), für Kill-Serien (DOUBLE KILL bis UNSTOPPABLE) und für jede überlebte Nacht. Etwa jeder fünfte Zombie lässt etwas fallen, meist Munition (ein Dreiviertel-Magazin für deine Waffe), sonst Geld, Medizin oder eine Granate. Brutes, Armored und Screamer lassen jedes zweite Mal etwas fallen, Spitter und Bloater jedes dritte. Kisten, Kofferräume, Militärkisten und der Versorgungsabwurf enthalten ebenfalls mehr Munition, der Abwurf vier Magazine für deine Waffe und eine zweite Munitionssorte. Gepanzerte Zombies verlieren oft eine Rüstungsplatte.
 
 **Level-ups** bringen je einen Perk-Punkt. Mit **U** wählst du aus drei zufälligen Perks:
 
@@ -108,7 +109,7 @@ Jeden Morgen bekommst du drei Aufträge, sie stehen links unter deinen Kills. Zu
 | Armored | 4 | Schutzausrüstung: nimmt nur 30 % Explosionsschaden. Ziel auf den Kopf |
 | Screamer | 5 | Kreischt, sobald er dich sieht. Das lockt die Horde an und macht Zombies in der Nähe rasend. Läuft vor dir weg |
 
-Bosse kommen jede dritte Nacht mit der zweiten Hälfte der Horde, abwechselnd Behemoth und Matriarchin. Ab Nacht 9 kommen beide zusammen. Jede Nacht haben Zombies 12 % mehr Gesundheit und 6 % mehr Schaden. Tagsüber bemerkt dich ein Zombie erst, wenn er dich sieht oder du ihm sehr nahe kommst. Geduckt fällst du weniger auf. Schüsse locken Zombies aus der Umgebung an, ein Schalldämpfer verringert das.
+Bosse kommen jede dritte Nacht mit der zweiten Hälfte der Horde, abwechselnd Behemoth und Matriarchin. Ab Nacht 9 kommen beide zusammen. Jede Nacht haben Zombies 12 % mehr Gesundheit und 6 % mehr Schaden. Tagsüber streifen pro Spieler 14 Zombies in Gruppen von ein bis drei durch die Stadt, jede Nacht einer mehr (bis +6). Die Horde beginnt in der ersten Nacht mit 60 Zombies und wächst jede Nacht um 40 (höchstens 600, davon bis zu 240 gleichzeitig). Tagsüber bemerkt dich ein Zombie erst, wenn er dich sieht oder du ihm sehr nahe kommst. Geduckt fällst du weniger auf. Schüsse locken Zombies aus der Umgebung an, ein Schalldämpfer verringert das.
 
 **Die Stadt:** Ein 7×7-Block-Raster, jeder Block ist ein eigenes Viertel. In der **Mitte liegt eine Militärbasis** mit Sandsackring, Wachturm, Zelten, Containern und den besten Waffen (M4, R700). Dort ist der PvP-Hotspot. Drumherum stehen die Hochhäuser der Innenstadt mit einem Stadtpark. Weiter außen kommen:
 
@@ -132,7 +133,8 @@ Auf den Straßen stehen Laternen (manche umgeknickt), Mülleimer, Stromkästen, 
 | Nachladen | R | X |
 | Durchsuchen / Werkbank / Händler benutzen | F | Y |
 | Granate werfen | G | LB (außerhalb des Baumodus) |
-| Bereit (Phase überspringen) | N | View / Back |
+| Bereit (Phase überspringen) | N | View halten |
+| Inventar / Karte | I oder Tab / M | View antippen |
 | Perk wählen | U | Y (wenn nichts zum Benutzen vor dir ist) |
 | Nahkampf | V | R3 |
 | Waffe 1 / 2 / wechseln | 1 / 2 / Mausrad | RB |
@@ -145,11 +147,33 @@ Auf den Straßen stehen Laternen (manche umgeknickt), Mülleimer, Stromkästen, 
 
 **Controller:** Sobald du einen Knopf am Gamepad drückst, zeigt das HUD die Gamepad-Tasten (z. B. `[X] RELOAD`). Mit Maus oder Tastatur wechselt es zurück. Auf dem Handy verschwinden die Touch-Buttons, solange du mit dem Controller spielst, und kommen bei der nächsten Berührung wieder. Alle Menüs gehen mit Steuerkreuz oder linkem Stick: A wählt, B geht zurück, links und rechts verstellen Regler und Auswahlfelder. Der markierte Eintrag hat einen hellen Rahmen. Der rechte Stick reagiert in der Mitte fein und wird zum Rand schneller. Hältst du ihn ganz zur Seite, dreht er nach kurzer Zeit noch schneller. Die Zielhilfe (wie bei Touch) und die Controller-Empfindlichkeit stellst du in den Einstellungen unter *Controller* ein. Schüsse, Explosionen und Treffer lassen das Gamepad vibrieren.
 
+## Inventar und Karte
+
+**I** oder **Tab** öffnet das Inventar, **M** die Karte. Am Gamepad tippst du **View** kurz an (gedrückt halten meldet dich bereit), auf dem Handy öffnet **BAG** das Inventar und ein Tipp auf die Minimap die Karte. Oben wechselst du zwischen den beiden Seiten. Solange eine Seite offen ist, läuft das Spiel weiter.
+
+**Inventar:** Links stehen deine beiden Waffen mit Magazin und Vorrat, darunter Granaten, Rüstung und Geld sowie Balken für Gesundheit, Essen und Wasser (Blutung und Infektion stehen darunter). In der Mitte liegt alles, was du dabeihast, als Kacheln, nach Art eingefärbt (Waffen, Munition, Medizin, Essen und Wasser, Sprengstoff, Material). Rechts steht, was das markierte Item kann: Schaden und Magazin einer Waffe, für welche Waffen eine Munition passt, was Medizin und Essen bewirken, wofür Holz und Schrott gut sind.
+
+- **Ausrüsten** (Waffen): Die Waffe kommt in einen freien Slot oder ersetzt die Waffe in deiner Hand. Die alte Waffe und ihre geladenen Patronen gehen zurück ins Inventar. Die neue Waffe ist leer, lade sie nach.
+- **Benutzen** (Medizin, Essen, Trinken) und **Aufstellen** (Claymore, Geschützturm: schließt das Inventar und wechselt mit diesem Teil in den Baumodus).
+- **Ablegen**: Der ganze Stapel kommt in einen Rucksack vor deinen Füßen oder in einen Rucksack, der schon dort liegt. Jeder kann ihn durchsuchen, nach 15 Minuten verschwindet er.
+
+| Aktion | PC | Gamepad | Touch |
+|---|---|---|---|
+| Item wählen | Anklicken oder WASD | Steuerkreuz / linker Stick | Antippen |
+| Benutzen / Ausrüsten | F oder Space (oder zweimal anklicken) | A | Zweimal antippen oder Button rechts |
+| Ablegen | R | X | DROP |
+| Inventar ⇄ Karte | I / M | LB / RB | Reiter oben |
+| Schließen | Tab, C oder Esc | B | CLOSE oben rechts |
+
+**Karte:** Die ganze Stadt von oben mit dem Raster A–G / 1–7. Jedes Viertel hat seine Farbe, Häuser, Hochhäuser, Lagerhallen und Parks sind eingezeichnet. Dazu kommen dein Pfeil, die Händler, der Versorgungsabwurf, abgelegte Rucksäcke und andere Spieler, aber nur bis 35 m (tagsüber herrscht PvP). Die Legende rechts erklärt, was es in welchem Viertel gibt.
+
+**Minimap:** Oben rechts (auf dem Handy unter der Waffenanzeige) zeigt sie 45 m um dich herum und dreht sich mit deiner Blickrichtung, **N** markiert Norden. Rote Punkte sind Zombies. Der nächste Händler und der Abwurf bleiben am Rand stehen, wenn sie weiter weg sind. Darunter steht, in welchem Feld und Viertel du gerade bist. Im Sniper-Scope wird sie ausgeblendet.
+
 **Android (Touch):**
 - **Laufen:** Der Daumen irgendwo links unten greift den Lauf-Stick. Schiebst du ihn ganz nach vorne, sprintest du automatisch. **RUN** schaltet den Sprint auch von Hand um, im Sniper-Scope hältst du damit den Atem an.
 - **Umsehen:** Wische irgendwo auf der rechten Bildschirmhälfte. Auch der Finger auf **FIRE** dreht die Kamera, so kannst du schießen und gleichzeitig zielen.
 - **Rechter Daumen:** FIRE (im Baumodus PLACE), ADS (umschalten), RELOAD, JUMP, CROUCH (beim Sprinten SLIDE), MELEE, NADE, SWAP und USE (leuchtet, wenn du vor einer Kiste, dem Händler, der Werkbank oder einem Turm stehst). Im Baumodus kommen NEXT und ROT dazu.
-- **Item-Leiste unten:** HEAL, EAT, DRINK, CURE (bei Infektion), LIGHT, BUILD, SPARE (Ersatzwaffe), READY und PERK, jeweils mit der Anzahl, die du noch hast. Ein Button leuchtet, wenn er gerade gebraucht wird (Blutung, Hunger, leeres Magazin).
+- **Item-Leiste unten:** HEAL, EAT, DRINK, CURE (bei Infektion), LIGHT, BUILD, SPARE (Ersatzwaffe), BAG (Inventar), READY und PERK, jeweils mit der Anzahl, die du noch hast. Ein Button leuchtet, wenn er gerade gebraucht wird (Blutung, Hunger, leeres Magazin).
 - **Pause:** Der Button **II** oben rechts oder die Zurück-Taste von Android.
 - **Zielhilfe** (abschaltbar): Über einem Zombie wird das Fadenkreuz langsamer. Beim Zielen über Kimme und Korn springt es auf den Kopf, beim Schießen folgt es dem Ziel leicht.
 - In den Einstellungen gibt es unter *Touch* die Empfindlichkeit, Größe und Deckkraft der Buttons, Auto-Sprint und Zielhilfe.
@@ -188,6 +212,7 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 | `eventblood`, `eventfog`, `eventswarm`, `eventtoxic` | Erzwingt das Event der nächsten Nacht |
 | `seemil`, `seedown`, `seeres`, `seeind`, `seecon`, `seepark`, `seehosp`, `seegas`, `seehouse`, `seemap` | Schwebt über dem ersten Block dieses Viertels (Militär, Innenstadt, Wohnviertel, Industrie, Baustelle, Park, Krankenhaus, Tankstelle), über dem ersten Haus oder hoch über der ganzen Stadt |
 | `inhouse`, `seeloot` | Stellt dich ins erste Haus / zeigt die höchste Kiste darin |
+| `kit`, `invscreen`, `mapscreen` | Viele Items aller Arten ins Inventar / öffnet das Inventar / öffnet die Karte |
 
 Beispiel: `-DHTest=sniper,scope,ads`, `-DHTest=ak,reddot,night,live` oder `-DHTest=lmg,deploy,night,eventblood,day6`.
 
@@ -251,7 +276,7 @@ Das legt `Build\Windows\Windows\DeadHour.exe` an.
 ```bat
 Scripts\BuildAndroid.bat "C:\Program Files\Epic Games\UE_5.8"
 ```
-Das legt `Build\Packaged\Android\DeadHour-Android-Shipping-arm64.apk` an, dazu `Install_DeadHour-Android-Shipping-arm64.bat` zum Installieren per adb. Die APK enthält alle Daten (`bPackageDataInsideApk`) und läuft ab Android 8 (API 26) mit Vulkan oder OpenGL ES 3.1. Installieren kannst du sie per USB oder WLAN-Debugging mit `adb install -r Build\Packaged\Android\DeadHour-Android-Shipping-arm64.apk`. Das AndroidFileServer-Plugin ist abgeschaltet: Die Daten stecken in der APK, und sein Hilfsprojekt bricht in der Launcher-Version von 5.8 den Shipping-Build ab. Auf dem Handy sind Menüs und HUD größer (`Config/Android/AndroidEngine.ini`, `ApplicationScale`), und die Horde ist kleiner (höchstens 45 Zombies gleichzeitig).
+Das legt `Build\Packaged\Android\DeadHour-Android-Shipping-arm64.apk` an, dazu `Install_DeadHour-Android-Shipping-arm64.bat` zum Installieren per adb. Die APK enthält alle Daten (`bPackageDataInsideApk`) und läuft ab Android 8 (API 26) mit Vulkan oder OpenGL ES 3.1. Installieren kannst du sie per USB oder WLAN-Debugging mit `adb install -r Build\Packaged\Android\DeadHour-Android-Shipping-arm64.apk`. Das AndroidFileServer-Plugin ist abgeschaltet: Die Daten stecken in der APK, und sein Hilfsprojekt bricht in der Launcher-Version von 5.8 den Shipping-Build ab. Auf dem Handy sind Menüs und HUD größer (`Config/Android/AndroidEngine.ini`, `ApplicationScale`), und es sind weniger Zombies unterwegs (höchstens 60 gleichzeitig, tagsüber 6 pro Spieler).
 Auf Linux/macOS: `Scripts/build.sh /pfad/zur/Engine Android`.
 
 ### GitHub Actions
@@ -348,7 +373,7 @@ Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committ
 | `DHEditorLibrary` | Editor-Helfer für Skripte, z. B. Sockets an Skeletal Meshes setzen |
 | `DHCityGenerator` | Prozedurale Stadt aus instanzierten Meshes |
 | `DHEnvironment` | Sonne und Mond, Himmel, Nebel (bei der Horde rot), Stimmung der Nacht-Events |
-| `DHHUD` | Canvas-HUD, Touch-Layout (Feuer-Cluster, Item-Leiste) und das Waffen-Editor-Panel |
+| `DHHUD` | Canvas-HUD, Touch-Layout (Feuer-Cluster, Item-Leiste) und das Waffen-Editor-Panel. In `DHHUDScreens.cpp` stehen Inventar, Karte und Minimap |
 | `DHWorkbench` | Werkbank (Platzhalter-Tisch oder eigenes Modell) |
 | `DHAssetSettings` | Projekteinstellung „Dead Hour Assets“ für eigene Modelle, Animationen und Sounds |
 | `DHFPAnimInstance` | Anim-Instanz der First-Person-Arme: mischt Idle, Laufen, Sprint, ADS, Schuss, Nachladen und Ziehen ohne Anim-Blueprint |

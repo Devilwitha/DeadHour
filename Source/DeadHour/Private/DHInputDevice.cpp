@@ -152,7 +152,7 @@ const TCHAR* DHInput::PadName(const TCHAR* Key)
 	static const FPair Pairs[] = {
 		{ TEXT("R"), TEXT("X") },        { TEXT("F"), TEXT("Y") },      { TEXT("G"), TEXT("LB") },
 		{ TEXT("V"), TEXT("R3") },       { TEXT("B"), TEXT("D-UP") },   { TEXT("E"), TEXT("LB") },
-		{ TEXT("Q"), TEXT("D-LEFT") },   { TEXT("N"), TEXT("VIEW") },   { TEXT("U"), TEXT("Y") },
+		{ TEXT("Q"), TEXT("D-LEFT") },   { TEXT("N"), TEXT("HOLD VIEW") },   { TEXT("U"), TEXT("Y") },
 		{ TEXT("TAB"), TEXT("B") },      { TEXT("LMB"), TEXT("RT") },   { TEXT("1"), TEXT("RB") },
 		{ TEXT("2"), TEXT("RB") },       { TEXT("5"), TEXT("D-LEFT") }, { TEXT("7"), TEXT("D-LEFT") },
 		{ TEXT("Esc"), TEXT("START") },

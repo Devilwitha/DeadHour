@@ -44,11 +44,12 @@ public:
 	void ForEachNearbyZombie(const FVector& Location, float Radius, TFunctionRef<void(ADHZombie*)> Func);
 
 	/** Tuning (per platform defaults set in constructor). */
-	UPROPERTY(EditAnywhere, Category = "Horde") int32 MaxAlive = 180;
-	UPROPERTY(EditAnywhere, Category = "Horde") int32 HordeBase = 40;
-	UPROPERTY(EditAnywhere, Category = "Horde") int32 HordePerDay = 30;
-	UPROPERTY(EditAnywhere, Category = "Horde") int32 HordeCap = 500;
-	UPROPERTY(EditAnywhere, Category = "Ambient") int32 AmbientPerPlayer = 6;
+	UPROPERTY(EditAnywhere, Category = "Horde") int32 MaxAlive = 240;
+	UPROPERTY(EditAnywhere, Category = "Horde") int32 HordeBase = 60;
+	UPROPERTY(EditAnywhere, Category = "Horde") int32 HordePerDay = 40;
+	UPROPERTY(EditAnywhere, Category = "Horde") int32 HordeCap = 600;
+	/** Roamers per player by day (one more every day up to +6), they come in small groups. */
+	UPROPERTY(EditAnywhere, Category = "Ambient") int32 AmbientPerPlayer = 14;
 
 	ADHZombie* SpawnZombie(const FVector& Location, bool bHorde, EDHZombieType Type);
 

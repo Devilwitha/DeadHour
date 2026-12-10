@@ -297,7 +297,16 @@ void ADHCharacter::SetupPlayerInputComponent(UInputComponent* PIC)
 	PIC->BindAction(TEXT("Antibiotics"), IE_Pressed, this, &ADHCharacter::UseAntibiotics);
 	PIC->BindAction(TEXT("CloseMenu"), IE_Pressed, this, &ADHCharacter::CloseMenuPressed);
 	PIC->BindAction(TEXT("Grenade"), IE_Pressed, this, &ADHCharacter::ThrowGrenade);
-	PIC->BindAction(TEXT("Ready"), IE_Pressed, this, &ADHCharacter::ReadyPressed);
+	// N gets you ready; the gamepad VIEW button opens inventory / map (holding it gets you ready)
+	PIC->BindKey(EKeys::N, IE_Pressed, this, &ADHCharacter::ReadyPressed);
+	PIC->BindKey(EKeys::Gamepad_Special_Left, IE_Pressed, this, &ADHCharacter::ViewPressed);
+	PIC->BindKey(EKeys::Gamepad_Special_Left, IE_Released, this, &ADHCharacter::ViewReleased);
+	PIC->BindKey(EKeys::I, IE_Pressed, this, &ADHCharacter::ToggleInventory);
+	PIC->BindKey(EKeys::M, IE_Pressed, this, &ADHCharacter::ToggleMap);
+	PIC->BindKey(EKeys::Gamepad_DPad_Up, IE_Pressed, this, &ADHCharacter::PadUp);
+	PIC->BindKey(EKeys::Gamepad_DPad_Down, IE_Pressed, this, &ADHCharacter::PadDown);
+	PIC->BindKey(EKeys::Gamepad_DPad_Left, IE_Pressed, this, &ADHCharacter::PadLeft);
+	PIC->BindKey(EKeys::Gamepad_DPad_Right, IE_Pressed, this, &ADHCharacter::PadRight);
 	PIC->BindAction(TEXT("Perks"), IE_Pressed, this, &ADHCharacter::PerksPressed);
 	// gamepad extras (DefaultInput.ini maps d-pad left to BuildRotate, this adds supplies outside build mode)
 	PIC->BindKey(EKeys::Gamepad_DPad_Left, IE_Pressed, this, &ADHCharacter::UseSuppliesPad);
@@ -306,6 +315,14 @@ void ADHCharacter::SetupPlayerInputComponent(UInputComponent* PIC)
 void ADHCharacter::MoveForward(float Value)
 {
 	ForwardInput = Value;
+	if (Screen != EDHScreen::None)
+	{
+		const bool bHeld = FMath::Abs(Value) > 0.5f;
+		if (bHeld && !bNavHeldY) ScreenStep(0, Value > 0.f ? -1 : 1); // forward = up the grid
+		bNavHeldY = bHeld;
+		ForwardInput = 0.f;
+		return;
+	}
 	if (bEditorOpen)
 	{
 		const bool bHeld = FMath::Abs(Value) > 0.5f;
@@ -323,6 +340,14 @@ void ADHCharacter::MoveForward(float Value)
 void ADHCharacter::MoveRight(float Value)
 {
 	RightInput = Value;
+	if (Screen != EDHScreen::None)
+	{
+		const bool bHeld = FMath::Abs(Value) > 0.5f;
+		if (bHeld && !bNavHeldX) ScreenStep(Value > 0.f ? 1 : -1, 0);
+		bNavHeldX = bHeld;
+		RightInput = 0.f;
+		return;
+	}
 	if (bEditorOpen)
 	{
 		const bool bHeld = FMath::Abs(Value) > 0.5f;
@@ -393,7 +418,7 @@ void ADHCharacter::TickAimAssist(float DeltaSeconds)
 {
 	AssistFriction = 1.f;
 	const bool bAssist = bTouchAimAssist || (bGamepadAimAssist && DHInput::IsUsingGamepad());
-	if (!bAssist || bEditorOpen || bBuildMode || !Controller || CurrentWeapon().Id == EDHWeaponId::None)
+	if (!bAssist || IsPanelOpen() || bBuildMode || !Controller || CurrentWeapon().Id == EDHWeaponId::None)
 	{
 		AssistTarget = nullptr;
 		return;
@@ -460,7 +485,7 @@ void ADHCharacter::TickAimAssist(float DeltaSeconds)
 
 void ADHCharacter::AddLook(float YawDelta, float PitchDelta)
 {
-	if (!Controller || bDead || bEditorOpen || (YawDelta == 0.f && PitchDelta == 0.f))
+	if (!Controller || bDead || IsPanelOpen() || (YawDelta == 0.f && PitchDelta == 0.f))
 	{
 		return;
 	}
@@ -473,6 +498,11 @@ void ADHCharacter::AddLook(float YawDelta, float PitchDelta)
 
 void ADHCharacter::JumpPressed()
 {
+	if (Screen != EDHScreen::None)
+	{
+		ScreenUseSelected(); // gamepad A
+		return;
+	}
 	if (!bDead && !bEditorOpen)
 	{
 		if (bIsCrouched) UnCrouch();
@@ -492,7 +522,7 @@ void ADHCharacter::SprintPressed()
 		bHoldBreath = true; // in the scope sprint holds your breath
 		return;
 	}
-	if (bDead || bEditorOpen || Survival->Stamina < 10.f)
+	if (bDead || IsPanelOpen() || Survival->Stamina < 10.f)
 	{
 		return;
 	}
@@ -536,6 +566,11 @@ void ADHCharacter::CrouchPressed()
 	if (bEditorOpen)
 	{
 		CloseWeaponEditor(); // gamepad B backs out of the menu
+		return;
+	}
+	if (Screen != EDHScreen::None)
+	{
+		CloseScreen();
 		return;
 	}
 	if (bIsCrouched)
@@ -602,7 +637,7 @@ void ADHCharacter::ServerSetAim_Implementation(bool bNew)
 
 void ADHCharacter::AimPressed()
 {
-	if (bDead || bBuildMode || bEditorOpen)
+	if (bDead || bBuildMode || IsPanelOpen())
 	{
 		return;
 	}
@@ -687,6 +722,12 @@ void ADHCharacter::Tick(float DeltaSeconds)
 		if (bEditorOpen && (GetActiveWeaponId() == EDHWeaponId::None || !ADHWorkbench::IsNearAny(GetWorld(), GetActorLocation())))
 		{
 			CloseWeaponEditor(); // walked away or lost the weapon
+		}
+		// gamepad VIEW held: ready up without opening the screen
+		if (ViewPressTime >= 0.f && GetWorld()->GetRealTimeSeconds() - ViewPressTime >= 0.45f)
+		{
+			ViewPressTime = -1.f;
+			ReadyPressed();
 		}
 	}
 }
@@ -788,6 +829,17 @@ void ADHCharacter::TickFire(float DeltaSeconds)
 
 void ADHCharacter::FirePressed()
 {
+	if (Screen != EDHScreen::None)
+	{
+		// mouse click on the screen (the gamepad trigger does nothing here)
+		float MX = 0.f, MY = 0.f;
+		APlayerController* PC = Cast<APlayerController>(GetController());
+		if (PC && !DHInput::IsUsingGamepad() && PC->GetMousePosition(MX, MY))
+		{
+			ScreenClickAt(FVector2D(MX, MY));
+		}
+		return;
+	}
 	if (bDead)
 	{
 		return;
@@ -1043,7 +1095,7 @@ void ADHCharacter::SpawnTracer(const FVector& Start, const FVector& End) const
 void ADHCharacter::MeleePressed()
 {
 	const float Now = GetWorld()->GetTimeSeconds();
-	if (bDead || bEditorOpen || Now - LastMeleeTime < 0.7f)
+	if (bDead || IsPanelOpen() || Now - LastMeleeTime < 0.7f)
 	{
 		return;
 	}
@@ -1655,6 +1707,11 @@ float ADHCharacter::GetReloadProgress() const
 
 void ADHCharacter::ReloadPressed()
 {
+	if (Screen != EDHScreen::None)
+	{
+		ScreenDropSelected(); // R / gamepad X
+		return;
+	}
 	const FDHWeaponDef& W = CurrentWeapon();
 	if (bDead || bEditorOpen || bReloading || W.Id == EDHWeaponId::None || MagAmmo[ActiveSlot] >= W.MagSize || ReserveAmmo() <= 0)
 	{
@@ -1717,7 +1774,7 @@ void ADHCharacter::ServerSelectSlot_Implementation(uint8 Slot)
 
 void ADHCharacter::CycleSpareWeapon()
 {
-	if (!bDead)
+	if (!bDead && Screen == EDHScreen::None)
 	{
 		ServerCycleSpare();
 	}
@@ -1832,7 +1889,7 @@ void ADHCharacter::UseBestHeal()
 
 void ADHCharacter::UseSuppliesPad()
 {
-	if (!bDead && !bEditorOpen && !bBuildMode)
+	if (!bDead && !IsPanelOpen() && !bBuildMode)
 	{
 		UseBestHeal();
 	}
@@ -1906,6 +1963,11 @@ void ADHCharacter::InteractPressed()
 	if (bEditorOpen)
 	{
 		EditorInstall();
+		return;
+	}
+	if (Screen != EDHScreen::None)
+	{
+		ScreenUseSelected();
 		return;
 	}
 	if (FocusedBench)
@@ -1992,6 +2054,7 @@ void ADHCharacter::OpenWeaponEditor()
 		PC->PushMessage(TEXT("Equip a weapon to modify it"), FLinearColor(1.f, 0.6f, 0.4f));
 		return;
 	}
+	CloseScreen();
 	if (bBuildMode)
 	{
 		ToggleBuildMode();
@@ -2088,6 +2151,320 @@ void ADHCharacter::ClickEditorAt(const FVector2D& ScreenPos)
 	}
 }
 
+// ============================================================================
+// Inventory and map screen (local, drawn by the HUD)
+// ============================================================================
+
+void ADHCharacter::OpenScreen(EDHScreen Page)
+{
+	ADHPlayerController* PC = Cast<ADHPlayerController>(GetController());
+	if (bDead || !PC || !IsLocallyControlled() || Page == EDHScreen::None)
+	{
+		return;
+	}
+	CloseWeaponEditor();
+	if (bBuildMode)
+	{
+		ToggleBuildMode();
+	}
+	if (bAiming)
+	{
+		bAimToggled = false;
+		AimReleased();
+	}
+	StopSprintInternal();
+	bTriggerHeld = false;
+	const bool bWasOpen = Screen != EDHScreen::None;
+	Screen = Page;
+	LastScreen = Page;
+	if (bWasOpen)
+	{
+		return; // only the tab changed
+	}
+	bNavHeldX = bNavHeldY = true; // ignore the stick until it is released once
+	InvCursor = FMath::Clamp(InvCursor, 0, FMath::Max(0, GetInventoryList().Num() - 1));
+	PC->SetShowMouseCursor(true);
+	FInputModeGameAndUI Mode;
+	Mode.SetHideCursorDuringCapture(false);
+	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	PC->SetInputMode(Mode);
+}
+
+void ADHCharacter::CloseScreen()
+{
+	if (Screen == EDHScreen::None)
+	{
+		return;
+	}
+	Screen = EDHScreen::None;
+	ViewPressTime = -1.f;
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		PC->SetShowMouseCursor(false);
+		PC->SetInputMode(FInputModeGameOnly());
+	}
+}
+
+void ADHCharacter::ToggleInventory()
+{
+	if (Screen == EDHScreen::Inventory) CloseScreen();
+	else OpenScreen(EDHScreen::Inventory);
+}
+
+void ADHCharacter::ToggleMap()
+{
+	if (Screen == EDHScreen::Map) CloseScreen();
+	else OpenScreen(EDHScreen::Map);
+}
+
+void ADHCharacter::CloseMenuPressed()
+{
+	if (bEditorOpen) CloseWeaponEditor();
+	else if (Screen != EDHScreen::None) CloseScreen();
+	else OpenScreen(EDHScreen::Inventory);
+}
+
+void ADHCharacter::ViewPressed()
+{
+	if (Screen != EDHScreen::None)
+	{
+		CloseScreen();
+		return;
+	}
+	ViewPressTime = bDead ? -1.f : GetWorld()->GetRealTimeSeconds();
+}
+
+void ADHCharacter::ViewReleased()
+{
+	// a tap opens the screen; a long press was "ready" and has already happened in Tick
+	if (ViewPressTime >= 0.f)
+	{
+		ViewPressTime = -1.f;
+		OpenScreen(LastScreen);
+	}
+}
+
+void ADHCharacter::SwapWeapon()
+{
+	if (Screen != EDHScreen::None)
+	{
+		if (DHInput::IsUsingGamepad()) ScreenNextTab(); // RB
+		return;
+	}
+	SelectSlot(ActiveSlot == 0 ? 1 : 0);
+}
+
+TArray<FDHItemStack> ADHCharacter::GetInventoryList() const
+{
+	TArray<FDHItemStack> List;
+	if (!Inventory)
+	{
+		return List;
+	}
+	for (const FDHItemStack& S : Inventory->Items)
+	{
+		if (S.Count > 0 && S.Item != EDHItem::None && S.Item != EDHItem::Cash)
+		{
+			List.Add(S);
+		}
+	}
+	List.StableSort([](const FDHItemStack& A, const FDHItemStack& B)
+	{
+		const int32 CA = DHData::ItemCategory(A.Item), CB = DHData::ItemCategory(B.Item);
+		return CA != CB ? CA < CB : (uint8)A.Item < (uint8)B.Item;
+	});
+	return List;
+}
+
+void ADHCharacter::ScreenStep(int32 DX, int32 DY)
+{
+	if (Screen != EDHScreen::Inventory)
+	{
+		return;
+	}
+	const int32 Num = GetInventoryList().Num();
+	if (Num == 0)
+	{
+		InvCursor = 0;
+		return;
+	}
+	const int32 Cols = InventoryColumns;
+	InvCursor = FMath::Clamp(InvCursor, 0, Num - 1);
+	if (DX != 0)
+	{
+		InvCursor = (InvCursor + DX + Num) % Num;
+		return;
+	}
+	const int32 Next = InvCursor + DY * Cols;
+	if (Next >= 0 && Next < Num)
+	{
+		InvCursor = Next;
+	}
+	else if (DY > 0 && InvCursor / Cols < (Num - 1) / Cols)
+	{
+		InvCursor = Num - 1; // the row below is shorter
+	}
+}
+
+void ADHCharacter::ScreenUseSelected()
+{
+	if (Screen != EDHScreen::Inventory || bDead)
+	{
+		return;
+	}
+	const TArray<FDHItemStack> List = GetInventoryList();
+	if (!List.IsValidIndex(InvCursor))
+	{
+		return;
+	}
+	const EDHItem Item = List[InvCursor].Item;
+	ADHPlayerController* PC = Cast<ADHPlayerController>(GetController());
+	switch (DHData::ItemCategory(Item))
+	{
+	case 0:
+		ServerEquipItem(Item);
+		return;
+	case 2:
+	case 3:
+		RequestUseItem(Item);
+		return;
+	default:
+		break;
+	}
+	if (Item == EDHItem::Claymore || Item == EDHItem::Turret)
+	{
+		// straight into build mode with it in your hands
+		CloseScreen();
+		BuildPiece = Item == EDHItem::Claymore ? EDHBuildPiece::Claymore : EDHBuildPiece::Turret;
+		if (!bBuildMode)
+		{
+			ToggleBuildMode();
+		}
+		return;
+	}
+	if (PC)
+	{
+		PC->PushMessage(DHData::ItemInfo(Item), FLinearColor(0.85f, 0.85f, 0.85f));
+	}
+}
+
+void ADHCharacter::ScreenDropSelected()
+{
+	if (Screen != EDHScreen::Inventory || bDead)
+	{
+		return;
+	}
+	const TArray<FDHItemStack> List = GetInventoryList();
+	if (List.IsValidIndex(InvCursor))
+	{
+		ServerDropItem(List[InvCursor].Item);
+	}
+}
+
+void ADHCharacter::ScreenNextTab()
+{
+	OpenScreen(Screen == EDHScreen::Inventory ? EDHScreen::Map : EDHScreen::Inventory);
+}
+
+void ADHCharacter::ScreenClickAt(const FVector2D& ScreenPos)
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	const ADHHUD* HUD = PC ? Cast<ADHHUD>(PC->GetHUD()) : nullptr;
+	const FName Action = HUD ? HUD->HitTestTouchButton(ScreenPos) : NAME_None;
+	if (Action.ToString().StartsWith(TEXT("Scr")))
+	{
+		HandleScreenButton(Action);
+	}
+}
+
+void ADHCharacter::HandleScreenButton(FName Action)
+{
+	if (Screen == EDHScreen::None)
+	{
+		return;
+	}
+	const FString A = Action.ToString();
+	if (A.StartsWith(TEXT("ScrItem")))
+	{
+		const int32 Index = FCString::Atoi(*A.RightChop(7));
+		if (Index == InvCursor)
+		{
+			ScreenUseSelected(); // a second tap on the selected item uses it
+		}
+		InvCursor = Index;
+	}
+	else if (A == TEXT("ScrUse"))    { ScreenUseSelected(); }
+	else if (A == TEXT("ScrDrop"))   { ScreenDropSelected(); }
+	else if (A == TEXT("ScrClose"))  { CloseScreen(); }
+	else if (A == TEXT("ScrTabInv")) { OpenScreen(EDHScreen::Inventory); }
+	else if (A == TEXT("ScrTabMap")) { OpenScreen(EDHScreen::Map); }
+}
+
+void ADHCharacter::ServerEquipItem_Implementation(EDHItem Item)
+{
+	const EDHWeaponId New = DHData::WeaponFromItem(Item);
+	if (bDead || New == EDHWeaponId::None || !Inventory->Has(Item, 1))
+	{
+		return;
+	}
+	GetWorldTimerManager().ClearTimer(ReloadTimer);
+	bReloading = false;
+	// an empty slot takes it, otherwise it replaces the weapon in your hands
+	const uint8 Slot = Slots[0] == EDHWeaponId::None ? 0 : (Slots[1] == EDHWeaponId::None ? 1 : ActiveSlot);
+	const FDHWeaponDef& Old = DHData::GetWeapon(Slots[Slot]);
+	if (Old.Id != EDHWeaponId::None)
+	{
+		Inventory->Add(DHData::ItemFromWeapon(Old.Id), 1);
+		Inventory->Add(Old.AmmoItem, MagAmmo[Slot]);
+	}
+	Inventory->Remove(Item, 1);
+	Slots[Slot] = New;
+	MagAmmo[Slot] = 0;
+	Mods[Slot] = FactoryMods(New); // a stored weapon is just an item, its attachments are lost
+	ActiveSlot = Slot;
+	ApplyWeaponVisuals();
+	if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
+	{
+		PC->ClientNotify(FString::Printf(TEXT("Equipped %s"), DHData::GetWeapon(New).Name), FLinearColor::White);
+	}
+}
+
+void ADHCharacter::ServerDropItem_Implementation(EDHItem Item)
+{
+	const int32 Count = Inventory->GetCount(Item);
+	if (bDead || Item == EDHItem::None || Item == EDHItem::Cash || Count <= 0)
+	{
+		return;
+	}
+	Inventory->Remove(Item, Count);
+	const FVector At = GetActorLocation() + GetActorForwardVector() * 80.f - FVector(0.f, 0.f, 70.f);
+	// drops on the same spot go into one backpack
+	ADHLootContainer* Bag = nullptr;
+	for (TActorIterator<ADHLootContainer> It(GetWorld()); It; ++It)
+	{
+		if (It->Kind == EDHContainer::Bag && !It->bEmpty && FVector::Dist(It->GetActorLocation(), At) < 200.f)
+		{
+			Bag = *It;
+			break;
+		}
+	}
+	if (Bag)
+	{
+		FDHItemStack* Stack = Bag->Contents.FindByPredicate([Item](const FDHItemStack& S) { return S.Item == Item; });
+		if (Stack) Stack->Count += Count;
+		else       Bag->Contents.Add(FDHItemStack(Item, Count));
+		Bag->SetLifeSpan(900.f);
+	}
+	else
+	{
+		ADHLootContainer::SpawnBag(GetWorld(), At, { FDHItemStack(Item, Count) });
+	}
+	if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
+	{
+		PC->ClientNotify(FString::Printf(TEXT("Dropped %dx %s - it lies in a backpack at your feet"), Count, *DHData::ItemName(Item)), FLinearColor(0.85f, 0.85f, 0.85f));
+	}
+}
+
 void ADHCharacter::ServerInstallMod_Implementation(uint8 WeaponSlot, EDHModSlot Slot, uint8 Value)
 {
 	ADHPlayerController* PC = Cast<ADHPlayerController>(GetController());
@@ -2163,6 +2540,10 @@ void ADHCharacter::MulticastCraftFX_Implementation()
 
 void ADHCharacter::ToggleFlashlight()
 {
+	if (Screen != EDHScreen::None)
+	{
+		return; // d-pad down walks the inventory grid
+	}
 	bFlashlightOn = !bFlashlightOn;
 	OnRep_Flashlight();
 	ServerSetFlashlight(bFlashlightOn);
@@ -2185,7 +2566,7 @@ void ADHCharacter::OnRep_Flashlight()
 
 void ADHCharacter::ToggleBuildMode()
 {
-	if (bDead || bEditorOpen)
+	if (bDead || IsPanelOpen())
 	{
 		return;
 	}
@@ -2444,6 +2825,7 @@ void ADHCharacter::OnRep_Dead()
 	Flashlight->SetIntensity(0.f);
 	MuzzleLight->SetIntensity(0.f);
 	CloseWeaponEditor();
+	CloseScreen();
 	ApplyWeaponVisuals();
 	if (bHasCustomBody)
 	{
@@ -2516,6 +2898,11 @@ int32 ADHCharacter::LauncherAmmo() const
 
 void ADHCharacter::ThrowGrenade()
 {
+	if (Screen != EDHScreen::None)
+	{
+		if (DHInput::IsUsingGamepad()) ScreenNextTab(); // LB
+		return;
+	}
 	const float Now = GetWorld()->GetTimeSeconds();
 	if (bDead || bEditorOpen || bBuildMode || Now - LastGrenadeTime < 1.f)
 	{
@@ -2651,6 +3038,7 @@ void ADHCharacter::PerksPressed()
 	if (PS->PerkPoints > 0 && PS->PerkOffer.Num() > 0)
 	{
 		CloseWeaponEditor();
+		CloseScreen();
 		bTriggerHeld = false;
 		PC->OpenMenu(EDHMenuPage::Perks);
 	}
@@ -2668,6 +3056,7 @@ void ADHCharacter::OpenShop()
 		return;
 	}
 	CloseWeaponEditor();
+	CloseScreen();
 	if (bBuildMode)
 	{
 		ToggleBuildMode();

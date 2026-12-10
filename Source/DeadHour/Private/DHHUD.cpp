@@ -117,6 +117,8 @@ void ADHHUD::DrawHUD()
 	ADHCharacter* C = Cast<ADHCharacter>(GetOwningPawn());
 	ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
 	const float Now = GetWorld()->GetTimeSeconds();
+	MinimapRect = FBox2D(ForceInit);
+	ScreenBottom = 0.f;
 	if (PC && PC->IsMainMenuOpen())
 	{
 		return; // the main menu covers the screen
@@ -134,7 +136,7 @@ void ADHHUD::DrawHUD()
 		DrawTopBar(GS, W, S);
 		DrawBossBar(GS, W, S);
 	}
-	if (C && !C->bDead && !C->IsWeaponEditorOpen() && !C->IsScoped())
+	if (C && !C->bDead && !C->IsPanelOpen() && !C->IsScoped())
 	{
 		DrawWorldMarkers(C, GS, W, H, S);
 	}
@@ -151,7 +153,7 @@ void ADHHUD::DrawHUD()
 			DrawVitals(C, W, H, S);
 			DrawWeaponEditor(C, W, H, FMath::Min(S, S0 * 1.2f));
 		}
-		else
+		else if (!C->IsScreenOpen())
 		{
 			EditorButtons.Reset();
 			DrawCrosshair(C, W, H, S);
@@ -160,8 +162,25 @@ void ADHHUD::DrawHUD()
 			DrawWeaponInfo(C, W, H, S);
 			DrawPrompts(C, W, H, S);
 			DrawRewards(PC, W, H, S);
+			if (!C->IsScoped())
+			{
+				DrawMinimap(C, GS, W, H, S);
+			}
 		}
 		DrawProgress(C, PC, W, H, S);
+		if (C->IsScreenOpen())
+		{
+			// inventory / map on top of everything but the messages
+			const float PS = FMath::Min(S, S0 * 1.2f);
+			if (C->GetScreen() == ADHCharacter::EDHScreen::Map)
+			{
+				DrawMapScreen(C, GS, W, H, PS);
+			}
+			else
+			{
+				DrawInventoryScreen(C, W, H, PS);
+			}
+		}
 	}
 	else
 	{
@@ -553,7 +572,7 @@ void ADHHUD::DrawPrompts(ADHCharacter* C, float W, float H, float S)
 		const FString Line = PS->bReady
 			? FString::Printf(TEXT("READY - waiting for others (%d/%d)"), GS->ReadyCount, FMath::Max(1, GS->LivingPlayers)) + (bTouchLayout ? FString() : TEXT("   ") + Key(TEXT("N")) + TEXT("cancel"))
 			: Key(TEXT("N")) + FString::Printf(TEXT("Ready - skip to %s"), *Next);
-		DrawCenteredText(Line, W * 0.5f, bTouchLayout ? H - 140.f * (H / 1080.f) : H - 28.f * S, PS->bReady ? FLinearColor(0.5f, 1.f, 0.5f) : FLinearColor(0.85f, 0.85f, 0.85f, 0.8f), 1.1f * S);
+		DrawCenteredText(Line, W * 0.5f, bTouchLayout ? H - 140.f * (H / 1080.f) : H - 66.f * S, PS->bReady ? FLinearColor(0.5f, 1.f, 0.5f) : FLinearColor(0.85f, 0.85f, 0.85f, 0.8f), 1.1f * S);
 	}
 	if (C->IsBuildMode())
 	{
@@ -573,6 +592,26 @@ void ADHHUD::DrawPrompts(ADHCharacter* C, float W, float H, float S)
 void ADHHUD::DrawMessages(ADHPlayerController* PC, float W, float H, float S)
 {
 	const float Now = GetWorld()->GetTimeSeconds();
+	if (ScreenBottom > 0.f)
+	{
+		// the inventory / map panel is open: the newest two, centered under it
+		float SY = ScreenBottom + 8.f * S;
+		for (int32 i = FMath::Max(0, PC->Messages.Num() - 2); i < PC->Messages.Num(); ++i)
+		{
+			const FDHMessage& Msg = PC->Messages[i];
+			const float Age = Now - Msg.Time;
+			if (Age <= 8.f)
+			{
+				FLinearColor Col = Msg.Color;
+				Col.A = FMath::Clamp(8.f - Age, 0.f, 1.f);
+				float TW = 0.f, TH = 0.f;
+				GetTextSize(Msg.Text, TW, TH, GEngine->GetMediumFont(), 1.1f * S);
+				DrawText(Msg.Text, Col, W * 0.5f - TW * 0.5f, SY, GEngine->GetMediumFont(), 1.1f * S);
+				SY += 26.f * S;
+			}
+		}
+		return;
+	}
 	float Y = bTouchLayout ? H * 0.47f : H * 0.3f;
 	const int32 First = bTouchLayout ? FMath::Max(0, PC->Messages.Num() - 4) : 0; // phones: the newest four
 	for (int32 i = First; i < PC->Messages.Num(); ++i)
@@ -593,9 +632,9 @@ void ADHHUD::DrawMessages(ADHPlayerController* PC, float W, float H, float S)
 void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S0)
 {
 	TouchButtons.Reset();
-	if (!C || C->bDead || C->IsWeaponEditorOpen())
+	if (!C || C->bDead || C->IsPanelOpen())
 	{
-		return; // the editor panel has its own buttons
+		return; // the editor panel and the inventory / map screen have their own buttons
 	}
 	const FDHUserSettings& Set = FDHUserSettings::Get();
 	const float U = S0 * Set.ButtonScale;
@@ -663,6 +702,7 @@ void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S0)
 	Row.Add({ TEXT("Light"), TEXT("LIGHT"), C->bFlashlightOn });
 	Row.Add({ TEXT("Build"), TEXT("BUILD"), bBuild });
 	Row.Add({ TEXT("Spare"), TEXT("SPARE"), false });
+	Row.Add({ TEXT("Bag"), TEXT("BAG"), false });
 	const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
 	const ADHPlayerState* PS = C->GetPlayerState<ADHPlayerState>();
 	if (GS && PS && (GS->Phase == EDHPhase::Day || GS->Phase == EDHPhase::Dusk))
@@ -692,10 +732,26 @@ void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S0)
 		TouchButtons.Add(B);
 	}
 
+	// tapping the minimap opens the full map
+	if (MinimapRect.bIsValid)
+	{
+		FDHTouchButton B;
+		B.Action = TEXT("Map");
+		B.Center = MinimapRect.GetCenter();
+		B.Extent = MinimapRect.GetExtent();
+		B.Radius = B.Extent.GetMax();
+		B.bHidden = true;
+		TouchButtons.Add(B);
+	}
+
 	const float Alpha = Set.ButtonOpacity;
 	const float Pulse = 0.5f + 0.5f * FMath::Sin(GetWorld()->GetRealTimeSeconds() * 6.f);
 	for (const FDHTouchButton& B : TouchButtons)
 	{
+		if (B.bHidden)
+		{
+			continue;
+		}
 		const bool bHeld = PC && PC->IsTouchActionHeld(B.Action);
 		const FLinearColor Fill = bHeld ? FLinearColor(1.f, 1.f, 1.f, 0.25f + 0.3f * Alpha)
 			: (B.bHot ? FLinearColor(0.9f, 0.35f, 0.1f, (0.35f + 0.3f * Pulse) * Alpha + 0.1f) : FLinearColor(0.f, 0.f, 0.f, 0.5f * Alpha));

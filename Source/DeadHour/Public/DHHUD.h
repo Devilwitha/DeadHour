@@ -2,11 +2,14 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "DHTypes.h"
 #include "DHHUD.generated.h"
 
 class ADHCharacter;
+class ADHCityGenerator;
 class ADHGameState;
 class ADHPlayerController;
+class UFont;
 
 struct FDHTouchButton
 {
@@ -18,6 +21,8 @@ struct FDHTouchButton
 	FVector2D Extent = FVector2D::ZeroVector;
 	/** Pulses: something to do here (heal when bleeding, reload when empty, use when looking at a crate). */
 	bool bHot = false;
+	/** Touch area over something drawn elsewhere (the minimap), not drawn as a button. */
+	bool bHidden = false;
 };
 
 /** Canvas HUD (no UMG assets needed): crosshair, hit markers, vitals, clock, horde counter, touch buttons. */
@@ -59,6 +64,44 @@ protected:
 	void DrawFps(float W, float S);
 	/** "[F] " with a keyboard, "[Y] " with a gamepad, nothing on touch (the buttons are labelled). */
 	FString Key(const TCHAR* KeyName) const;
+
+	// ---- inventory / map screen and minimap (DHHUDScreens.cpp) ----
+	/** Dims the game, draws the panel with its tabs and close button; OutContent is the area below the tabs. */
+	void DrawScreenFrame(ADHCharacter* C, float W, float H, float S, FBox2D& OutContent);
+	void DrawInventoryScreen(ADHCharacter* C, float W, float H, float S);
+	void DrawMapScreen(ADHCharacter* C, ADHGameState* GS, float W, float H, float S);
+	void DrawMinimap(ADHCharacter* C, ADHGameState* GS, float W, float H, float S);
+	/** A small vector picture of an item, centered, Size wide. */
+	void DrawItemIcon(EDHItem Item, float CX, float CY, float Size);
+	/** The city into a square: north up for the map, turned with the view and clipped for the minimap. */
+	void DrawCityMap(const FVector2D& Center, float HalfSize, const FVector2D& WorldCenter, float WorldHalf, float Yaw, bool bClip);
+	/** Traders, supply drop, survivors close by, you (and infected nearby on the minimap, backpacks on the map). */
+	void DrawMapMarkers(ADHCharacter* C, ADHGameState* GS, float S, bool bMinimap);
+	/** World to screen with the transform of the last DrawCityMap. */
+	FVector2D MapToScreen(const FVector& World) const;
+	void DrawMapArrow(const FVector2D& At, float WorldYaw, float Size, const FLinearColor& Color);
+	void AddMapPoly(const FVector2D* Points, int32 Num, const FLinearColor& Color);
+	void AddMapTri(const FVector2D& A, const FVector2D& B, const FVector2D& C, const FLinearColor& Color);
+	void FlushMap();
+	TArray<FString> WrapText(const FString& Text, UFont* Font, float Scale, float MaxWidth);
+	ADHCityGenerator* GetCity();
+
+	TWeakObjectPtr<ADHCityGenerator> CachedCity;
+	TArray<FCanvasUVTri> MapTris;
+	FBox2D MapClip = FBox2D(ForceInit);
+	bool bMapClip = false;
+	FVector2D MapCenter = FVector2D::ZeroVector;
+	FVector2D MapWorldCenter = FVector2D::ZeroVector;
+	float MapScale = 1.f;
+	float MapYaw = 0.f;
+	float MapCos = 1.f;
+	float MapSin = 0.f;
+	/** Where the minimap is this frame (touch opens the map there); invalid when it is hidden. */
+	FBox2D MinimapRect = FBox2D(ForceInit);
+	/** Bottom of the open screen panel (messages go below it), 0 when none is open. */
+	float ScreenBottom = 0.f;
+	/** First visible row of the inventory grid. */
+	int32 InvScroll = 0;
 
 	/** Touch layout this frame: the move stick takes the bottom left, info moves up. */
 	bool bTouchLayout = false;

@@ -121,8 +121,10 @@ void ADHLootContainer::Refill()
 		Roll(EDHItem::Bandage, 0.25f, 1, 2);
 		Roll(EDHItem::Wood, 0.55f, 2, 4);
 		Roll(EDHItem::Scrap, 0.40f, 1, 3);
-		Roll(EDHItem::AmmoPistol, 0.30f, 8, 16);
-		Roll(EDHItem::AmmoSMG, 0.15f, 20, 40);
+		Roll(EDHItem::AmmoPistol, 0.45f, 10, 20);
+		Roll(EDHItem::AmmoSMG, 0.25f, 20, 40);
+		Roll(EDHItem::AmmoShotgun, 0.15f, 4, 10);
+		Roll(EDHItem::AmmoRifle, 0.12f, 15, 30);
 		Roll(EDHItem::WeaponPistol, 0.05f, 1, 1);
 		Roll(EDHItem::WeaponSMG, 0.04f, 1, 1);
 		Roll(EDHItem::WeaponMac, 0.04f, 1, 1);
@@ -134,14 +136,17 @@ void ADHLootContainer::Refill()
 		Roll(EDHItem::Wood, 0.65f, 2, 5);
 		Roll(EDHItem::Food, 0.20f, 1, 1);
 		Roll(EDHItem::Water, 0.15f, 1, 1);
-		Roll(EDHItem::AmmoShotgun, 0.12f, 4, 8);
+		Roll(EDHItem::AmmoShotgun, 0.2f, 4, 8);
+		Roll(EDHItem::AmmoPistol, 0.15f, 6, 12);
 		break;
 	case EDHContainer::CarTrunk:
 		Roll(EDHItem::Scrap, 0.55f, 1, 3);
 		Roll(EDHItem::Water, 0.30f, 1, 2);
 		Roll(EDHItem::Bandage, 0.20f, 1, 1);
-		Roll(EDHItem::AmmoShotgun, 0.25f, 4, 10);
-		Roll(EDHItem::AmmoSMG, 0.15f, 20, 40);
+		Roll(EDHItem::AmmoShotgun, 0.35f, 4, 10);
+		Roll(EDHItem::AmmoSMG, 0.25f, 20, 40);
+		Roll(EDHItem::AmmoRifle, 0.2f, 20, 40);
+		Roll(EDHItem::AmmoPistol, 0.2f, 8, 16);
 		Roll(EDHItem::WeaponShotgun, 0.07f, 1, 1);
 		Roll(EDHItem::WeaponSMG, 0.05f, 1, 1);
 		Roll(EDHItem::WeaponP90, 0.03f, 1, 1);
@@ -157,8 +162,10 @@ void ADHLootContainer::Refill()
 		Roll(EDHItem::Water, 0.30f, 1, 1);
 		break;
 	case EDHContainer::Military:
-		Roll(EDHItem::AmmoRifle, 0.75f, 30, 60);
-		Roll(EDHItem::AmmoSniper, 0.30f, 5, 10);
+		Roll(EDHItem::AmmoRifle, 0.9f, 40, 80);
+		Roll(EDHItem::AmmoSniper, 0.45f, 8, 15);
+		Roll(EDHItem::AmmoSMG, 0.3f, 30, 50);
+		Roll(EDHItem::AmmoShotgun, 0.3f, 8, 16);
 		Roll(EDHItem::WeaponRifle, 0.28f, 1, 1);
 		Roll(EDHItem::WeaponSniper, 0.10f, 1, 1);
 		Roll(EDHItem::WeaponSMG, 0.12f, 1, 1);
@@ -168,7 +175,7 @@ void ADHLootContainer::Refill()
 		Roll(EDHItem::WeaponDMR, 0.06f, 1, 1);
 		Roll(EDHItem::WeaponGL, 0.04f, 1, 1);
 		Roll(EDHItem::WeaponSlug, 0.04f, 1, 1);
-		Roll(EDHItem::Ammo40mm, 0.22f, 1, 3);
+		Roll(EDHItem::Ammo40mm, 0.3f, 1, 3);
 		Roll(EDHItem::Grenade, 0.40f, 1, 2);
 		Roll(EDHItem::Claymore, 0.15f, 1, 1);
 		Roll(EDHItem::Medkit, 0.30f, 1, 1);
@@ -184,7 +191,14 @@ void ADHLootContainer::Refill()
 		const EDHItem Gun = Rare[FMath::RandRange(0, UE_ARRAY_COUNT(Rare) - 1)];
 		const FDHWeaponDef& W = DHData::GetWeapon(DHData::WeaponFromItem(Gun));
 		Contents.Add(FDHItemStack(Gun, 1));
-		Contents.Add(FDHItemStack(W.AmmoItem, W.MagSize * 3));
+		Contents.Add(FDHItemStack(W.AmmoItem, W.MagSize * 4));
+		// and a second kind of ammo
+		static const EDHItem Ammo[] = { EDHItem::AmmoRifle, EDHItem::AmmoSMG, EDHItem::AmmoShotgun, EDHItem::AmmoPistol, EDHItem::AmmoSniper };
+		const EDHItem Extra = Ammo[FMath::RandRange(0, UE_ARRAY_COUNT(Ammo) - 1)];
+		if (Extra != W.AmmoItem)
+		{
+			Contents.Add(FDHItemStack(Extra, Extra == EDHItem::AmmoSniper ? 15 : (Extra == EDHItem::AmmoShotgun ? 16 : 60)));
+		}
 		if (Gun == EDHItem::WeaponGL)
 		{
 			Contents.Add(FDHItemStack(EDHItem::Ammo40mm, 4));

@@ -410,6 +410,10 @@ namespace DHData
 	DEADHOUR_API FDHWeaponDef ApplyMods(const FDHWeaponDef& Base, const FDHWeaponMods& Mods);
 	DEADHOUR_API const FDHBuildDef& GetBuild(EDHBuildPiece Piece);
 	DEADHOUR_API FString ItemName(EDHItem Item);
+	/** Inventory order and colour: 0 weapons, 1 ammo, 2 medical, 3 food and water, 4 explosives, 5 materials. */
+	DEADHOUR_API int32 ItemCategory(EDHItem Item);
+	/** What it is good for, one line for the inventory screen. */
+	DEADHOUR_API FString ItemInfo(EDHItem Item);
 	DEADHOUR_API EDHWeaponId WeaponFromItem(EDHItem Item);
 	DEADHOUR_API EDHItem ItemFromWeapon(EDHWeaponId Id);
 	DEADHOUR_API FString PhaseName(EDHPhase Phase);
