@@ -54,13 +54,17 @@ namespace
 	const FVector HipOffset(28.f, 14.f, -16.f);
 	const FVector AdsOffset(22.f, 0.f, -7.5f);
 
-	/** Parts a weapon comes with (the SMG-90 has its sight built into the frame). */
+	/** Parts a weapon comes with (the SMG-90 has its sight built into the frame, the DMR ships with a prism). */
 	FDHWeaponMods FactoryMods(EDHWeaponId Id)
 	{
 		FDHWeaponMods M;
 		if (Id == EDHWeaponId::P90)
 		{
 			M.Optic = EDHMod::RedDot;
+		}
+		else if (Id == EDHWeaponId::DMR)
+		{
+			M.Optic = EDHMod::PrismScope;
 		}
 		return M;
 	}
@@ -821,7 +825,8 @@ void ADHCharacter::FireOnce()
 	AddLook(Yaw, Pitch);
 	RecoilDebt = FMath::Min(RecoilDebt + Pitch * 0.5f, 12.f);
 	Bloom = FMath::Min(Bloom + (bAiming ? 0.12f : 0.55f), 4.f);
-	KickBack = FMath::Min(KickBack + (W.Id == EDHWeaponId::Sniper || W.Id == EDHWeaponId::Shotgun ? 9.f : 3.5f), 12.f);
+	const bool bHeavy = W.Id == EDHWeaponId::Sniper || W.Id == EDHWeaponId::Shotgun || W.Id == EDHWeaponId::Slug || W.Id == EDHWeaponId::DMR;
+	KickBack = FMath::Min(KickBack + (bHeavy ? 9.f : 3.5f), 12.f);
 	MuzzleFlashTimer = 0.04f;
 
 	// Local tracer for instant feedback (first pellet)
@@ -878,28 +883,45 @@ void ADHCharacter::ServerFire_Implementation(FVector_NetQuantize Start, FVector_
 	{
 		const FVector D = Rng.VRandCone(Dir, FMath::DegreesToRadians(Spread));
 		FVector End = Origin + D * W.Range;
-		FHitResult Hit;
-		if (GetWorld()->LineTraceSingleByChannel(Hit, Origin, End, ECC_Visibility, Params))
+		// slugs and rifle rounds go on through bodies: trace again past every one they hit
+		FCollisionQueryParams PelletParams = Params;
+		FVector From = Origin;
+		float Carry = 1.f;
+		for (int32 Pass = 0; Pass <= W.Penetration; ++Pass)
 		{
+			FHitResult Hit;
+			if (!GetWorld()->LineTraceSingleByChannel(Hit, From, Origin + D * W.Range, ECC_Visibility, PelletParams))
+			{
+				break;
+			}
 			End = Hit.ImpactPoint;
 			AActor* Target = Hit.GetActor();
+			const bool bBody = Target && (Target->IsA<ADHCharacter>() || Target->IsA<ADHZombie>());
 			if (Target && Target != this && Target->CanBeDamaged() && !IsActorDead(Target))
 			{
 				const bool bIsHead = Hit.GetComponent() && Hit.GetComponent()->ComponentHasTag(TEXT("Head"));
-				const float Falloff = Hit.Distance > W.Range * 0.5f ? 0.75f : 1.f;
-				float Damage = W.Damage * (bIsHead ? W.HeadMultiplier : 1.f) * Falloff;
+				const float Dist = FVector::Dist(Origin, Hit.ImpactPoint);
+				const float Falloff = Dist > W.Range * 0.5f ? 0.75f : 1.f;
+				float Damage = W.Damage * (bIsHead ? W.HeadMultiplier : 1.f) * Falloff * Carry;
 				if (Target->IsA<ADHBuildable>())
 				{
 					Damage *= 0.35f; // bullets are weak against walls
 				}
 				UGameplayStatics::ApplyPointDamage(Target, Damage, D, Hit, GetController(), this, UDamageType::StaticClass());
-				if (Target->IsA<ADHCharacter>() || Target->IsA<ADHZombie>())
+				if (bBody)
 				{
 					bHitAny = true;
 					bHead |= bIsHead;
 					bKill |= IsActorDead(Target);
 				}
 			}
+			if (!bBody)
+			{
+				break; // walls, cars and barricades stop it
+			}
+			PelletParams.AddIgnoredActor(Target);
+			From = Hit.ImpactPoint + D * 5.f;
+			Carry *= 0.7f;
 		}
 		if (Pellet == 0)
 		{
@@ -2425,11 +2447,41 @@ void ADHCharacter::TickCameraShake(float DeltaSeconds)
 	}
 }
 
+bool ADHCharacter::HasLauncherReady() const
+{
+	return CurrentWeapon().Id == EDHWeaponId::GL && LauncherAmmo() > 0;
+}
+
+int32 ADHCharacter::LauncherAmmo() const
+{
+	return Inventory ? Inventory->GetCount(EDHItem::Ammo40mm) : 0;
+}
+
 void ADHCharacter::ThrowGrenade()
 {
 	const float Now = GetWorld()->GetTimeSeconds();
 	if (bDead || bEditorOpen || bBuildMode || Now - LastGrenadeTime < 1.f)
 	{
+		return;
+	}
+	if (HasLauncherReady())
+	{
+		// single shot launcher under the KA-5C: kick, thump, reload pause
+		if (bReloading)
+		{
+			return;
+		}
+		LastGrenadeTime = Now + 0.4f;
+		bTriggerHeld = false;
+		StopSprintInternal();
+		AddLook(FMath::FRandRange(-0.4f, 0.4f), 2.6f);
+		KickBack = 12.f;
+		AddCameraShake(0.35f);
+		if (bArmsMode)
+		{
+			GetArmsAnim()->PlayShot(AdsAlpha > 0.5f);
+		}
+		ServerFireLauncher(Camera->GetComponentLocation(), Camera->GetForwardVector());
 		return;
 	}
 	if (!Inventory->Has(EDHItem::Grenade, 1))
@@ -2468,6 +2520,49 @@ void ADHCharacter::ServerThrowGrenade_Implementation(FVector_NetQuantize Start, 
 	const FVector Velocity = D * 1500.f + FVector(0.f, 0.f, 300.f) + GetVelocity() * 0.5f;
 	ADHProjectile::Launch(GetWorld(), EDHProjectile::Grenade, From, Velocity, this, GetController());
 	MulticastThrowFX();
+}
+
+void ADHCharacter::ServerFireLauncher_Implementation(FVector_NetQuantize Start, FVector_NetQuantizeNormal Dir)
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (bDead || CurrentWeapon().Id != EDHWeaponId::GL || Now - ServerLastGrenadeTime < 1.1f || Inventory->Remove(EDHItem::Ammo40mm, 1) == 0)
+	{
+		return;
+	}
+	ServerLastGrenadeTime = Now;
+	const FVector Eye = Camera->GetComponentLocation();
+	const FVector D = FVector(Dir).GetSafeNormal();
+	// leave from under the barrel, aimed at where the crosshair points
+	FVector From = Eye + D * 60.f + FVector(0.f, 0.f, -14.f);
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(DHLauncher), false, this);
+	if (GetWorld()->SweepSingleByChannel(Hit, Eye, From, FQuat::Identity, ECC_WorldStatic, FCollisionShape::MakeSphere(6.f), Params))
+	{
+		From = Hit.Location - D * 5.f;
+	}
+	ADHProjectile::Launch(GetWorld(), EDHProjectile::Launcher, From, D * 4200.f + FVector(0.f, 0.f, 120.f), this, GetController());
+	if (ADHHordeDirector* Director = ADHHordeDirector::Get(this))
+	{
+		Director->ReportNoise(GetActorLocation(), 5000.f);
+	}
+	MulticastLauncherFX(From);
+}
+
+void ADHCharacter::MulticastLauncherFX_Implementation(FVector_NetQuantize Muzzle)
+{
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	// a deep thump: the shotgun report played low
+	if (const FDHWeaponVisual* Vis = UDHAssetSettings::Get()->FindWeapon(EDHWeaponId::Shotgun))
+	{
+		if (USoundBase* Snd = DHAssets::Load(Vis->FireSound))
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, Snd, Muzzle, 0.8f, 0.55f);
+		}
+	}
+	MuzzleFlashTimer = 0.05f;
 }
 
 void ADHCharacter::MulticastThrowFX_Implementation()

@@ -52,6 +52,12 @@ enum class EDHItem : uint8
 	/** Deployables, placed in build mode. */
 	Claymore,
 	Turret,
+	/** Grenades for the KA-5C GL's underbarrel launcher. */
+	Ammo40mm,
+	WeaponGL,
+	WeaponM45,
+	WeaponDMR,
+	WeaponSlug,
 	MAX UMETA(Hidden)
 };
 
@@ -70,6 +76,14 @@ enum class EDHWeaponId : uint8
 	Mac,
 	AutoShotgun,
 	LMG,
+	/** KA-5C with an underbarrel launcher: the grenade key fires 40mm grenades. */
+	GL,
+	/** Heavy .45 sidearm. */
+	M45,
+	/** Semi-auto marksman rifle, comes with a prism scope, rounds go through. */
+	DMR,
+	/** Shot-12 firing slugs that punch through a line of infected. */
+	Slug,
 	MAX UMETA(Hidden)
 };
 
@@ -280,6 +294,8 @@ struct FDHWeaponDef
 	float AdsTime;         // seconds to full ADS
 	float NoiseRadius;     // cm, attracts zombies
 	FLinearColor Color;
+	/** How many more bodies a round goes through after the first hit (walls always stop it). */
+	int32 Penetration = 0;
 };
 
 struct FDHPerkDef

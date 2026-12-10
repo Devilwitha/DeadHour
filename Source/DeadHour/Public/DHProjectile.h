@@ -15,7 +15,9 @@ enum class EDHProjectile : uint8
 	/** Frag grenade: bounces, explodes after its fuse. */
 	Grenade,
 	/** Spitter acid: bursts on impact and leaves a burning puddle. */
-	Acid
+	Acid,
+	/** 40mm grenade from the KA-5C GL: flat arc, goes off on impact once it has armed (3 m). */
+	Launcher
 };
 
 /** Thrown / spat projectile. Server authoritative, movement replicated. */
@@ -50,6 +52,7 @@ protected:
 	void Detonate(const FVector& Location);
 
 	TWeakObjectPtr<AController> InstigatorController;
+	FVector LaunchLocation = FVector::ZeroVector;
 	float Fuse = 2.2f;
 	float LastBounceSound = -1.f;
 	bool bDone = false;

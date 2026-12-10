@@ -126,6 +126,7 @@ void ADHLootContainer::Refill()
 		Roll(EDHItem::WeaponPistol, 0.05f, 1, 1);
 		Roll(EDHItem::WeaponSMG, 0.04f, 1, 1);
 		Roll(EDHItem::WeaponMac, 0.04f, 1, 1);
+		Roll(EDHItem::WeaponM45, 0.03f, 1, 1);
 		Roll(EDHItem::Cash, 0.25f, 15, 40);
 		break;
 	case EDHContainer::Dumpster:
@@ -144,6 +145,8 @@ void ADHLootContainer::Refill()
 		Roll(EDHItem::WeaponShotgun, 0.07f, 1, 1);
 		Roll(EDHItem::WeaponSMG, 0.05f, 1, 1);
 		Roll(EDHItem::WeaponP90, 0.03f, 1, 1);
+		Roll(EDHItem::WeaponM45, 0.03f, 1, 1);
+		Roll(EDHItem::WeaponSlug, 0.02f, 1, 1);
 		Roll(EDHItem::Grenade, 0.08f, 1, 1);
 		Roll(EDHItem::Cash, 0.3f, 20, 50);
 		break;
@@ -162,6 +165,10 @@ void ADHLootContainer::Refill()
 		Roll(EDHItem::WeaponAK, 0.10f, 1, 1);
 		Roll(EDHItem::WeaponAutoShotgun, 0.06f, 1, 1);
 		Roll(EDHItem::WeaponLMG, 0.04f, 1, 1);
+		Roll(EDHItem::WeaponDMR, 0.06f, 1, 1);
+		Roll(EDHItem::WeaponGL, 0.04f, 1, 1);
+		Roll(EDHItem::WeaponSlug, 0.04f, 1, 1);
+		Roll(EDHItem::Ammo40mm, 0.22f, 1, 3);
 		Roll(EDHItem::Grenade, 0.40f, 1, 2);
 		Roll(EDHItem::Claymore, 0.15f, 1, 1);
 		Roll(EDHItem::Medkit, 0.30f, 1, 1);
@@ -172,11 +179,16 @@ void ADHLootContainer::Refill()
 	case EDHContainer::Airdrop:
 	{
 		// one rare weapon with ammo, explosives, armor and cash
-		static const EDHItem Rare[] = { EDHItem::WeaponAK, EDHItem::WeaponVal, EDHItem::WeaponP90, EDHItem::WeaponAutoShotgun, EDHItem::WeaponSniper, EDHItem::WeaponRifle, EDHItem::WeaponLMG };
+		static const EDHItem Rare[] = { EDHItem::WeaponAK, EDHItem::WeaponVal, EDHItem::WeaponP90, EDHItem::WeaponAutoShotgun, EDHItem::WeaponSniper, EDHItem::WeaponRifle, EDHItem::WeaponLMG,
+			EDHItem::WeaponGL, EDHItem::WeaponDMR, EDHItem::WeaponSlug };
 		const EDHItem Gun = Rare[FMath::RandRange(0, UE_ARRAY_COUNT(Rare) - 1)];
 		const FDHWeaponDef& W = DHData::GetWeapon(DHData::WeaponFromItem(Gun));
 		Contents.Add(FDHItemStack(Gun, 1));
 		Contents.Add(FDHItemStack(W.AmmoItem, W.MagSize * 3));
+		if (Gun == EDHItem::WeaponGL)
+		{
+			Contents.Add(FDHItemStack(EDHItem::Ammo40mm, 4));
+		}
 		Contents.Add(FDHItemStack(EDHItem::Grenade, FMath::RandRange(2, 3)));
 		Contents.Add(FDHItemStack(EDHItem::Claymore, FMath::RandRange(1, 2)));
 		Contents.Add(FDHItemStack(EDHItem::Medkit, 1));

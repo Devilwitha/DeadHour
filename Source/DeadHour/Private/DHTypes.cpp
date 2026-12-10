@@ -15,13 +15,18 @@ namespace DHData
 		{ EDHWeaponId::SMG,     TEXT("MP7"),     EDHItem::AmmoSMG,    21.f, 1.6f, 900.f, true, 40, 1.8f,  1, 2.2f, 0.35f, 0.35f, 0.40f, 9000.f,  68.f, 0.16f, 3500.f, FLinearColor(0.12f, 0.14f, 0.10f) },
 		{ EDHWeaponId::Shotgun, TEXT("M870"),    EDHItem::AmmoShotgun,15.f, 1.4f, 75.f, false,  6, 3.0f,  9, 5.0f, 3.5f, 2.4f, 0.60f, 3500.f,  75.f, 0.22f, 6000.f, FLinearColor(0.25f, 0.13f, 0.05f) },
 		{ EDHWeaponId::Pistol,  TEXT("M1911"),   EDHItem::AmmoPistol, 34.f, 2.0f, 420.f, false, 8, 1.4f,  1, 1.8f, 0.30f, 1.10f, 0.35f, 6000.f,  75.f, 0.13f, 2500.f, FLinearColor(0.15f, 0.15f, 0.17f) },
-		{ EDHWeaponId::Sniper,  TEXT("R700"),    EDHItem::AmmoSniper, 95.f, 2.5f, 48.f, false,  5, 2.8f,  1, 8.0f, 0.0f, 4.0f, 0.50f, 40000.f, 30.f, 0.32f, 8000.f, FLinearColor(0.20f, 0.22f, 0.12f) },
+		{ EDHWeaponId::Sniper,  TEXT("R700"),    EDHItem::AmmoSniper, 95.f, 2.5f, 48.f, false,  5, 2.8f,  1, 8.0f, 0.0f, 4.0f, 0.50f, 40000.f, 30.f, 0.32f, 8000.f, FLinearColor(0.20f, 0.22f, 0.12f), 1 },
 		{ EDHWeaponId::AK,      TEXT("KA-5C"),   EDHItem::AmmoRifle,  33.f, 2.0f, 660.f, true, 30, 2.3f,  1, 3.2f, 0.22f, 0.75f, 0.40f, 26000.f, 60.f, 0.24f, 5200.f, FLinearColor(0.10f, 0.09f, 0.07f) },
 		{ EDHWeaponId::Val,     TEXT("KA Val"),  EDHItem::AmmoRifle,  30.f, 2.2f, 840.f, true, 20, 2.0f,  1, 2.8f, 0.25f, 0.45f, 0.30f, 18000.f, 58.f, 0.22f, 1400.f, FLinearColor(0.08f, 0.08f, 0.09f) },
 		{ EDHWeaponId::P90,     TEXT("SMG-90"),  EDHItem::AmmoSMG,    19.f, 1.6f, 950.f, true, 50, 2.4f,  1, 2.0f, 0.40f, 0.28f, 0.35f, 8000.f,  66.f, 0.17f, 3200.f, FLinearColor(0.14f, 0.15f, 0.12f) },
 		{ EDHWeaponId::Mac,     TEXT("SMG-11"),  EDHItem::AmmoPistol, 17.f, 1.5f,1150.f, true, 32, 1.6f,  1, 2.6f, 0.60f, 0.32f, 0.55f, 6000.f,  72.f, 0.13f, 3000.f, FLinearColor(0.12f, 0.12f, 0.13f) },
 		{ EDHWeaponId::AutoShotgun, TEXT("Shot-12"), EDHItem::AmmoShotgun, 13.f, 1.3f, 240.f, false, 8, 2.8f, 8, 4.5f, 3.2f, 1.6f, 0.60f, 3200.f, 74.f, 0.24f, 6000.f, FLinearColor(0.10f, 0.10f, 0.10f) },
 		{ EDHWeaponId::LMG,     TEXT("M249 LMG"), EDHItem::AmmoRifle, 27.f, 1.8f, 750.f, true, 100, 4.4f, 1, 4.2f, 0.32f, 0.50f, 0.45f, 25000.f, 64.f, 0.36f, 6500.f, FLinearColor(0.09f, 0.09f, 0.08f) },
+		//  Id                    Name           Ammo                  Dmg  Head  RPM   Auto   Mag Reload Pel  Hip   Ads   RecP  RecY  Range   Fov  AdsT   Noise  Color                            Pen
+		{ EDHWeaponId::GL,      TEXT("KA-5C GL"), EDHItem::AmmoRifle, 33.f, 2.0f, 660.f, true, 30, 2.4f,  1, 3.4f, 0.24f, 0.75f, 0.40f, 26000.f, 60.f, 0.27f, 5200.f, FLinearColor(0.10f, 0.09f, 0.07f) },
+		{ EDHWeaponId::M45,     TEXT("M45A1"),   EDHItem::AmmoPistol, 44.f, 2.6f, 380.f, false, 7, 1.5f,  1, 1.6f, 0.22f, 1.40f, 0.30f, 7000.f,  72.f, 0.12f, 2600.f, FLinearColor(0.18f, 0.17f, 0.15f) },
+		{ EDHWeaponId::DMR,     TEXT("Mk11 DMR"), EDHItem::AmmoSniper, 58.f, 2.3f, 300.f, false, 15, 2.5f, 1, 3.6f, 0.06f, 1.80f, 0.35f, 35000.f, 50.f, 0.26f, 6500.f, FLinearColor(0.16f, 0.17f, 0.12f), 1 },
+		{ EDHWeaponId::Slug,    TEXT("Shot-12 Slug"), EDHItem::AmmoShotgun, 105.f, 1.8f, 190.f, false, 8, 2.8f, 1, 2.6f, 0.30f, 3.00f, 0.70f, 12000.f, 68.f, 0.22f, 6000.f, FLinearColor(0.12f, 0.11f, 0.10f), 3 },
 	};
 	static_assert(UE_ARRAY_COUNT(GWeapons) == (int32)EDHWeaponId::MAX, "Weapon table out of sync");
 
@@ -116,6 +121,7 @@ namespace DHData
 		{ TEXT(".45 Ammo x32"),         60, EDHItem::AmmoPistol,   32, EDHWeaponId::None,        false, 1 },
 		{ TEXT("12ga Shells x16"),     120, EDHItem::AmmoShotgun,  16, EDHWeaponId::None,        false, 1 },
 		{ TEXT(".308 Ammo x10"),       150, EDHItem::AmmoSniper,   10, EDHWeaponId::None,        false, 1 },
+		{ TEXT("40mm Grenade x3"),     300, EDHItem::Ammo40mm,      3, EDHWeaponId::None,        false, 3 },
 		{ TEXT("Frag Grenade x2"),     250, EDHItem::Grenade,       2, EDHWeaponId::None,        false, 1 },
 		{ TEXT("Claymore x2"),         300, EDHItem::Claymore,      2, EDHWeaponId::None,        false, 2 },
 		{ TEXT("Sentry Turret"),      1200, EDHItem::Turret,        1, EDHWeaponId::None,        false, 2 },
@@ -127,15 +133,19 @@ namespace DHData
 		{ TEXT("Wood Planks x10"),     150, EDHItem::Wood,         10, EDHWeaponId::None,        false, 1 },
 		{ TEXT("Scrap Metal x6"),      220, EDHItem::Scrap,         6, EDHWeaponId::None,        false, 1 },
 		{ TEXT("SMG-11"),              450, EDHItem::None,          0, EDHWeaponId::Mac,         false, 1 },
+		{ TEXT("M45A1"),               550, EDHItem::None,          0, EDHWeaponId::M45,         false, 2 },
 		{ TEXT("MP7"),                 650, EDHItem::None,          0, EDHWeaponId::SMG,         false, 1 },
 		{ TEXT("M870 Shotgun"),        750, EDHItem::None,          0, EDHWeaponId::Shotgun,     false, 1 },
 		{ TEXT("SMG-90"),             1000, EDHItem::None,          0, EDHWeaponId::P90,         false, 2 },
 		{ TEXT("M4 Carbine"),         1100, EDHItem::None,          0, EDHWeaponId::Rifle,       false, 2 },
+		{ TEXT("Shot-12 Slug"),       1250, EDHItem::None,          0, EDHWeaponId::Slug,        false, 3 },
 		{ TEXT("KA-5C"),              1300, EDHItem::None,          0, EDHWeaponId::AK,          false, 3 },
 		{ TEXT("Shot-12"),            1400, EDHItem::None,          0, EDHWeaponId::AutoShotgun, false, 3 },
 		{ TEXT("KA Val"),             1500, EDHItem::None,          0, EDHWeaponId::Val,         false, 4 },
 		{ TEXT("R700 Sniper"),        1600, EDHItem::None,          0, EDHWeaponId::Sniper,      false, 4 },
+		{ TEXT("Mk11 DMR"),           1700, EDHItem::None,          0, EDHWeaponId::DMR,         false, 4 },
 		{ TEXT("M249 LMG"),           1800, EDHItem::None,          0, EDHWeaponId::LMG,         false, 3 },
+		{ TEXT("KA-5C GL"),           2000, EDHItem::None,          0, EDHWeaponId::GL,          false, 4 },
 	};
 
 	const FDHPerkDef& GetPerk(EDHPerk Perk)
@@ -232,6 +242,11 @@ namespace DHData
 		{
 			return Value == 0;
 		}
+		// the grenade launcher sits where a laser would go
+		if (Slot == EDHModSlot::Underbarrel && Weapon == EDHWeaponId::GL)
+		{
+			return Value == 0;
+		}
 		if (Value == 0)
 		{
 			return true; // removing is always possible
@@ -250,8 +265,9 @@ namespace DHData
 		}
 		switch ((EDHMod)Value)
 		{
-		case EDHMod::PrismScope:  return Weapon != EDHWeaponId::Pistol && Weapon != EDHWeaponId::Mac;
-		case EDHMod::SniperScope: return Weapon == EDHWeaponId::Rifle || Weapon == EDHWeaponId::Sniper || Weapon == EDHWeaponId::AK || Weapon == EDHWeaponId::Val;
+		case EDHMod::PrismScope:  return Weapon != EDHWeaponId::Pistol && Weapon != EDHWeaponId::Mac && Weapon != EDHWeaponId::M45;
+		case EDHMod::SniperScope: return Weapon == EDHWeaponId::Rifle || Weapon == EDHWeaponId::Sniper || Weapon == EDHWeaponId::AK || Weapon == EDHWeaponId::Val
+			|| Weapon == EDHWeaponId::GL || Weapon == EDHWeaponId::DMR;
 		case EDHMod::Suppressor:  return Weapon != EDHWeaponId::LMG;
 		default:                  return true;
 		}
@@ -380,6 +396,11 @@ namespace DHData
 		case EDHItem::WeaponLMG:     return TEXT("M249 LMG");
 		case EDHItem::Claymore:      return TEXT("Claymore");
 		case EDHItem::Turret:        return TEXT("Sentry Turret");
+		case EDHItem::Ammo40mm:      return TEXT("40mm Grenade");
+		case EDHItem::WeaponGL:      return TEXT("KA-5C GL");
+		case EDHItem::WeaponM45:     return TEXT("M45A1");
+		case EDHItem::WeaponDMR:     return TEXT("Mk11 DMR");
+		case EDHItem::WeaponSlug:    return TEXT("Shot-12 Slug");
 		default:                     return TEXT("?");
 		}
 	}
@@ -399,6 +420,10 @@ namespace DHData
 		case EDHItem::WeaponMac:     return EDHWeaponId::Mac;
 		case EDHItem::WeaponAutoShotgun: return EDHWeaponId::AutoShotgun;
 		case EDHItem::WeaponLMG:     return EDHWeaponId::LMG;
+		case EDHItem::WeaponGL:      return EDHWeaponId::GL;
+		case EDHItem::WeaponM45:     return EDHWeaponId::M45;
+		case EDHItem::WeaponDMR:     return EDHWeaponId::DMR;
+		case EDHItem::WeaponSlug:    return EDHWeaponId::Slug;
 		default:                     return EDHWeaponId::None;
 		}
 	}
@@ -418,6 +443,10 @@ namespace DHData
 		case EDHWeaponId::Mac:     return EDHItem::WeaponMac;
 		case EDHWeaponId::AutoShotgun: return EDHItem::WeaponAutoShotgun;
 		case EDHWeaponId::LMG:     return EDHItem::WeaponLMG;
+		case EDHWeaponId::GL:      return EDHItem::WeaponGL;
+		case EDHWeaponId::M45:     return EDHItem::WeaponM45;
+		case EDHWeaponId::DMR:     return EDHItem::WeaponDMR;
+		case EDHWeaponId::Slug:    return EDHItem::WeaponSlug;
 		default:                   return EDHItem::None;
 		}
 	}

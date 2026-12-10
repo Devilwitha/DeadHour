@@ -81,6 +81,18 @@ ADHProjectile* ADHProjectile::Launch(UWorld* World, EDHProjectile InKind, const 
 	}
 	P->Kind = InKind;
 	P->InstigatorController = InInstigator;
+	P->LaunchLocation = Start;
+	if (InKind == EDHProjectile::Launcher)
+	{
+		// hits the infected directly, no bouncing, flies straighter than a thrown frag
+		P->Collision->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+		P->Movement->bShouldBounce = false;
+		P->Movement->bRotationFollowsVelocity = true;
+		P->Movement->ProjectileGravityScale = 0.55f;
+		P->Movement->MaxSpeed = 6000.f;
+		P->Collision->InitSphereRadius(5.f);
+		P->Fuse = 6.f;
+	}
 	if (InKind == EDHProjectile::Acid)
 	{
 		// acid splashes on survivors too
@@ -104,6 +116,7 @@ void ADHProjectile::BeginPlay()
 	Movement->OnProjectileStop.AddDynamic(this, &ADHProjectile::OnStop);
 	ApplyLook();
 	SetLifeSpan(Kind == EDHProjectile::Acid ? 6.f : 8.f);
+	LaunchLocation = LaunchLocation.IsZero() ? GetActorLocation() : LaunchLocation;
 }
 
 void ADHProjectile::OnRep_Kind()
@@ -119,6 +132,20 @@ void ADHProjectile::ApplyLook()
 		Mesh->SetRelativeScale3D(FVector(0.22f));
 		Glow->SetLightColor(FLinearColor(0.5f, 1.f, 0.1f));
 		Glow->SetIntensity(3000.f);
+		return;
+	}
+	if (Kind == EDHProjectile::Launcher)
+	{
+		// stubby 40mm shell along the flight direction, a faint tracer glow so the arc reads at night
+		DHAssets::Setup(Mesh, EDHShape::Cylinder, FLinearColor(0.22f, 0.24f, 0.12f));
+		Mesh->SetRelativeRotation(FRotator(-90.f, 0.f, 0.f));
+		Mesh->SetRelativeScale3D(FVector(0.045f, 0.045f, 0.1f));
+		Glow->SetLightColor(FLinearColor(1.f, 0.55f, 0.2f));
+		Glow->SetIntensity(900.f);
+		// clients simulate the flight between updates the same way
+		Movement->bShouldBounce = false;
+		Movement->bRotationFollowsVelocity = true;
+		Movement->ProjectileGravityScale = 0.55f;
 		return;
 	}
 	if (UStaticMesh* Model = DHAssets::Load(UDHAssetSettings::Get()->GrenadeMesh))
@@ -148,11 +175,19 @@ void ADHProjectile::Tick(float DeltaSeconds)
 			Detonate(GetActorLocation());
 		}
 	}
+	else if (Kind == EDHProjectile::Launcher)
+	{
+		Fuse -= DeltaSeconds;
+		if (Fuse <= 0.f && HasAuthority())
+		{
+			Detonate(GetActorLocation());
+		}
+	}
 }
 
 void ADHProjectile::OnBounce(const FHitResult& Hit, const FVector& ImpactVelocity)
 {
-	if (Kind == EDHProjectile::Acid)
+	if (Kind == EDHProjectile::Acid || Kind == EDHProjectile::Launcher)
 	{
 		OnStop(Hit);
 		return;
@@ -167,8 +202,23 @@ void ADHProjectile::OnBounce(const FHitResult& Hit, const FVector& ImpactVelocit
 
 void ADHProjectile::OnStop(const FHitResult& Hit)
 {
-	if (Kind == EDHProjectile::Acid && HasAuthority())
+	if ((Kind == EDHProjectile::Acid || Kind == EDHProjectile::Launcher) && HasAuthority())
 	{
+		if (Kind == EDHProjectile::Launcher && FVector::Dist(LaunchLocation, GetActorLocation()) < 300.f)
+		{
+			// not armed yet: a dud that only hurts whatever it hit
+			if (bDone)
+			{
+				return;
+			}
+			bDone = true;
+			if (AActor* Target = Hit.GetActor())
+			{
+				UGameplayStatics::ApplyDamage(Target, 60.f, InstigatorController.Get(), this, UDamageType::StaticClass());
+			}
+			SetLifeSpan(1.f);
+			return;
+		}
 		Detonate(Hit.bBlockingHit ? FVector(Hit.ImpactPoint) : GetActorLocation());
 	}
 }
@@ -183,6 +233,10 @@ void ADHProjectile::Detonate(const FVector& Location)
 	if (Kind == EDHProjectile::Grenade)
 	{
 		ADHExplosion::Explode(GetWorld(), Location, 520.f, 170.f, InstigatorController.Get(), this, EDHBlast::Frag, 0.6f);
+	}
+	else if (Kind == EDHProjectile::Launcher)
+	{
+		ADHExplosion::Explode(GetWorld(), Location, 430.f, 190.f, InstigatorController.Get(), this, EDHBlast::Frag, 0.5f);
 	}
 	else
 	{

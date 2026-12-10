@@ -125,6 +125,9 @@ public:
 	/** Local: shakes the view (explosions, boss slams, heavy hits). */
 	void AddCameraShake(float Strength);
 	int32 GrenadeCount() const;
+	/** The KA-5C GL is out and has 40mm grenades: the grenade key fires the launcher instead. */
+	bool HasLauncherReady() const;
+	int32 LauncherAmmo() const;
 
 	// ---------------- Weapon editor (workbench) ----------------
 	bool IsWeaponEditorOpen() const { return bEditorOpen; }
@@ -258,6 +261,8 @@ protected:
 	UFUNCTION(NetMulticast, Unreliable) void MulticastCraftFX();
 	UFUNCTION(Server, Reliable) void ServerThrowGrenade(FVector_NetQuantize Start, FVector_NetQuantizeNormal Dir);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastThrowFX();
+	UFUNCTION(Server, Reliable) void ServerFireLauncher(FVector_NetQuantize Start, FVector_NetQuantizeNormal Dir);
+	UFUNCTION(NetMulticast, Unreliable) void MulticastLauncherFX(FVector_NetQuantize Muzzle);
 
 private:
 	// local-only gunplay state

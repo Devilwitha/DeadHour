@@ -454,6 +454,11 @@ void ADHHUD::DrawWeaponInfo(ADHCharacter* C, float W, float H, float S)
 	const FDHWeaponMods& M = C->GetInstalledMods();
 	const FString WeapName = M.Tier > 0 ? FString::Printf(TEXT("%s  %s"), *FString(Wpn.Name).ToUpper(), *DHData::TierName(M.Tier).ToUpper()) : FString(Wpn.Name).ToUpper();
 	const int32 Nades = C->GrenadeCount();
+	// the KA-5C GL's grenade key fires the underbarrel launcher instead of throwing a frag
+	const bool bGL = Wpn.Id == EDHWeaponId::GL;
+	const int32 Throwables = bGL ? C->LauncherAmmo() : Nades;
+	const TCHAR* NadeName = bGL ? TEXT("40MM") : TEXT("FRAG");
+	const FLinearColor NadeCol = Throwables > 0 ? (bGL ? FLinearColor(1.f, 0.7f, 0.3f) : FLinearColor(0.75f, 0.95f, 0.6f)) : FLinearColor(0.5f, 0.5f, 0.5f);
 
 	if (bTouchLayout)
 	{
@@ -469,7 +474,7 @@ void ADHHUD::DrawWeaponInfo(ADHCharacter* C, float W, float H, float S)
 		}
 		DrawText(FString::Printf(TEXT("%d"), Mag), MagCol, X + 10.f * S, Y + 2.f * S, GEngine->GetLargeFont(), 2.f * S);
 		DrawText(FString::Printf(TEXT("/ %d"), C->ReserveAmmo()), FLinearColor(0.8f, 0.8f, 0.8f), X + 96.f * S, Y + 18.f * S, GEngine->GetMediumFont(), 1.3f * S);
-		DrawText(FString::Printf(TEXT("FRAG x%d"), Nades), Nades > 0 ? FLinearColor(0.75f, 0.95f, 0.6f) : FLinearColor(0.5f, 0.5f, 0.5f), X + 170.f * S, Y + 8.f * S, GEngine->GetSmallFont(), 1.f * S);
+		DrawText(FString::Printf(TEXT("%s x%d"), NadeName, Throwables), NadeCol, X + 170.f * S, Y + 8.f * S, GEngine->GetSmallFont(), 1.f * S);
 		DrawText(WeapName, M.Tier > 0 ? FLinearColor(1.f, 0.85f, 0.35f) : FLinearColor::White, X + 10.f * S, Y + 64.f * S, GEngine->GetMediumFont(), 1.1f * S);
 	}
 	else
@@ -485,7 +490,7 @@ void ADHHUD::DrawWeaponInfo(ADHCharacter* C, float W, float H, float S)
 		DrawText(FString::Printf(TEXT("%d"), Mag), MagCol, X, Y, GEngine->GetLargeFont(), 2.4f * S);
 		DrawText(FString::Printf(TEXT("/ %d"), C->ReserveAmmo()), FLinearColor(0.8f, 0.8f, 0.8f), X + 110.f * S, Y + 22.f * S, GEngine->GetMediumFont(), 1.5f * S);
 		DrawText(WeapName, M.Tier > 0 ? FLinearColor(1.f, 0.85f, 0.35f) : FLinearColor::White, X, Y + 70.f * S, GEngine->GetMediumFont(), 1.3f * S);
-		DrawText(FString::Printf(TEXT("[G] FRAG x%d"), Nades), Nades > 0 ? FLinearColor(0.75f, 0.95f, 0.6f) : FLinearColor(0.5f, 0.5f, 0.5f), X + 190.f * S, Y + 6.f * S, GEngine->GetSmallFont(), 1.1f * S);
+		DrawText(FString::Printf(TEXT("%s%s x%d"), *Key(TEXT("G")), NadeName, Throwables), NadeCol, X + 190.f * S, Y + 6.f * S, GEngine->GetSmallFont(), 1.1f * S);
 
 		TArray<FString> Parts;
 		for (int32 i = 0; i < (int32)EDHModSlot::Skin; ++i)
@@ -610,7 +615,9 @@ void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S0)
 	RightThumb(TEXT("Jump"), TEXT("JUMP"), 95.f, 150.f, 60.f);
 	RightThumb(TEXT("Crouch"), C->bSprinting ? TEXT("SLIDE") : TEXT("CROUCH"), 430.f, 130.f, 54.f, C->bIsCrouched);
 	RightThumb(TEXT("Melee"), TEXT("MELEE"), 490.f, 300.f, 48.f);
-	RightThumb(TEXT("Grenade"), FString::Printf(TEXT("NADE %d"), C->GrenadeCount()), 250.f, 530.f, 48.f);
+	RightThumb(TEXT("Grenade"), C->CurrentWeapon().Id == EDHWeaponId::GL && C->LauncherAmmo() > 0
+		? FString::Printf(TEXT("GL %d"), C->LauncherAmmo())
+		: FString::Printf(TEXT("NADE %d"), C->GrenadeCount()), 250.f, 530.f, 48.f);
 	RightThumb(TEXT("Swap"), TEXT("SWAP"), 95.f, 660.f, 46.f);
 	const bool bCanUse = C->GetFocusedBench() || C->GetFocusedTurret() || C->GetFocusedTrader() || C->GetFocusedLoot();
 	RightThumb(TEXT("Interact"), TEXT("USE"), 650.f, 330.f, 56.f, bCanUse);

@@ -640,6 +640,10 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		else if (P == TEXT("mac")) Weapon = EDHWeaponId::Mac;
 		else if (P == TEXT("shot12")) Weapon = EDHWeaponId::AutoShotgun;
 		else if (P == TEXT("lmg")) Weapon = EDHWeaponId::LMG;
+		else if (P == TEXT("gl")) Weapon = EDHWeaponId::GL;
+		else if (P == TEXT("m45")) Weapon = EDHWeaponId::M45;
+		else if (P == TEXT("dmr")) Weapon = EDHWeaponId::DMR;
+		else if (P == TEXT("slug")) Weapon = EDHWeaponId::Slug;
 		else if (P.StartsWith(TEXT("day")))
 		{
 			if (ADHGameState* TestGS = GetWorld()->GetGameState<ADHGameState>())
@@ -656,10 +660,15 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 			if (TestGM) TestGM->ForceNightEvent(E);
 		}
 		else if (P.StartsWith(TEXT("tier"))) Mods.Tier = (uint8)FMath::Clamp(FCString::Atoi(*P.RightChop(4)), 0, 3);
+		else if (P.StartsWith(TEXT("pitch"))) ClientSetRotation(FRotator(-FCString::Atof(*P.RightChop(5)), GetControlRotation().Yaw, 0.f));
 	}
 	if (Weapon == EDHWeaponId::P90 && Mods.Optic == EDHMod::None)
 	{
 		Mods.Optic = EDHMod::RedDot;
+	}
+	if (Weapon == EDHWeaponId::DMR && Mods.Optic == EDHMod::None)
+	{
+		Mods.Optic = EDHMod::PrismScope;
 	}
 	Char->Inventory->Add(EDHItem::Grenade, 5);
 	ADHPlayerState* PS = GetPlayerState<ADHPlayerState>();
@@ -753,6 +762,7 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 	Char->Inventory->Add(EDHItem::AmmoShotgun, 40);
 	Char->Inventory->Add(EDHItem::AmmoSniper, 40);
 	Char->Inventory->Add(EDHItem::AmmoSMG, 120);
+	Char->Inventory->Add(EDHItem::Ammo40mm, 6);
 	Char->ReceiveWeapon(Weapon);
 	for (int32 i = 0; i < 2; ++i)
 	{

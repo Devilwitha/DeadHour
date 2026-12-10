@@ -80,7 +80,15 @@ VOL2_SOCKETS = {
         ("aimSocket", (0, -9.6, 11.95), AIM), ("optic", (0, 2, 12.3), RAIL),
         ("muzzle", (0, 18.5, 8.03), RAIL), ("muzzleFlash", (0, 19.48, 8.03), AIM),
         ("bulletCaseSocket", (0, 8.53, 11.98), SHELL), ("accessory", (-2.0, 12, 4.5), UNDER)],
+    # sight line from the 1911's rear notch (y 0) to the front post (y 16.5), both at z 8.65
+    "1911/SK_1911_Y": [
+        ("aimSocket", (0, 0, 8.65), AIM), ("optic", (0, 4.5, 8.15), RAIL),
+        ("muzzle", (0, 18.3, 6.8), RAIL), ("muzzleFlash", (0, 19.3, 6.8), AIM),
+        ("bulletCaseSocket", (-1.0, 6.5, 7.6), SHELL), ("accessory", (-1.6, 12, 5.0), UNDER)],
 }
+# same receivers as the guns above: the G203 launcher and the folding stock share their sight and barrel
+VOL2_SOCKETS["KA5c/SK_KA5c_G203_Y"] = VOL2_SOCKETS["KA5c/SK_KA5c_Y"]
+VOL2_SOCKETS["Shot12/SK_Shot12_Folded_Y"] = VOL2_SOCKETS["Shot12/SK_Shot12_NoStock_Y"]
 for rel, sockets in VOL2_SOCKETS.items():
     path = V2 + rel
     if not exists(path):
