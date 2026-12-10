@@ -31,6 +31,8 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void RestartPlayer(AController* NewPlayer) override;
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
+	/** Always pick a start: the spot cached at login predates the city (it is the world origin). */
+	virtual bool ShouldSpawnAtStartSpot(AController* Player) override { return false; }
 	virtual void PostLogin(APlayerController* NewPlayer) override;
 
 	/** Real seconds each phase lasts. Tweak in DefaultGame.ini under [/Script/DeadHour.DHGameMode]. */

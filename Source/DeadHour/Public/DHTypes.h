@@ -184,6 +184,39 @@ enum class EDHContainer : uint8
 	Airdrop
 };
 
+/** Set dressing the city generator scatters; each can have a model in Project Settings (boxes otherwise). */
+UENUM(BlueprintType)
+enum class EDHProp : uint8
+{
+	Warehouse,
+	Container,
+	JerseyBarrier,
+	Crane,
+	Scaffold,
+	ConcreteMixer,
+	CableRoll,
+	PalletPile,
+	Planks,
+	WaterTank,
+	Antenna,
+	AirUnit,
+	ElectricBox,
+	TrashCan,
+	Tyre,
+	Bush,
+	LampHead,
+	FlagStand,
+	Flag,
+	BigBox,
+	Box,
+	Barrel,
+	PlasticBarrel,
+	DestroyedBarrel,
+	Couch,
+	JerryCan,
+	Missile
+};
+
 /** Weapon attachments, crafted at a workbench. */
 UENUM(BlueprintType)
 enum class EDHMod : uint8

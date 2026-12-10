@@ -14,7 +14,10 @@
 #include "DHHordeDirector.h"
 #include "DHBuildable.h"
 #include "DHBarrel.h"
+#include "DHCityGenerator.h"
+#include "DHLootContainer.h"
 #include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "TimerManager.h"
 #include "DHAssetSettings.h"
 #include "Sound/SoundBase.h"
@@ -725,6 +728,93 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 			const FVector Loc = Best->GetActorLocation() + Front * 180.f + FVector(0.f, 0.f, 60.f);
 			Char->TeleportTo(Loc, FRotator(0.f, (-Front).Rotation().Yaw, 0.f));
 			ClientSetRotation(FRotator(-10.f, (-Front).Rotation().Yaw, 0.f));
+		}
+	}
+	// "seeres" etc.: hover above a district looking at it (mil, down, res, ind, con, park, hosp, gas, house, map);
+	// "inhouse": stand inside the first walk-in house
+	ADHCityGenerator* City = nullptr;
+	for (TActorIterator<ADHCityGenerator> It(GetWorld()); It; ++It)
+	{
+		City = *It;
+	}
+	for (const FString& P : Parts)
+	{
+		if (!City)
+		{
+			break;
+		}
+		if (P.StartsWith(TEXT("see")) && P != TEXT("seeloot"))
+		{
+			using EDistrict = ADHCityGenerator::EDistrict;
+			const FString Name = P.RightChop(3);
+			const TMap<FString, EDistrict> Names = { { TEXT("mil"), EDistrict::Military }, { TEXT("down"), EDistrict::Downtown }, { TEXT("res"), EDistrict::Residential },
+				{ TEXT("ind"), EDistrict::Industrial }, { TEXT("con"), EDistrict::Construction }, { TEXT("park"), EDistrict::Park }, { TEXT("hosp"), EDistrict::Hospital },
+				{ TEXT("gas"), EDistrict::GasStation } };
+			FVector Target(0.f);
+			float Height = 2400.f;
+			float Back = 3400.f;
+			float HouseYaw = 0.f;
+			if (Name == TEXT("map"))
+			{
+				Height = 30000.f;
+				Back = 24000.f;
+			}
+			else if (Name == TEXT("house"))
+			{
+				if (!City->FindHouse(Target, HouseYaw)) continue;
+				Height = 800.f;
+				Back = 2000.f;
+			}
+			else if (const EDistrict* D = Names.Find(Name))
+			{
+				if (!City->FindDistrict(*D, Target)) continue;
+			}
+			else
+			{
+				continue;
+			}
+			const FVector Dir = FVector(1.f, 0.55f, 0.f).GetSafeNormal();
+			const FVector Eye = Target - Dir * Back + FVector(0.f, 0.f, Height);
+			Char->GetCharacterMovement()->SetMovementMode(MOVE_Flying);
+			Char->GetCharacterMovement()->StopMovementImmediately();
+			Char->TeleportTo(Eye, Dir.Rotation(), false, true);
+			ClientSetRotation((Target - Eye).Rotation());
+		}
+		else if (P == TEXT("seeloot"))
+		{
+			// hover behind the highest container in the first house (upper floor), looking at it
+			FVector Center;
+			float Yaw = 0.f;
+			ADHLootContainer* Best = nullptr;
+			if (City->FindHouse(Center, Yaw))
+			{
+				for (TActorIterator<ADHLootContainer> It(GetWorld()); It; ++It)
+				{
+					if (FVector::Dist2D(It->GetActorLocation(), Center) < 1100.f && (!Best || It->GetActorLocation().Z > Best->GetActorLocation().Z))
+					{
+						Best = *It;
+					}
+				}
+			}
+			if (Best)
+			{
+				Char->GetCharacterMovement()->SetMovementMode(MOVE_Flying);
+				Char->GetCharacterMovement()->StopMovementImmediately();
+				const FVector Eye = Best->GetActorLocation() + FVector(-220.f, -60.f, 120.f);
+				Char->TeleportTo(Eye, FRotator(0.f, 0.f, 0.f), false, true);
+				ClientSetRotation((Best->GetActorLocation() - Eye - FVector(0.f, 0.f, 64.f)).Rotation());
+				UE_LOG(LogTemp, Log, TEXT("seeloot: %s at %s"), *Best->GetName(), *Best->GetActorLocation().ToString());
+			}
+		}
+		else if (P == TEXT("inhouse"))
+		{
+			FVector Center;
+			float Yaw = 0.f;
+			if (City->FindHouse(Center, Yaw))
+			{
+				Char->TeleportTo(Center + FVector(0.f, 0.f, 110.f), FRotator(0.f, Yaw, 0.f));
+				ClientSetRotation(FRotator(-8.f, Yaw, 0.f));
+			}
 		}
 	}
 	ADHHordeDirector* Director = ADHHordeDirector::Get(Char);

@@ -161,6 +161,11 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "World") TArray<TSoftObjectPtr<UStaticMesh>> CarMeshes;
 	UPROPERTY(Config, EditAnywhere, Category = "World") TMap<EDHContainer, TSoftObjectPtr<UStaticMesh>> ContainerMeshes;
 	UPROPERTY(Config, EditAnywhere, Category = "World") TMap<EDHBuildPiece, TSoftObjectPtr<UStaticMesh>> BuildPieceMeshes;
+	/** Set dressing at its own size (street lamps, containers, cranes, barriers...). Missing entries become tinted boxes. */
+	UPROPERTY(Config, EditAnywhere, Category = "World") TMap<EDHProp, TSoftObjectPtr<UStaticMesh>> PropMeshes;
+	/** Enterable houses: Blueprints built from static meshes (plus box components as stair ramps).
+	 *  The city draws their parts instanced, so a whole street of houses costs a few draw calls. */
+	UPROPERTY(Config, EditAnywhere, Category = "World") TArray<TSoftClassPtr<AActor>> HouseBlueprints;
 	/** Weapon workbench model, fitted to a 200 x 90 cm table (empty = placeholder table). */
 	UPROPERTY(Config, EditAnywhere, Category = "World") TSoftObjectPtr<UStaticMesh> WorkbenchMesh;
 

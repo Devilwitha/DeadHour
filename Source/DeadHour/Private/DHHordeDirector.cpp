@@ -405,9 +405,16 @@ void ADHHordeDirector::TickAmbient()
 
 	const int32 Budget = FMath::Min(MaxAlive / 2, AmbientPerPlayer * Players.Num());
 	int32 ToSpawn = Budget - Zombies.Num();
+	// a player who just (re)spawned gets a moment to look around before roamers turn up nearby
+	const float Now = GetWorld()->GetTimeSeconds();
+	auto IsFresh = [Now](const ADHCharacter* C) { return Now - C->CreationTime < 20.f; };
 	for (int32 Attempt = 0; Attempt < 8 && ToSpawn > 0 && Players.Num() > 0; ++Attempt)
 	{
 		ADHCharacter* P = Players[FMath::RandRange(0, Players.Num() - 1)];
+		if (IsFresh(P))
+		{
+			continue;
+		}
 		const float Angle = FMath::FRandRange(0.f, 2.f * PI);
 		const float Dist = FMath::FRandRange(3000.f, 6000.f);
 		const FVector XY = P->GetActorLocation() + FVector(FMath::Cos(Angle) * Dist, FMath::Sin(Angle) * Dist, 0.f);
@@ -415,7 +422,7 @@ void ADHHordeDirector::TickAmbient()
 		bool bTooClose = false;
 		for (ADHCharacter* Other : Players)
 		{
-			if (FVector::Dist2D(Other->GetActorLocation(), XY) < 2500.f) bTooClose = true;
+			if (FVector::Dist2D(Other->GetActorLocation(), XY) < (IsFresh(Other) ? 6000.f : 2500.f)) bTooClose = true;
 		}
 		FVector Loc;
 		if (!bTooClose && FindGround(XY, Loc) && SpawnZombie(Loc, false, PickType(CurrentNight(), false)))

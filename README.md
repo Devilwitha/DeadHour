@@ -76,7 +76,7 @@ Claymores und Geschütztürme kaufst du beim Händler. Aufgestellt werden sie wi
 
 - **Claymore:** Geht hoch, sobald ein Zombie vor ihr bis auf gut 3 m herankommt. Die Splitter fliegen nach vorne (5,4 m Radius, 260 Schaden, steigt mit jeder Nacht). Deine eigene Claymore trifft dich nur mit 10 % Schaden. Wird sie zerschossen, explodiert sie auch.
 - **Geschützturm:** Ein MG auf einem Dreibein. Es dreht sich zum nächsten Zombie, den es sehen kann (bis 28 m), und feuert. Kopftreffer zählen doppelt, Kills gehen auf dein Konto. Im Gurt sind 300 Schuss. Ist er leer, stell dich davor und lade mit **F** nach: Eine 5,56-Patrone ergibt zwei Turmschüsse. Über dem Turm stehen Munition und Gesundheit. Steht er Zombies im Weg, reißen sie ihn ein wie eine Barrikade, und sein Lärm lockt weitere an.
-- **Explosive Fässer:** Neben manchen Autowracks in der Stadt stehen rote Fässer. Ein Schuss reicht, nach einem kurzen Zischen explodieren sie (6 m Radius, 300 Schaden). Fässer, Claymores, Granaten und Bloater lösen sich gegenseitig aus, so entstehen Ketten. Am Morgen stehen alle Fässer wieder.
+- **Explosive Fässer:** Neben manchen Autowracks, an der Tankstelle und im Industriegebiet stehen rote Fässer. Ein Schuss reicht, nach einem kurzen Zischen explodieren sie (6 m Radius, 300 Schaden). Fässer, Claymores, Granaten und Bloater lösen sich gegenseitig aus, so entstehen Ketten. Am Morgen stehen alle Fässer wieder.
 
 ## Nacht-Events
 
@@ -110,7 +110,16 @@ Jeden Morgen bekommst du drei Aufträge, sie stehen links unter deinen Kills. Zu
 
 Bosse kommen jede dritte Nacht mit der zweiten Hälfte der Horde, abwechselnd Behemoth und Matriarchin. Ab Nacht 9 kommen beide zusammen. Jede Nacht haben Zombies 12 % mehr Gesundheit und 6 % mehr Schaden. Tagsüber bemerkt dich ein Zombie erst, wenn er dich sieht oder du ihm sehr nahe kommst. Geduckt fällst du weniger auf. Schüsse locken Zombies aus der Umgebung an, ein Schalldämpfer verringert das.
 
-**Die Stadt:** Ein 7×7-Block-Raster mit Gebäuden, Gassen, Autowracks, Betonsperren und Schutthaufen. In der **Mitte liegt ein Militär-Checkpoint** mit den besten Waffen (M4, R700). Dort ist der PvP-Hotspot. Bei jedem Match entsteht eine neue Stadt (Seed).
+**Die Stadt:** Ein 7×7-Block-Raster, jeder Block ist ein eigenes Viertel. In der **Mitte liegt eine Militärbasis** mit Sandsackring, Wachturm, Zelten, Containern und den besten Waffen (M4, R700). Dort ist der PvP-Hotspot. Drumherum stehen die Hochhäuser der Innenstadt mit einem Stadtpark. Weiter außen kommen:
+
+- **Wohnviertel** mit begehbaren Häusern (Erdgeschoss, Treppe, Obergeschoss oder Dachterrasse). In den Häusern liegen Kisten, im Garten stehen Auto, Hecke, Schuppen und Mülltonnen.
+- **Krankenhaus** mit Sanitätszelten, Krankenwagen und viel Medizin.
+- **Tankstelle** mit Zapfsäulen unter dem Dach, Shop, explosiven Fässern und einer Werkbank.
+- **Industriegebiet** an einem Stadtrand: offene Lagerhalle, Containerreihen mit Lücken, Paletten, Fässer.
+- **Baustellen** mit Rohbau, Kran, Gerüsten, Kabeltrommeln und Betonsperren.
+- **Parks** mit Bäumen, Wegen, Bänken und einem Denkmal.
+
+Auf den Straßen stehen Laternen (manche umgeknickt), Mülleimer, Stromkästen, Autowracks (auch umgekippte und Massenkarambolagen), Zebrastreifen rund um die Innenstadt und Straßensperren. Jede Sperre lässt eine Lücke, die Zufahrten zur Militärbasis sind Checkpoints mit Durchlass in der Mitte. Du startest an einer Kreuzung am Stadtrand und hast 20 Sekunden Ruhe, bevor herumstreifende Zombies in deiner Nähe auftauchen. Bei jedem Match entsteht eine neue Stadt (Seed). Mit dem Startparameter `-CitySeed=1234` baust du eine bestimmte Stadt nach.
 
 ## Steuerung
 
@@ -177,6 +186,8 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 | `day6` (beliebige Zahl) | Setzt die Nacht, z. B. für Boss-Nächte |
 | `pitch10` (beliebige Zahl) | Neigt die Kamera um so viele Grad nach unten |
 | `eventblood`, `eventfog`, `eventswarm`, `eventtoxic` | Erzwingt das Event der nächsten Nacht |
+| `seemil`, `seedown`, `seeres`, `seeind`, `seecon`, `seepark`, `seehosp`, `seegas`, `seehouse`, `seemap` | Schwebt über dem ersten Block dieses Viertels (Militär, Innenstadt, Wohnviertel, Industrie, Baustelle, Park, Krankenhaus, Tankstelle), über dem ersten Haus oder hoch über der ganzen Stadt |
+| `inhouse`, `seeloot` | Stellt dich ins erste Haus / zeigt die höchste Kiste darin |
 
 Beispiel: `-DHTest=sniper,scope,ads`, `-DHTest=ak,reddot,night,live` oder `-DHTest=lmg,deploy,night,eventblood,day6`.
 
@@ -184,7 +195,7 @@ Ohne Controller testest du die Gamepad-Steuerung mit zwei Startparametern. `-gam
 
 ## Waffen-Werkbank
 
-In der Stadt stehen Werkbänke mit einer Arbeitslampe: eine am Militär-Checkpoint in der Mitte und weitere auf leeren Grundstücken („Garagen“). Mit **F** öffnest du den Waffen-Editor für die Waffe in deiner Hand. Die Waffe wird dann seitlich vor dir gezeigt, und jede Auswahl siehst du sofort als Vorschau daran.
+In der Stadt stehen Werkbänke mit einer Arbeitslampe: eine in der Militärbasis in der Mitte, eine an der Tankstelle und weitere im Industriegebiet, auf Baustellen und vereinzelt in Hinterhöfen. Mit **F** öffnest du den Waffen-Editor für die Waffe in deiner Hand. Die Waffe wird dann seitlich vor dir gezeigt, und jede Auswahl siehst du sofort als Vorschau daran.
 
 | Teil | Optionen | Wirkung | Kosten |
 |---|---|---|---|
@@ -277,7 +288,9 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Weapons | `Mod Visuals`, `Weapon Skins`, `Craft Sound` | Modelle der Anbauteile (Mesh und Socket an der Waffe), Lackierungen 1–3 (ersetzen Material-Slot 0), Werkbank-Sound |
 | Zombies | `Zombie Attack Montage`, `Zombie Growls`, `Zombie Attack Sound`, `Horde Start Sound` | Angriffsanimation und Sounds |
 | Zombies | `Zombie Tint Parameter`, `Zombie Tints` | Farbe für menschliche Modelle, damit sie infiziert aussehen (Mannequin: `Paint Tint`) |
-| World | `Building Meshes`, `Car Meshes` | Gebäude und Autowracks, sie werden automatisch auf die Grundstücke der Stadt skaliert |
+| World | `Building Meshes`, `Car Meshes` | Hochhäuser der Innenstadt und Autowracks, sie werden automatisch auf die Grundstücke der Stadt skaliert |
+| World | `Prop Meshes` | Requisiten in Originalgröße pro Typ (Lagerhalle, Container, Kran, Gerüst, Laternenkopf, Mülleimer, Busch, Fässer …). Fehlt ein Eintrag, steht dort ein eingefärbter Quader |
+| World | `House Blueprints` | Begehbare Häuser: Blueprints aus Static-Mesh-Teilen, Box-Komponenten gelten als Treppenrampen. Die Stadt zeichnet die Teile instanziert, Türblätter lässt sie weg. Leer = Häuser als Quader |
 | World | `Container Meshes`, `Build Piece Meshes` | Modelle für Kisten, Müllcontainer usw. und für Barrikaden, Wände, Spikes und Sandsäcke |
 | World | `Workbench Mesh` | Modell der Werkbank (leer = Platzhalter-Tisch mit Schraubstock und Werkzeugwand) |
 | World | `Turret Gun Mesh`, `Turret Ammo Mesh`, `Turret Fire Sound`, `Deploy Sound`, `Explosive Barrel Mesh` | MG und Munitionskiste des Geschützturms, sein Schuss-Sound, Sound beim Aufstellen, Modell der explosiven Fässer |
@@ -293,13 +306,17 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Waffen | AssaultRifle, SMG, Shotgun, Pistol, Mk11 (Sniper) mit MetaSound-Schüssen und Magazin-Sounds | FPS Multiplayer Template 6 (`/Game/FPS`) |
 | Waffen | KA5c (KA-5C), KA5c_G203 (KA-5C GL), KA Val, SMG90 (SMG-90, mit eingebautem Red Dot), SMG11, Shot12 (Shot-12), Shot12_Folded (Shot-12 Slug), 1911 (M45A1) | FPS Weapon Pack Vol 2 (`/Game/FPSWeaponPackVol2/Weapons`) |
 | Granaten / Effekte | `SM_FragGrenade`, `NS_Grenade_Explosion`, Wurf-, Abprall- und Explosions-Sounds, `SC_PickUp_Cue` | FPS Multiplayer Template 6 |
-| Gebäude | Warehouse, Tower, Tower_01, Tower_03, Background_Building_01 | FPS Multiplayer Template 6 |
+| Gebäude | Tower, Tower_01, Tower_03, Background_Building_01 (Innenstadt) | FPS Multiplayer Template 6 |
+| Häuser | `BP_Building_01` bis `_03` (begehbar, zwei Etagen) | FPS Multiplayer Template 6 (`/Game/FPS/Environment/Meshes/Building_0x`) |
+| Requisiten | Warehouse, Container_3, Jersey_Barrier_1, Crane, Scaffold_03, ConcreteMixer, CableRoll, PalletPile, Planks, WatterTank, Antenna, ElectircBox, TrashCan, Tyre, Bush, Lights_04, FlagStand, BigBox, Box, Barrel, PlasticBarrel, DestroyedBarrel, Couch, JerryCan, Missile | FPS Multiplayer Template 6 |
 | Container / Bauteile | LargeBox, Dumpster, Medkit, AmmoBox / Container (Metallwand), Jersey Barrier (Sandsäcke), Claymore | FPS Multiplayer Template 6 |
 | Geschützturm / Fässer | `SKM_MachineGun_03` auf einem Dreibein mit `SM_Ammo_Box`, `SM_ExplosiveBarrel`, Claymore-Sound | FPS Multiplayer Template 6 |
 | M249 LMG | MachineGun mit FPP-Set MG | FPS Multiplayer Template 6 (`/Game/FPS/Animations/FPP/MG`) |
 | Anbauteile / Lackierungen | RedDot, PrismScope, SniperScope, Suppressor, Laser / MI_Skin_01–03 | FPS Multiplayer Template 6 |
 | Autowracks | `SM_SportsCar`, `SM_Offroad_Body` (Karosserie ohne Räder) | UE-Fahrzeug-Template (`/Game/Vehicles`) |
 | Platzhalter | Werkbank, Holzbarrikade, Stachelfalle, Rucksack, Kofferraum | Formen aus der Engine, es gibt keine passenden Assets |
+
+Die Stadt zeichnet Gebäude, Requisiten und Hausteile als instanzierte Meshes. Deren Materialien brauchen dafür das Usage-Flag *Instanced Static Meshes*, das `Scripts/SetupAssets.py` in Schritt 2 für alle Modelle in `/Game/FPS/Environment/Meshes` setzt (Engine-Materialien bleiben unangetastet).
 
 Die Vol-2-Waffen haben keine Sockets für Visier, Mündung und Anbauteile. `Scripts/SetupAssets.py` legt sie in Schritt 3 an (über `UDHEditorLibrary::SetMeshSocket`, das Werte im Mesh-Raum in den gedrehten Wurzelknochen `b_gun_Root` umrechnet). Die Modelle zeigen entlang +Y.
 

@@ -15,6 +15,8 @@
 
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "TimerManager.h"
 
 ADHGameMode::ADHGameMode()
@@ -39,7 +41,14 @@ void ADHGameMode::StartPlay()
 	City = GetWorld()->SpawnActor<ADHCityGenerator>(ADHCityGenerator::StaticClass(), FTransform::Identity, Params);
 	if (City)
 	{
-		const int32 Seed = CitySeed != 0 ? CitySeed : FMath::RandRange(1, 999999);
+		// "-CitySeed=1234" on the command line replays a city (testing, bug reports)
+		int32 Seed = CitySeed;
+		FParse::Value(FCommandLine::Get(), TEXT("CitySeed="), Seed);
+		if (Seed == 0)
+		{
+			Seed = FMath::RandRange(1, 999999);
+		}
+		UE_LOG(LogTemp, Log, TEXT("City seed %d"), Seed);
 		City->ServerGenerate(Seed);
 		if (Director)
 		{

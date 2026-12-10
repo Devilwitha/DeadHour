@@ -33,6 +33,13 @@ INSTANCED = [
     "/Game/FPS/Environment/Meshes/SM_Jersey_Barrier_1",
     "/Game/Vehicles/SportsCar/SM_SportsCar", "/Game/Vehicles/OffroadCar/SM_Offroad_Body",
 ]
+# the city's props and the parts of the walk-in houses: every model in the template's environment folder
+ENV_FOLDER = "/Game/FPS/Environment/Meshes"
+if unreal.EditorAssetLibrary.does_directory_exist(ENV_FOLDER):
+    for asset in unreal.EditorAssetLibrary.list_assets(ENV_FOLDER, recursive=True, include_folder=False):
+        path = asset.split(".")[0]
+        if path not in INSTANCED and isinstance(unreal.load_asset(path), unreal.StaticMesh):
+            INSTANCED.append(path)
 bases = {}
 for path in INSTANCED:
     if not exists(path):
@@ -42,7 +49,9 @@ for path in INSTANCED:
         mi = slot.get_editor_property("material_interface")
         if mi:
             base = mi.get_base_material()
-            bases[base.get_path_name()] = base
+            # engine materials are left alone (never write into the engine install; its default material handles every usage)
+            if not base.get_path_name().startswith("/Engine/"):
+                bases[base.get_path_name()] = base
 for path, base in bases.items():
     if not base.get_editor_property("used_with_instanced_static_meshes"):
         base.set_editor_property("used_with_instanced_static_meshes", True)
