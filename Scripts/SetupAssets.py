@@ -568,6 +568,9 @@ if all(exists(p) for p in SURF_TEX.values()):
         "Hospital":  ("grunge", "conc_wall", "grunge_n", 350.0, 0.2, 0.37, 2500.0, 0.25, (1.15, 1.15, 1.12), 0.85, 0.6),
         # painted concrete of the template houses, towers and the skyline (Material Swaps)
         "Facade":    ("conc_wall", "grunge", "conc_wall_n", 300.0, 0.3, 0.45, 2500.0, 0.35, (1.0, 0.95, 0.86), 0.88, 0.6),
+        # khaki concrete of the military base walls, weathered red paint of the gas station trim and signs
+        "Military":  ("conc_wall", "grunge", "conc_wall_n", 300.0, 0.35, 0.4, 2500.0, 0.35, (0.82, 0.74, 0.52), 0.9, 0.7),
+        "PaintRed":  ("grunge", "conc_wall", "grunge_n", 250.0, 0.2, 0.5, 2000.0, 0.25, (1.1, 0.16, 0.12), 0.6, 0.5),
         "Floor":     ("tiles", "tiles", "tiles_n", 160.0, 0.0, 1.0, 2000.0, 0.25, (0.85, 0.83, 0.80), 0.7, 0.8),
     }
     # existing instances are brought up to date, so tuning a row here and running the script again applies it
