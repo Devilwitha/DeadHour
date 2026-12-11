@@ -897,25 +897,45 @@ void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S0)
 
 FName ADHHUD::HitTestTouchButton(const FVector2D& ScreenPos) const
 {
-	for (const TArray<FDHTouchButton>* List : { &EditorButtons, &TouchButtons })
+	// panels (weapon editor, inventory, map): exact boxes, first one wins
+	for (const FDHTouchButton& B : EditorButtons)
 	{
-		for (const FDHTouchButton& B : *List)
+		if (FMath::Abs(ScreenPos.X - B.Center.X) <= B.Extent.X && FMath::Abs(ScreenPos.Y - B.Center.Y) <= B.Extent.Y)
 		{
-			if (B.Extent.IsZero())
-			{
-				// round buttons: a little larger than drawn, thumbs are not precise
-				if (FVector2D::DistSquared(ScreenPos, B.Center) <= FMath::Square(B.Radius * 1.1f))
-				{
-					return B.Action;
-				}
-			}
-			else if (FMath::Abs(ScreenPos.X - B.Center.X) <= B.Extent.X && FMath::Abs(ScreenPos.Y - B.Center.Y) <= B.Extent.Y)
-			{
-				return B.Action;
-			}
+			return B.Action;
 		}
 	}
-	return NAME_None;
+	// play buttons: the one the thumb is closest to, measured in its own size. Round ones also take a near miss
+	// (a quarter larger than drawn): a thumb that lands just off JUMP or MELEE should not turn the camera instead
+	FName Best;
+	float BestScore = TNumericLimits<float>::Max();
+	for (const FDHTouchButton& B : TouchButtons)
+	{
+		float Score;
+		if (B.Extent.IsZero())
+		{
+			Score = FVector2D::Distance(ScreenPos, B.Center) / FMath::Max(B.Radius, 1.f);
+			if (Score > 1.25f)
+			{
+				continue;
+			}
+		}
+		else
+		{
+			Score = FMath::Max(FMath::Abs(ScreenPos.X - B.Center.X) / FMath::Max(B.Extent.X, 1.f),
+				FMath::Abs(ScreenPos.Y - B.Center.Y) / FMath::Max(B.Extent.Y, 1.f));
+			if (Score > 1.f)
+			{
+				continue;
+			}
+		}
+		if (Score < BestScore)
+		{
+			BestScore = Score;
+			Best = B.Action;
+		}
+	}
+	return Best;
 }
 
 void ADHHUD::AddEditorButton(FName Action, float X, float Y, float BW, float BH)

@@ -115,6 +115,7 @@ void ADHPlayerController::OnTouchPressed(ETouchIndex::Type FingerIndex, FVector 
 	if (!Action.IsNone())
 	{
 		ActiveTouches.Add((int32)FingerIndex, Action);
+		TouchDownFrames.Add((int32)FingerIndex, GFrameCounter);
 		DispatchTouchAction(Action, true);
 		// the finger on FIRE also turns the camera, like in mobile shooters
 		if (Action == TEXT("Fire") && LookFinger < 0)
@@ -160,15 +161,41 @@ void ADHPlayerController::OnTouchReleased(ETouchIndex::Type FingerIndex, FVector
 	FName Action;
 	if (ActiveTouches.RemoveAndCopyValue((int32)FingerIndex, Action))
 	{
-		DispatchTouchAction(Action, false);
+		uint64 DownFrame = 0;
+		TouchDownFrames.RemoveAndCopyValue((int32)FingerIndex, DownFrame);
+		if (DownFrame == GFrameCounter)
+		{
+			// a quick tap at a low frame rate: press and release came in together. Let go next frame,
+			// or the press never reaches the game (a jump is cancelled before the character moves)
+			DeferredReleases.Add(Action);
+		}
+		else
+		{
+			DispatchTouchAction(Action, false);
+		}
+	}
+}
+
+void ADHPlayerController::FlushDeferredReleases()
+{
+	if (DeferredReleases.Num() > 0)
+	{
+		const TArray<FName> Releases = MoveTemp(DeferredReleases);
+		DeferredReleases.Reset();
+		for (const FName& Action : Releases)
+		{
+			DispatchTouchAction(Action, false);
+		}
 	}
 }
 
 void ADHPlayerController::ReleaseTouches()
 {
+	FlushDeferredReleases();
 	TArray<FName> Held;
 	ActiveTouches.GenerateValueArray(Held);
 	ActiveTouches.Reset();
+	TouchDownFrames.Reset();
 	LookFinger = -1;
 	for (const FName& Action : Held)
 	{
@@ -240,9 +267,25 @@ void ADHPlayerController::TickAutoSprint(float DeltaTime)
 	if (!Char || Char->bDead || !FDHUserSettings::Get().bAutoSprint || Menu.IsValid())
 	{
 		AutoSprintHold = 0.f;
+		bAutoSprintWasOn = false;
 		return;
 	}
-	if (Char->GetForwardInput() > 0.92f && !Char->bSprinting && !Char->bAiming && !Char->IsScoped() && !Char->IsBuildMode())
+	const float Forward = Char->GetForwardInput();
+	// FIRE, NADE and MELEE stop a sprint; it comes back once you stop fighting.
+	// Crouch / slide and ADS hold it off while they last (crouch is only wished for until the character moves).
+	const bool bFighting = IsTouchActionHeld(TEXT("Fire")) || GetWorld()->GetTimeSeconds() - LastCombatTouchTime < 0.6f;
+	const bool bHeldOff = Char->bIsCrouched || Char->GetCharacterMovement()->bWantsToCrouch || Char->bAiming || Char->IsScoped();
+	if (Forward < 0.5f)
+	{
+		bAutoSprintArmed = true; // the stick eased off: the next full push sprints again
+	}
+	else if (bAutoSprintWasOn && !Char->bSprinting && !bFighting && !bHeldOff)
+	{
+		// the RUN button or running out of breath ended the sprint: leave it until the stick eases off
+		bAutoSprintArmed = false;
+	}
+	bAutoSprintWasOn = Char->bSprinting;
+	if (bAutoSprintArmed && !bFighting && !bHeldOff && Forward > 0.92f && !Char->bSprinting && !Char->IsBuildMode() && !Char->IsPanelOpen())
 	{
 		AutoSprintHold += DeltaTime;
 		if (AutoSprintHold > 0.3f)
@@ -273,6 +316,10 @@ void ADHPlayerController::DispatchTouchAction(FName Action, bool bPressed)
 	{
 		if (bPressed) Char->HandleScreenButton(Action); // inventory / map screen
 		return;
+	}
+	if (Action == TEXT("Fire") || Action == TEXT("Grenade") || Action == TEXT("Melee"))
+	{
+		LastCombatTouchTime = GetWorld()->GetTimeSeconds(); // auto sprint waits
 	}
 	if (Action == TEXT("Fire"))        { bPressed ? Char->FirePressed() : Char->FireReleased(); return; }
 	if (Action == TEXT("Jump"))        { bPressed ? Char->JumpPressed() : Char->JumpReleased(); return; }
@@ -358,6 +405,7 @@ void ADHPlayerController::ClientDamaged_Implementation(float Amount, FVector_Net
 
 void ADHPlayerController::PlayerTick(float DeltaTime)
 {
+	FlushDeferredReleases(); // last frame's quick taps, before this frame's input
 	Super::PlayerTick(DeltaTime);
 	if (bShowTouch && IsLocalController())
 	{
@@ -1668,6 +1716,54 @@ void ADHPlayerController::RunClientTest()
 				PushMessage(FString::Printf(TEXT("touchsim: yaw %.0f -> %.0f, mag %d -> %d"), Yaw0, GetControlRotation().Yaw, Mag0, Char->CurrentMag()), FLinearColor(0.4f, 1.f, 1.f));
 			}
 		}, 2.6f, false);
+	}
+	if (Spec.Contains(TEXT("tapsim")))
+	{
+		// quick taps through the touch path, press and release in one frame (a phone at a low frame rate),
+		// with the move stick pushed all the way forward so auto sprint is on
+		int32 VX = 0, VY = 0;
+		GetViewportSize(VX, VY);
+		const FInputDeviceId Device = FInputDeviceId::CreateFromInternalId(0);
+		const float U = VY / 1080.f * FDHUserSettings::Get().ButtonScale;
+		const FVector2D FireAt(VX - 250.f * U, VY - 300.f * U);
+		const FVector2D JumpMiss(VX - 95.f * U - 60.f * 1.18f * U, VY - 150.f * U); // just left of JUMP
+		const FVector2D CrouchAt(VX - 430.f * U, VY - 130.f * U);
+		TWeakObjectPtr<ADHCharacter> WeakChar(Char);
+		auto Tap = [this, Device](ETouchIndex::Type Finger, FVector2D At)
+		{
+			const FTouchId Id(Device, Finger);
+			InputTouch(Id, ETouchType::Began, At, 1.f, FPlatformTime::Cycles64());
+			InputTouch(Id, ETouchType::Ended, At, 1.f, FPlatformTime::Cycles64());
+		};
+		auto Report = [WeakChar](const TCHAR* Label)
+		{
+			if (ADHCharacter* C = WeakChar.Get())
+			{
+				UE_LOG(LogTemp, Log, TEXT("DHTest tapsim %s: mag %d sprint %d crouch %d falling %d"), Label, C->CurrentMag(), C->bSprinting ? 1 : 0,
+					C->bIsCrouched ? 1 : 0, C->GetCharacterMovement()->IsFalling() ? 1 : 0);
+			}
+		};
+		auto At = [this](float Time, TFunction<void()> Fn)
+		{
+			FTimerHandle H;
+			GetWorldTimerManager().SetTimer(H, [Fn]() { Fn(); }, Time, false);
+		};
+		// the stick, as the on-screen joystick sends it: all the time, until 6 s
+		for (int32 i = 0; i < 300; ++i)
+		{
+			const float Value = i < 299 ? 1.f : 0.f;
+			At(0.02f * (i + 1), [this, Device, Value]() { InputKey(FInputKeyEventArgs(nullptr, Device, EKeys::Gamepad_LeftY, Value, 0.02f, 1, FPlatformTime::Cycles64())); });
+		}
+		At(1.0f, [Report]() { Report(TEXT("stick forward")); });
+		At(1.1f, [Tap, FireAt]() { Tap(ETouchIndex::Touch3, FireAt); });
+		At(1.6f, [Report]() { Report(TEXT("after a quick FIRE tap")); });
+		At(2.6f, [Report]() { Report(TEXT("1 s later")); });
+		At(2.7f, [Tap, CrouchAt]() { Tap(ETouchIndex::Touch3, CrouchAt); });
+		At(3.6f, [Report]() { Report(TEXT("0.9 s after CROUCH")); });
+		At(3.7f, [Tap, CrouchAt]() { Tap(ETouchIndex::Touch3, CrouchAt); });
+		At(4.6f, [Report]() { Report(TEXT("0.9 s after standing up")); });
+		At(4.8f, [Tap, JumpMiss]() { Tap(ETouchIndex::Touch3, JumpMiss); });
+		At(4.95f, [Report]() { Report(TEXT("just after a near miss on JUMP")); });
 	}
 	if (Spec.Contains(TEXT("shop")))
 	{

@@ -551,7 +551,7 @@ void ADHCharacter::SprintPressed()
 	if (bIsCrouched) UnCrouch();
 	bSprinting = true;
 	bAimToggled = false;
-	bTriggerHeld = false;
+	ReleaseTrigger();
 	if (bAiming)
 	{
 		bAiming = false;
@@ -822,23 +822,25 @@ void ADHCharacter::TickFire(float DeltaSeconds)
 	{
 		EndMeleeSwing();
 	}
-	if (bTriggerHeld && !bBuildMode && !bMeleeSwinging)
+	// a held trigger keeps firing; a tap fires once as soon as the gun is ready, even if the finger is already gone
+	if ((bTriggerHeld || Now < ShotPendingUntil) && !bBuildMode && !bMeleeSwinging)
 	{
 		const bool bSprintOut = (Now - SprintEndTime) < 0.12f;
 		if (!bSprinting && !bSprintOut && !bReloading && W.Id != EDHWeaponId::None)
 		{
 			if (MagAmmo[ActiveSlot] <= 0)
 			{
-				bTriggerHeld = false;
+				ReleaseTrigger();
 				ReloadPressed();
 			}
 			else if (Now - LastFireTime >= 60.f / W.RPM)
 			{
 				LastFireTime = Now;
+				ShotPendingUntil = 0.f;
 				FireOnce();
 				if (!W.bAutomatic)
 				{
-					bTriggerHeld = false;
+					ReleaseTrigger();
 				}
 			}
 		}
@@ -898,11 +900,13 @@ void ADHCharacter::FirePressed()
 		StopSprintInternal();
 	}
 	bTriggerHeld = true;
+	// out of a sprint the gun needs 0.12 s, and a phone may deliver press and release in one frame
+	ShotPendingUntil = GetWorld()->GetTimeSeconds() + 0.35f;
 }
 
 void ADHCharacter::FireReleased()
 {
-	bTriggerHeld = false;
+	bTriggerHeld = false; // a quick tap keeps its pending shot
 }
 
 void ADHCharacter::FireOnce()
@@ -1136,7 +1140,7 @@ void ADHCharacter::MeleePressed()
 		return;
 	}
 	LastMeleeTime = Now;
-	bTriggerHeld = false;
+	ReleaseTrigger();
 	if (Def.Item != EDHItem::None)
 	{
 		StartMeleeSwing(Def);
@@ -1847,7 +1851,7 @@ void ADHCharacter::ReloadPressed()
 		return;
 	}
 	ReloadStartTime = GetWorld()->GetTimeSeconds();
-	bTriggerHeld = false;
+	ReleaseTrigger();
 	PlayWeaponSound(true);
 	ServerReload();
 }
@@ -2289,7 +2293,7 @@ void ADHCharacter::OpenWeaponEditor()
 		AimReleased();
 	}
 	StopSprintInternal();
-	bTriggerHeld = false;
+	ReleaseTrigger();
 	bEditorOpen = true;
 	bNavHeldX = bNavHeldY = true; // ignore the stick until it is released once
 	PreviewMods = GetInstalledMods();
@@ -2397,7 +2401,7 @@ void ADHCharacter::OpenScreen(EDHScreen Page)
 		AimReleased();
 	}
 	StopSprintInternal();
-	bTriggerHeld = false;
+	ReleaseTrigger();
 	const bool bWasOpen = Screen != EDHScreen::None;
 	Screen = Page;
 	LastScreen = Page;
@@ -2937,7 +2941,7 @@ void ADHCharacter::ToggleBuildMode()
 		return;
 	}
 	bBuildMode = !bBuildMode;
-	bTriggerHeld = false;
+	ReleaseTrigger();
 	BuildGhost->SetHiddenInGame(!bBuildMode);
 	if (bBuildMode && bAiming)
 	{
@@ -3453,7 +3457,7 @@ void ADHCharacter::ThrowGrenade()
 			return;
 		}
 		LastGrenadeTime = Now + 0.4f;
-		bTriggerHeld = false;
+		ReleaseTrigger();
 		StopSprintInternal();
 		AddLook(FMath::FRandRange(-0.4f, 0.4f), 2.6f);
 		KickBack = 12.f;
@@ -3476,7 +3480,7 @@ void ADHCharacter::ThrowGrenade()
 	}
 	LastGrenadeTime = Now;
 	ThrowAnim = 1.f;
-	bTriggerHeld = false;
+	ReleaseTrigger();
 	StopSprintInternal();
 	ServerThrowGrenade(Camera->GetComponentLocation(), Camera->GetForwardVector(), Throwable);
 }
@@ -3579,7 +3583,7 @@ void ADHCharacter::PerksPressed()
 	{
 		CloseWeaponEditor();
 		CloseScreen();
-		bTriggerHeld = false;
+		ReleaseTrigger();
 		PC->OpenMenu(EDHMenuPage::Perks);
 	}
 	else
@@ -3607,6 +3611,6 @@ void ADHCharacter::OpenShop()
 		AimReleased();
 	}
 	StopSprintInternal();
-	bTriggerHeld = false;
+	ReleaseTrigger();
 	PC->OpenMenu(EDHMenuPage::Shop);
 }

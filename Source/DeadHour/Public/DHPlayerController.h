@@ -125,16 +125,27 @@ protected:
 	void DispatchTouchAction(FName Action, bool bPressed);
 	/** Lets go of every finger (menus take over the screen). */
 	void ReleaseTouches();
+	/** Releases the buttons of last frame's quick taps. */
+	void FlushDeferredReleases();
 	/** Move stick bottom left; rebuilt when the screen size or the button size changes. */
 	void UpdateTouchInterface();
 	/** Touch: start sprinting when the move stick is pushed all the way forward. */
 	void TickAutoSprint(float DeltaTime);
 
 	TMap<int32, FName> ActiveTouches;
+	/** Frame each finger went down on its button. */
+	TMap<int32, uint64> TouchDownFrames;
+	/** Buttons let go in the frame they were pressed: released next frame, so the press reaches the game (jump, trigger). */
+	TArray<FName> DeferredReleases;
 	/** Finger that turns the camera: a swipe on the right side, or the finger on FIRE. */
 	int32 LookFinger = -1;
 	FVector2D LookLast = FVector2D::ZeroVector;
 	float AutoSprintHold = 0.f;
+	/** Auto sprint may start: cleared when something else ends a sprint with the stick still forward, set again when the stick eases off. */
+	bool bAutoSprintArmed = true;
+	bool bAutoSprintWasOn = false;
+	/** Time of the last FIRE, NADE or MELEE touch: auto sprint waits while you fight. */
+	float LastCombatTouchTime = -100.f;
 	UPROPERTY() TObjectPtr<UTouchInterface> TouchStick;
 	FIntPoint TouchStickViewport = FIntPoint::ZeroValue;
 	float TouchStickScale = 0.f;

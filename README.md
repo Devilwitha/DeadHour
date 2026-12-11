@@ -283,9 +283,9 @@ Zombies, die keinen Spieler sehen, greifen Hirsche, Banditen und Plünderer in i
 **Minimap:** Oben rechts (auf dem Handy unter der Waffenanzeige) zeigt sie 45 m um dich herum und dreht sich mit deiner Blickrichtung, **N** markiert Norden. Rote Punkte sind Zombies. Der nächste Händler und der Abwurf bleiben am Rand stehen, wenn sie weiter weg sind. Darunter steht, in welchem Feld und Viertel du gerade bist. Im Sniper-Scope wird sie ausgeblendet.
 
 **Android (Touch):**
-- **Laufen:** Der Daumen irgendwo links unten greift den Lauf-Stick. Schiebst du ihn ganz nach vorne, sprintest du automatisch. **RUN** schaltet den Sprint auch von Hand um, im Sniper-Scope hältst du damit den Atem an.
+- **Laufen:** Der Daumen irgendwo links unten greift den Lauf-Stick. Schiebst du ihn ganz nach vorne, sprintest du automatisch. FIRE, NADE und MELEE unterbrechen den Sprint, er setzt kurz nach dem Kampf wieder ein. Ducken, Slide und ADS halten ihn an, solange sie dauern. Beendest du den Sprint mit **RUN** oder geht dir die Puste aus, sprintest du erst wieder, wenn du den Stick kurz zurücknimmst. **RUN** schaltet den Sprint auch von Hand um, im Sniper-Scope hältst du damit den Atem an.
 - **Umsehen:** Wische irgendwo auf der rechten Bildschirmhälfte. Auch der Finger auf **FIRE** dreht die Kamera, so kannst du schießen und gleichzeitig zielen.
-- **Rechter Daumen:** FIRE (im Baumodus PLACE), ADS (umschalten), RELOAD, JUMP, CROUCH (beim Sprinten SLIDE), MELEE, NADE, SWAP und USE (leuchtet, wenn du vor einer Kiste, dem Händler, der Werkbank oder einem Turm stehst). Im Baumodus kommen NEXT und ROT dazu.
+- **Rechter Daumen:** FIRE (im Baumodus PLACE), ADS (umschalten), RELOAD, JUMP, CROUCH (beim Sprinten SLIDE), MELEE, NADE, SWAP und USE (leuchtet, wenn du vor einer Kiste, dem Händler, der Werkbank oder einem Turm stehst). Im Baumodus kommen NEXT und ROT dazu. Ein kurzer Tipp auf FIRE gibt immer einen Schuss ab, auch aus dem Sprint und wenn das Handy Drücken und Loslassen im selben Frame meldet. Ein Daumen knapp neben einem runden Button (bis ein Viertel größer als gezeichnet) trifft den nächstgelegenen, statt die Kamera zu drehen.
 - **Item-Leiste unten:** HEAL, EAT, DRINK, CURE (bei Infektion), LIGHT, BUILD, SPARE (Ersatzwaffe), BAG (Inventar), READY und PERK, jeweils mit der Anzahl, die du noch hast. Ein Button leuchtet, wenn er gerade gebraucht wird (Blutung, Hunger, leeres Magazin).
 - **Pause:** Der Button **II** oben rechts oder die Zurück-Taste von Android.
 - **Zielhilfe** (abschaltbar): Über einem Zombie wird das Fadenkreuz langsamer. Beim Zielen über Kimme und Korn springt es auf den Kopf, beim Schießen folgt es dem Ziel leicht.
@@ -329,6 +329,7 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 | `swing51`, `meleehold3` (beliebige Zahl) | Schlägt 5,1 s nach Beginn des Schritts zu / hält den Schlag 0,3 s nach Beginn an (zum Ausrichten des Griffs) |
 | `settings`, `scroll400` | Öffnet die Einstellungen, auf Wunsch um 400 Einheiten nach unten gescrollt |
 | `touchsim` | Simuliert Finger über den normalen Touch-Weg: wischt nach rechts, hält dann eine Sekunde FIRE und meldet Drehung und Schüsse |
+| `tapsim` | Schiebt den Lauf-Stick nach vorne (Auto-Sprint) und tippt dann FIRE, zweimal CROUCH und knapp neben JUMP, jeweils Drücken und Loslassen im selben Frame. Loggt Magazin, Sprint, Ducken und Sprung (`DHTest tapsim`) |
 | `deploy` | 3 Claymores und 2 Geschütztürme ins Inventar, dazu ein Turm, eine Claymore und zwei Fässer vor dir |
 | `day6` (beliebige Zahl) | Setzt die Nacht, z. B. für Boss-Nächte |
 | `pitch10` (beliebige Zahl) | Neigt die Kamera um so viele Grad nach unten |

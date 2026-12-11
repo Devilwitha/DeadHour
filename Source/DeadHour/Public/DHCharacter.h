@@ -348,6 +348,10 @@ protected:
 private:
 	// local-only gunplay state
 	bool bTriggerHeld = false;
+	/** A tap on the trigger fires one shot until then, even when the finger is gone before the gun is ready (sprint-out, fire rate). */
+	float ShotPendingUntil = 0.f;
+	/** Lets go of the trigger and drops a pending tap shot. */
+	void ReleaseTrigger() { bTriggerHeld = false; ShotPendingUntil = 0.f; }
 	bool bAimToggled = false;
 	float LastFireTime = -100.f;
 	float ServerLastFireTime = -100.f;
