@@ -142,6 +142,8 @@ void FDHUserSettings::Load()
 	GConfig->GetFloat(Section, TEXT("HudScale"), HudScale, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("ShowFps"), bShowFps, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("Tips"), bTips, GGameUserSettingsIni);
+	GConfig->GetInt(Section, TEXT("Difficulty"), Difficulty, GGameUserSettingsIni);
+	Difficulty = FMath::Clamp(Difficulty, 0, 3);
 	GConfig->GetInt(Section, TEXT("TipsSeen"), TipsSeen, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("GfxView"), GfxView, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("GfxShadow"), GfxShadow, GGameUserSettingsIni);
@@ -184,6 +186,7 @@ void FDHUserSettings::Save() const
 	GConfig->SetFloat(Section, TEXT("HudScale"), HudScale, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("ShowFps"), bShowFps, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("Tips"), bTips, GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("Difficulty"), Difficulty, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("TipsSeen"), TipsSeen, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("GfxView"), GfxView, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("GfxShadow"), GfxShadow, GGameUserSettingsIni);
@@ -318,6 +321,28 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		AddFocus(EDHMenuPage::Main, LastFocusable);
 		MainButtons->AddSlot().AutoHeight().Padding(0, 6)[SoloButton];
 	}
+	// difficulty of a new run (tap to change): the city behind the menu takes it right away
+	MainButtons->AddSlot().AutoHeight().Padding(0, 6, 0, 0)[MakeButton(
+		TAttribute<FText>::CreateLambda([]() { return FText::Format(LOCTEXT("Diff", "SCHWIERIGKEIT: {0}"), DHMenuText::Difficulty(FDHUserSettings::Get().Difficulty)); }),
+		FOnClicked::CreateLambda([this]()
+		{
+			Click();
+			FDHUserSettings& Settings = FDHUserSettings::Get();
+			Settings.Difficulty = (Settings.Difficulty + 1) % 4;
+			Settings.Save();
+			if (Owner.IsValid())
+			{
+				Owner->MenuSetDifficulty(Settings.Difficulty);
+			}
+			return FReply::Handled();
+		}))];
+	MainButtons->AddSlot().AutoHeight().Padding(16, 3, 0, 6)
+	[
+		SNew(STextBlock)
+		.Text_Lambda([]() { return DHMenuText::DifficultyInfo(FDHUserSettings::Get().Difficulty); })
+		.Font(Font(12, false))
+		.ColorAndOpacity(FLinearColor(0.75f, 0.75f, 0.75f))
+	];
 	MainButtons->AddSlot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Host", "SERVER HOSTEN (LAN)"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuHost(); return FReply::Handled(); }))];
 	MainButtons->AddSlot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Join", "SERVER BEITRETEN"), FOnClicked::CreateLambda([this]() { Click(); ShowPage(EDHMenuPage::Join); return FReply::Handled(); }))];
 	MainButtons->AddSlot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Settings", "EINSTELLUNGEN"), FOnClicked::CreateLambda([this]() { Click(); SettingsReturn = EDHMenuPage::Main; ShowPage(EDHMenuPage::Settings); return FReply::Handled(); }))];
@@ -1094,8 +1119,8 @@ FText SDHMenu::GameOverStats() const
 		return FText::GetEmpty();
 	}
 	return FText::FromString(FString::Printf(
-		TEXT("Nacht erreicht:   %d\nNaechte ueberlebt:   %d\nInfizierte getoetet:   %d   (%d Kopfschuesse)\nBosse erlegt:   %d\nLevel:   %d\nPunkte:   %d"),
-		GS ? GS->DayNumber : 1, PS->NightsSurvived, PS->ZombieKills, PS->Headshots, PS->BossKills, PS->Level, PS->TotalScore));
+		TEXT("Schwierigkeit:   %s\nNacht erreicht:   %d\nNaechte ueberlebt:   %d\nInfizierte getoetet:   %d   (%d Kopfschuesse)\nBosse erlegt:   %d\nLevel:   %d\nPunkte:   %d"),
+		*DHMenuText::Difficulty(GS ? (int32)GS->Difficulty : 1).ToString(), GS ? GS->DayNumber : 1, PS->NightsSurvived, PS->ZombieKills, PS->Headshots, PS->BossKills, PS->Level, PS->TotalScore));
 }
 
 FText SDHMenu::GameOverRecord() const
@@ -1112,6 +1137,28 @@ FText SDHMenu::GameOverRecord() const
 		return LOCTEXT("NewBest", "NEUER REKORD!");
 	}
 	return FText::Format(LOCTEXT("OldBest", "Rekord: Nacht {0}  -  {1} Punkte"), Owner->PrevBestNight, Owner->PrevBestScore);
+}
+
+FText DHMenuText::Difficulty(int32 Level)
+{
+	switch (Level)
+	{
+	case 0:  return LOCTEXT("DiffEasy", "LEICHT");
+	case 2:  return LOCTEXT("DiffHard", "SCHWER");
+	case 3:  return LOCTEXT("DiffNightmare", "ALBTRAUM");
+	default: return LOCTEXT("DiffNormal", "NORMAL");
+	}
+}
+
+FText DHMenuText::DifficultyInfo(int32 Level)
+{
+	switch (Level)
+	{
+	case 0:  return LOCTEXT("DiffEasyInfo", "Weniger und schwaechere Zombies, langsamer Hunger. Punkte x0,5");
+	case 2:  return LOCTEXT("DiffHardInfo", "Mehr Zombies, zaeher und haerter. Punkte x1,5");
+	case 3:  return LOCTEXT("DiffNightmareInfo", "Riesige Horden, jeder Fehler kostet. Punkte x2");
+	default: return LOCTEXT("DiffNormalInfo", "So ist Dead Hour gedacht.");
+	}
 }
 
 void SDHMenu::Click() const

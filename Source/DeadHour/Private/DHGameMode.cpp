@@ -14,6 +14,8 @@
 #include "DHBarrel.h"
 #include "DHBuildable.h"
 #include "DHSaveGame.h"
+#include "DHMenu.h"
+#include "DHZombie.h"
 
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
@@ -93,6 +95,13 @@ void ADHGameMode::StartPlay()
 			GS->NightEvent = Loaded->NightEvent;
 			LastEvent = Loaded->NightEvent;
 		}
+		// difficulty: the saved run's, else what the player picked in the menu (the host's on a server);
+		// test runs play Normal unless -DHDiff=0..3
+		const bool bTesting = FCString::Stristr(FCommandLine::Get(), TEXT("DHSeq=")) || FCString::Stristr(FCommandLine::Get(), TEXT("DHTest="));
+		int32 Diff = Loaded ? (int32)Loaded->Difficulty : (GetNetMode() != NM_DedicatedServer && !bTesting) ? FDHUserSettings::Get().Difficulty : 1;
+		FParse::Value(FCommandLine::Get(), TEXT("DHDiff="), Diff);
+		GS->Difficulty = (EDHDifficulty)FMath::Clamp(Diff, 0, 3);
+		UE_LOG(LogTemp, Log, TEXT("Difficulty %d"), (int32)GS->Difficulty);
 	}
 	// a clear sky to start with; test runs keep it (their tokens set the weather)
 	SetWeather(Loaded ? Loaded->Weather : EDHWeather::Clear, true);
@@ -169,6 +178,23 @@ bool ADHGameMode::CanSaveRun() const
 	const ADHCharacter* Char = PC ? Cast<ADHCharacter>(PC->GetPawn()) : nullptr;
 	// over the main menu the run has not started (the saved one must not be overwritten by a fresh city)
 	return Char && !Char->bDead && !PC->IsMainMenuOpen();
+}
+
+void ADHGameMode::SetDifficulty(EDHDifficulty NewDifficulty)
+{
+	ADHGameState* GS = GetGameState<ADHGameState>();
+	if (!GS || Loaded || GS->Difficulty == NewDifficulty)
+	{
+		return;
+	}
+	const FDHDifficultyDef& Old = DHData::GetDifficulty(GS->Difficulty);
+	const FDHDifficultyDef& New = DHData::GetDifficulty(NewDifficulty);
+	GS->Difficulty = NewDifficulty;
+	for (TActorIterator<ADHZombie> It(GetWorld()); It; ++It)
+	{
+		It->ScaleStats(New.Health / Old.Health, New.Damage / Old.Damage);
+	}
+	UE_LOG(LogTemp, Log, TEXT("Difficulty %d"), (int32)NewDifficulty);
 }
 
 void ADHGameMode::SaveRun()

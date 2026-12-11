@@ -5,6 +5,7 @@
 #include "DHGameState.h"
 #include "DHInventoryComponent.h"
 #include "DHLootContainer.h"
+#include "DHMenu.h"
 #include "DHPlayerState.h"
 #include "DHSurvivalComponent.h"
 #include "DHWorkbench.h"
@@ -38,6 +39,7 @@ void UDHSaveGame::CaptureWorld(UWorld* World, const ADHCharacter* Char)
 		DayNumber = GS->DayNumber;
 		NightEvent = GS->NightEvent;
 		Weather = GS->Weather;
+		Difficulty = GS->Difficulty;
 	}
 	const ADHPlayerState* PS = Char->GetPlayerState<ADHPlayerState>();
 
@@ -286,5 +288,10 @@ FText UDHSaveGame::DescribeRun()
 	const int32 Minutes = FMath::FloorToInt(FMath::Fmod(Save->TimeOfDay, 24.f) * 60.f);
 	const FString Clock = FString::Printf(TEXT("%02d:%02d"), Minutes / 60, Minutes % 60);
 	const bool bNight = Save->TimeOfDay < 6.f;
-	return FText::FromString(FString::Printf(TEXT("%s %d  -  %s  -  $%d"), bNight ? TEXT("Nacht") : TEXT("Tag"), Save->DayNumber, *Clock, Save->Cash));
+	FString Info = FString::Printf(TEXT("%s %d  -  %s  -  $%d"), bNight ? TEXT("Nacht") : TEXT("Tag"), Save->DayNumber, *Clock, Save->Cash);
+	if (Save->Difficulty != EDHDifficulty::Normal)
+	{
+		Info += TEXT("  -  ") + DHMenuText::Difficulty((int32)Save->Difficulty).ToString();
+	}
+	return FText::FromString(Info);
 }

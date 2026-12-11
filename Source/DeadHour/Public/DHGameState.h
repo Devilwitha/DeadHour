@@ -37,6 +37,9 @@ public:
 	/** Players who want to skip ahead / living players. */
 	UPROPERTY(Replicated, BlueprintReadOnly) int32 ReadyCount = 0;
 	UPROPERTY(Replicated, BlueprintReadOnly) int32 LivingPlayers = 0;
+	UPROPERTY(Replicated, BlueprintReadOnly) EDHDifficulty Difficulty = EDHDifficulty::Normal;
+	/** The running game's difficulty factors (Normal without a game state). */
+	static const FDHDifficultyDef& DifficultyOf(const UObject* WorldContext);
 
 	bool IsNight() const { return TimeOfDay >= 19.5f || TimeOfDay < 5.5f; }
 	/** Weather: 0 dry .. 1 downpour (fills rain barrels and waters the planters). */

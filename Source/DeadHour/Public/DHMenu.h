@@ -8,6 +8,13 @@ class SWidgetSwitcher;
 class SEditableTextBox;
 class ADHPlayerState;
 
+namespace DHMenuText
+{
+	/** LEICHT, NORMAL, SCHWER, ALBTRAUM and a line on what each one changes. */
+	DEADHOUR_API FText Difficulty(int32 Level);
+	DEADHOUR_API FText DifficultyInfo(int32 Level);
+}
+
 namespace DHLoading
 {
 	/** The loading screen shown while a map and its city load (DeadHour.cpp). */
@@ -52,6 +59,8 @@ struct DEADHOUR_API FDHUserSettings
 	int32 FpsLimit = -1;
 	bool bVSync = false;
 	FString LastAddress = TEXT("127.0.0.1");
+	/** EDHDifficulty of the next new run (and of a hosted server). */
+	int32 Difficulty = 1;
 	/** Best solo run. */
 	int32 BestNight = 0;
 	int32 BestScore = 0;

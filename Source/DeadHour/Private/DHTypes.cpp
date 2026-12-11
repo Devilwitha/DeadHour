@@ -328,6 +328,16 @@ namespace DHData
 		return Names[FMath::Min<int32>(Tier, 3)];
 	}
 
+	const FDHDifficultyDef& GetDifficulty(EDHDifficulty Difficulty)
+	{
+		//                                       count  health damage drain  score
+		static const FDHDifficultyDef Defs[] = { { 0.7f, 0.75f, 0.6f,  0.7f, 0.5f },   // Easy
+		                                         { 1.f,  1.f,   1.f,   1.f,  1.f },    // Normal
+		                                         { 1.3f, 1.2f,  1.35f, 1.2f, 1.5f },   // Hard
+		                                         { 1.6f, 1.45f, 1.75f, 1.4f, 2.f } };  // Nightmare
+		return Defs[FMath::Clamp((int32)Difficulty, 0, (int32)EDHDifficulty::MAX - 1)];
+	}
+
 	const FDHModDef& GetMod(EDHMod Mod)
 	{
 		return GMods[FMath::Clamp((int32)Mod, 0, (int32)EDHMod::MAX - 1)];

@@ -28,6 +28,17 @@ Mit **N** (Gamepad: View halten) meldest du dich bereit. Sind alle Spieler berei
 
 **Spielstand:** Ein Solo-Lauf wird alle 30 Sekunden gespeichert, außerdem bei Sonnenaufgang, beim Wechsel ins Hauptmenü, beim Beenden und wenn das Spiel in den Hintergrund geht (Android beendet Apps im Hintergrund ohne Vorwarnung). Während der Horde wird nicht gespeichert. Um Mitternacht entsteht ein Checkpoint kurz vor der Horde, ein fortgesetzter Lauf kämpft die Nacht also von vorn. Gespeichert werden Stadt (Seed), Uhrzeit, Tag, Wetter, Nacht-Event, Versorgungsabwurf, geplünderte Container, deine Basis mit Lebenspunkten, Munition, Treibstoff, Beeten, Truhen, Bett und Werkbänken, dazu Position, Waffen mit Aufsätzen, Magazine, Inventar, Werte, Geld, XP, Perks und Aufträge. Im Hauptmenü setzt *Weiterspielen* den Lauf fort (darunter stehen Tag, Uhrzeit und Geld). *Neues Spiel* fragt einmal nach, bevor der alte Lauf überschrieben wird.
 
+**Schwierigkeit:** Im Hauptmenü wählst du sie mit einem Tipp auf *Schwierigkeit* (sie gilt für ein neues Spiel und für einen Server, den du hostest). Ein gespeicherter Lauf behält seine eigene, sie steht im Hauptmenü hinter dem Spielstand und auf dem Endbildschirm.
+
+| Stufe | Zombies (Tag und Horde) | Leben der Zombies | Ihr Schaden | Hunger und Durst | Punkte |
+|---|---|---|---|---|---|
+| Leicht | 70 % | 75 % | 60 % | 70 % | x0,5 |
+| Normal | 100 % | 100 % | 100 % | 100 % | x1 |
+| Schwer | 130 % | 120 % | 135 % | 120 % | x1,5 |
+| Albtraum | 160 % | 145 % | 175 % | 140 % | x2 |
+
+Test-Läufe spielen auf Normal, `-DHDiff=0` bis `3` wählt eine Stufe.
+
 **Tod:** Im Solo-Spiel ist der Lauf vorbei und der Spielstand wird gelöscht. Der Bildschirm zeigt Nacht, Kills, Headshots, Boss-Kills, Level und Punkte, ein neuer Rekord wird gespeichert und im Hauptmenü angezeigt. *Nochmal spielen* startet sofort eine neue Stadt. Im Multiplayer spawnst du neu und lässt deinen Rucksack fallen.
 
 ## Fortschritt: Geld, Level, Perks, Händler

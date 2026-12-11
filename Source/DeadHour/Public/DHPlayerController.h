@@ -86,6 +86,8 @@ public:
 	void MenuRestart();
 	/** Main menu: continue the saved solo run. */
 	void MenuContinue();
+	/** Main menu: difficulty of a new run, applied to the fresh city behind the menu. */
+	void MenuSetDifficulty(int32 Level);
 	void MenuQuit();
 	/** Pushes sensitivity / FOV / invert from the settings to the pawn. */
 	void ApplyUserSettings();

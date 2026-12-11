@@ -65,6 +65,8 @@ public:
 
 	/** Solo: saves the run now if it can be (alive, not over the main menu, not during the horde). */
 	void SaveRun();
+	/** Main menu over a fresh city: a new difficulty, the infected already out there follow it. */
+	void SetDifficulty(EDHDifficulty NewDifficulty);
 
 protected:
 	static EDHPhase PhaseForTime(float Hours);

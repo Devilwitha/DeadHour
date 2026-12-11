@@ -241,9 +241,19 @@ void ADHZombie::Init(EDHZombieType InType, bool bInHorde, int32 Night)
 		Health *= 1.f + 0.6f * FMath::Max(0, Players - 1);
 		bHorde = true;
 	}
+	const FDHDifficultyDef& Difficulty = ADHGameState::DifficultyOf(this);
+	Health *= Difficulty.Health;
+	Damage *= Difficulty.Damage;
 	MaxHealth = Health;
 	GetCharacterMovement()->MaxWalkSpeed = MoveSpeed;
 	ApplyVisuals();
+}
+
+void ADHZombie::ScaleStats(float HealthFactor, float DamageFactor)
+{
+	Health *= HealthFactor;
+	MaxHealth *= HealthFactor;
+	Damage *= DamageFactor;
 }
 
 void ADHZombie::OnRep_Type()

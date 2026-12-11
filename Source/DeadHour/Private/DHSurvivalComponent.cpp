@@ -1,6 +1,7 @@
 #include "DHSurvivalComponent.h"
 
 #include "DHCharacter.h"
+#include "DHGameState.h"
 #include "GameFramework/Controller.h"
 #include "Net/UnrealNetwork.h"
 
@@ -46,9 +47,10 @@ void UDHSurvivalComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 		return;
 	}
 
+	const float Drain = ADHGameState::DifficultyOf(Owner).Drain;
 	const float HungerMult = bInfected ? 1.6f : 1.f;
-	Hunger = FMath::Max(0.f, Hunger - (100.f / HungerDuration) * HungerMult * DeltaTime);
-	Thirst = FMath::Max(0.f, Thirst - (100.f / ThirstDuration) * (bDrainStamina ? 1.5f : 1.f) * DeltaTime);
+	Hunger = FMath::Max(0.f, Hunger - (100.f / HungerDuration) * HungerMult * Drain * DeltaTime);
+	Thirst = FMath::Max(0.f, Thirst - (100.f / ThirstDuration) * (bDrainStamina ? 1.5f : 1.f) * Drain * DeltaTime);
 
 	// Stamina: drains while sprinting, regenerates after a short delay. Low thirst slows regen.
 	if (bDrainStamina)

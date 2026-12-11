@@ -2219,6 +2219,15 @@ void ADHPlayerController::MenuRestart()
 	ClientTravel(TEXT("/Engine/Maps/Entry?nomenu"), TRAVEL_Absolute);
 }
 
+void ADHPlayerController::MenuSetDifficulty(int32 Level)
+{
+	ADHGameMode* GM = GetWorld()->GetAuthGameMode<ADHGameMode>();
+	if (GM && GetNetMode() == NM_Standalone)
+	{
+		GM->SetDifficulty((EDHDifficulty)FMath::Clamp(Level, 0, 3));
+	}
+}
+
 void ADHPlayerController::MenuContinue()
 {
 	CloseMenu();

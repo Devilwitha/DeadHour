@@ -435,7 +435,9 @@ void ADHHordeDirector::BeginHorde(int32 Day, EDHNightEvent InEvent)
 	float Size = HordeBase + HordePerDay * FMath::Max(0, Day - 1);
 	if (HordeEvent == EDHNightEvent::BloodMoon) Size *= 1.5f;
 	if (HordeEvent == EDHNightEvent::Swarm)     Size *= 1.8f;
-	HordeToSpawn = FMath::Min(FMath::RoundToInt(Size), HordeCap);
+	const float Count = ADHGameState::DifficultyOf(this).Count;
+	Size *= Count;
+	HordeToSpawn = FMath::Min(FMath::RoundToInt(Size), FMath::RoundToInt(HordeCap * FMath::Max(1.f, Count)));
 	HordeTotal = HordeToSpawn;
 	// every third night a boss comes with the horde: Behemoth, then the Matriarch, from night 9 both
 	PendingBosses.Reset();
@@ -626,7 +628,7 @@ void ADHHordeDirector::TickAmbient()
 		}
 	}
 
-	const int32 PerPlayer = AmbientPerPlayer + FMath::Clamp(CurrentNight() - 1, 0, 6);
+	const int32 PerPlayer = FMath::RoundToInt((AmbientPerPlayer + FMath::Clamp(CurrentNight() - 1, 0, 6)) * ADHGameState::DifficultyOf(this).Count);
 	const int32 Budget = FMath::Min(MaxAlive / 2, PerPlayer * Players.Num());
 	int32 ToSpawn = Budget - Zombies.Num();
 	// a player who just (re)spawned gets a moment to look around before roamers turn up nearby

@@ -31,6 +31,7 @@ void ADHGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(ADHGameState, AirdropLocation);
 	DOREPLIFETIME(ADHGameState, ReadyCount);
 	DOREPLIFETIME(ADHGameState, LivingPlayers);
+	DOREPLIFETIME(ADHGameState, Difficulty);
 	DOREPLIFETIME(ADHGameState, Rain);
 	DOREPLIFETIME(ADHGameState, Wind);
 	DOREPLIFETIME(ADHGameState, Weather);
@@ -47,6 +48,13 @@ void ADHGameState::Tick(float DeltaSeconds)
 		TimeOfDay = FMath::Fmod(TimeOfDay + HoursPerSecond * DeltaSeconds, 24.f);
 		PhaseTimeRemaining = FMath::Max(0.f, PhaseTimeRemaining - DeltaSeconds);
 	}
+}
+
+const FDHDifficultyDef& ADHGameState::DifficultyOf(const UObject* WorldContext)
+{
+	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	const ADHGameState* GS = World ? World->GetGameState<ADHGameState>() : nullptr;
+	return DHData::GetDifficulty(GS ? GS->Difficulty : EDHDifficulty::Normal);
 }
 
 void ADHGameState::MulticastHordeStart_Implementation()

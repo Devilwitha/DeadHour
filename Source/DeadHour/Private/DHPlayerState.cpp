@@ -1,6 +1,7 @@
 #include "DHPlayerState.h"
 
 #include "DHCharacter.h"
+#include "DHGameState.h"
 #include "DHPlayerController.h"
 #include "DHSurvivalComponent.h"
 
@@ -143,7 +144,7 @@ void ADHPlayerState::AddXP(int32 Amount)
 		return;
 	}
 	XP += Amount;
-	TotalScore += Amount;
+	TotalScore += FMath::RoundToInt(Amount * ADHGameState::DifficultyOf(this).Score);
 	bool bLeveled = false;
 	while (XP >= DHData::XPForLevel(Level))
 	{

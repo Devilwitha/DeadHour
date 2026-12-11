@@ -61,6 +61,7 @@ public:
 	UPROPERTY() int32 DayNumber = 1;
 	UPROPERTY() EDHNightEvent NightEvent = EDHNightEvent::None;
 	UPROPERTY() EDHWeather Weather = EDHWeather::Clear;
+	UPROPERTY() EDHDifficulty Difficulty = EDHDifficulty::Normal;
 	/** Hour today's supply drop comes down, -1 = already came. */
 	UPROPERTY() float AirdropHour = -1.f;
 	UPROPERTY() TArray<FDHSavedPiece> Pieces;

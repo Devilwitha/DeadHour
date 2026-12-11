@@ -207,6 +207,32 @@ enum class EDHZombieType : uint8
 	MAX UMETA(Hidden)
 };
 
+/** Picked in the main menu for a new run (the host's pick on a server), kept in the saved run. */
+UENUM(BlueprintType)
+enum class EDHDifficulty : uint8
+{
+	Easy,
+	Normal,
+	Hard,
+	Nightmare,
+	MAX UMETA(Hidden)
+};
+
+/** What a difficulty changes, as factors on Normal. */
+struct FDHDifficultyDef
+{
+	/** Roamers by day and the size of the horde. */
+	float Count = 1.f;
+	/** Health of the infected. */
+	float Health = 1.f;
+	/** Damage they deal to survivors and to the base. */
+	float Damage = 1.f;
+	/** Hunger and thirst. */
+	float Drain = 1.f;
+	/** Score for the records. */
+	float Score = 1.f;
+};
+
 /** Some nights are different. Rolled at dusk from night 2 on. */
 UENUM(BlueprintType)
 enum class EDHNightEvent : uint8
@@ -607,6 +633,7 @@ struct FDHModDef
 
 namespace DHData
 {
+	DEADHOUR_API const FDHDifficultyDef& GetDifficulty(EDHDifficulty Difficulty);
 	DEADHOUR_API const FDHWeaponDef& GetWeapon(EDHWeaponId Id);
 	DEADHOUR_API const FDHModDef& GetMod(EDHMod Mod);
 	/** Every value a slot can take on this weapon, starting with "none" (0). */

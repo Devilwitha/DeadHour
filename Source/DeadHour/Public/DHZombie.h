@@ -62,6 +62,8 @@ public:
 
 	/** Server: configure after spawn. Night scales health and damage. */
 	void Init(EDHZombieType InType, bool bInHorde, int32 Night = 1);
+	/** Server: the difficulty changed while it was alive (main menu over a fresh city). */
+	void ScaleStats(float HealthFactor, float DamageFactor);
 	/** Server: something loud happened. */
 	void HearNoise(const FVector& Location);
 	/** Server: sunrise. */
