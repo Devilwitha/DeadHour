@@ -41,4 +41,6 @@ protected:
 	UFUNCTION() void OnRep_State();
 	void ApplyVisuals();
 	void Roll(EDHItem Item, float Chance, int32 Min, int32 Max);
+	/** One kind of seeds. */
+	void RollSeeds(float Chance);
 };

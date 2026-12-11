@@ -70,6 +70,15 @@ struct FDHModVisual
 
 /** Modular pieces of one building style (Survival Game Kit V2 build parts: 350 cm wide, 280 cm tall,
  *  pivot in the middle). Walk-in buildings are put together from them; empty pieces become tinted boxes. */
+/** Models of a crop from seedling to ripe (4 stages). */
+USTRUCT(BlueprintType)
+struct FDHCropMeshes
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere) TArray<TSoftObjectPtr<UStaticMesh>> Stages;
+};
+
 USTRUCT(BlueprintType)
 struct FDHBuildingStyle
 {
@@ -217,6 +226,28 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "World") TArray<TSoftClassPtr<AActor>> CarBlueprints;
 	/** Weapon workbench model, fitted to a 200 x 90 cm table (empty = placeholder table). */
 	UPROPERTY(Config, EditAnywhere, Category = "World") TSoftObjectPtr<UStaticMesh> WorkbenchMesh;
+
+	// ---------- Base ----------
+	/** Door leaf, hinge at its origin, swinging inside a door frame (Build Piece Meshes > Door). */
+	UPROPERTY(Config, EditAnywhere, Category = "Base") TSoftObjectPtr<UStaticMesh> DoorLeafMesh;
+	/** Wind turbine rotor, spins around its X axis on top of the turbine mast. */
+	UPROPERTY(Config, EditAnywhere, Category = "Base") TSoftObjectPtr<UStaticMesh> TurbineBladesMesh;
+	/** Sprinkler head, spins on top of the sprinkler base. */
+	UPROPERTY(Config, EditAnywhere, Category = "Base") TSoftObjectPtr<UStaticMesh> SprinklerHeadMesh;
+	/** Lamp on top of the lamp post (empty = a glowing ball). */
+	UPROPERTY(Config, EditAnywhere, Category = "Base") TSoftObjectPtr<UStaticMesh> LampHeadMesh;
+	/** Crops from seedling to ripe. */
+	UPROPERTY(Config, EditAnywhere, Category = "Base") TMap<EDHCrop, FDHCropMeshes> CropMeshes;
+	/** Additive flame material for campfires and flame traps (cards of the engine plane). */
+	UPROPERTY(Config, EditAnywhere, Category = "Base") TSoftObjectPtr<UMaterialInterface> FireMaterial;
+	/** Engine hum while a generator runs (looped). */
+	UPROPERTY(Config, EditAnywhere, Category = "Base") TSoftObjectPtr<USoundBase> GeneratorSound;
+	/** Crackle of a lit campfire (looped). */
+	UPROPERTY(Config, EditAnywhere, Category = "Base") TSoftObjectPtr<USoundBase> FireSound;
+	/** Placing a piece in build mode. */
+	UPROPERTY(Config, EditAnywhere, Category = "Base") TSoftObjectPtr<USoundBase> BuildSound;
+	/** Sparks of a shock fence hitting something. */
+	UPROPERTY(Config, EditAnywhere, Category = "Base") TSoftObjectPtr<UNiagaraSystem> ShockFX;
 
 	// ---------- helpers ----------
 	const FDHWeaponVisual* FindWeapon(EDHWeaponId Id) const;

@@ -114,6 +114,12 @@ void ADHLootContainer::Roll(EDHItem Item, float Chance, int32 Min, int32 Max)
 	}
 }
 
+void ADHLootContainer::RollSeeds(float Chance)
+{
+	static const EDHItem Seeds[] = { EDHItem::SeedCorn, EDHItem::SeedTomato, EDHItem::SeedPotato, EDHItem::SeedBerry };
+	Roll(Seeds[FMath::RandRange(0, UE_ARRAY_COUNT(Seeds) - 1)], Chance, 1, 3);
+}
+
 void ADHLootContainer::Refill()
 {
 	Contents.Reset();
@@ -134,6 +140,9 @@ void ADHLootContainer::Refill()
 		Roll(EDHItem::WeaponMac, 0.04f, 1, 1);
 		Roll(EDHItem::WeaponM45, 0.03f, 1, 1);
 		Roll(EDHItem::Cash, 0.25f, 15, 40);
+		Roll(EDHItem::Cloth, 0.30f, 1, 3);
+		Roll(EDHItem::Electronics, 0.12f, 1, 1);
+		RollSeeds(0.22f);
 		break;
 	case EDHContainer::Dumpster:
 		Roll(EDHItem::Scrap, 0.75f, 2, 4);
@@ -142,6 +151,9 @@ void ADHLootContainer::Refill()
 		Roll(EDHItem::Water, 0.15f, 1, 1);
 		Roll(EDHItem::AmmoShotgun, 0.2f, 4, 8);
 		Roll(EDHItem::AmmoPistol, 0.15f, 6, 12);
+		Roll(EDHItem::Electronics, 0.30f, 1, 2);
+		Roll(EDHItem::Cloth, 0.35f, 1, 3);
+		Roll(EDHItem::RawMeat, 0.10f, 1, 1);
 		break;
 	case EDHContainer::CarTrunk:
 		Roll(EDHItem::Scrap, 0.55f, 1, 3);
@@ -158,12 +170,15 @@ void ADHLootContainer::Refill()
 		Roll(EDHItem::WeaponSlug, 0.02f, 1, 1);
 		Roll(EDHItem::Grenade, 0.08f, 1, 1);
 		Roll(EDHItem::Cash, 0.3f, 20, 50);
+		Roll(EDHItem::Fuel, 0.40f, 1, 2);
+		Roll(EDHItem::Electronics, 0.25f, 1, 2);
 		break;
 	case EDHContainer::Medical:
 		Roll(EDHItem::Bandage, 0.75f, 1, 3);
 		Roll(EDHItem::Medkit, 0.45f, 1, 1);
 		Roll(EDHItem::Antibiotics, 0.40f, 1, 2);
 		Roll(EDHItem::Water, 0.30f, 1, 1);
+		Roll(EDHItem::Cloth, 0.50f, 2, 4);
 		break;
 	case EDHContainer::Military:
 		Roll(EDHItem::AmmoRifle, 0.9f, 40, 80);
@@ -184,6 +199,8 @@ void ADHLootContainer::Refill()
 		Roll(EDHItem::Claymore, 0.15f, 1, 1);
 		Roll(EDHItem::Medkit, 0.30f, 1, 1);
 		Roll(EDHItem::Scrap, 0.55f, 3, 6);
+		Roll(EDHItem::Electronics, 0.45f, 1, 3);
+		Roll(EDHItem::Fuel, 0.30f, 1, 2);
 		break;
 	case EDHContainer::Shelf:
 		Roll(EDHItem::Food, 0.80f, 1, 3);
@@ -191,6 +208,8 @@ void ADHLootContainer::Refill()
 		Roll(EDHItem::Bandage, 0.15f, 1, 2);
 		Roll(EDHItem::Antibiotics, 0.05f, 1, 1);
 		Roll(EDHItem::Cash, 0.20f, 10, 30);
+		RollSeeds(0.35f);
+		Roll(EDHItem::RawMeat, 0.20f, 1, 2);
 		break;
 	case EDHContainer::Locker:
 		Roll(EDHItem::AmmoPistol, 0.70f, 12, 24);

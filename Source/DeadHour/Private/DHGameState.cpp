@@ -31,6 +31,8 @@ void ADHGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(ADHGameState, AirdropLocation);
 	DOREPLIFETIME(ADHGameState, ReadyCount);
 	DOREPLIFETIME(ADHGameState, LivingPlayers);
+	DOREPLIFETIME(ADHGameState, Rain);
+	DOREPLIFETIME(ADHGameState, Wind);
 }
 
 void ADHGameState::Tick(float DeltaSeconds)

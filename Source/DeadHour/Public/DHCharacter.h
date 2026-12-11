@@ -117,11 +117,17 @@ public:
 	float GetReloadProgress() const;
 	bool IsBuildMode() const { return bBuildMode; }
 	EDHBuildPiece GetBuildPiece() const { return BuildPiece; }
+	EDHBuildCategory GetBuildCategory() const { return DHData::GetBuild(BuildPiece).Category; }
+	/** The pieces of a build menu page, in menu order. */
+	static TArray<EDHBuildPiece> PiecesIn(EDHBuildCategory Category);
 	bool IsBuildPlacementValid() const { return bGhostValid; }
 	ADHLootContainer* GetFocusedLoot() const { return FocusedLoot; }
 	ADHWorkbench* GetFocusedBench() const { return FocusedBench; }
 	ADHTrader* GetFocusedTrader() const { return FocusedTrader; }
-	ADHBuildable* GetFocusedTurret() const { return FocusedTurret; }
+	/** The built piece in front of you that does something on [F] (turret, door, campfire, planter...). */
+	ADHBuildable* GetFocusedPiece() const { return FocusedPiece; }
+	/** The chest whose screen is open. */
+	ADHBuildable* GetOpenChest() const { return OpenChest.Get(); }
 
 	// ---------------- Progression ----------------
 	/** Level of a perk of the survivor driving this pawn (0 without a player state). */
@@ -151,7 +157,7 @@ public:
 	void HandleEditorButton(FName Action);
 
 	// ---------------- Inventory and map screen ----------------
-	enum class EDHScreen : uint8 { None, Inventory, Map };
+	enum class EDHScreen : uint8 { None, Inventory, Map, Craft, Chest };
 	EDHScreen GetScreen() const { return Screen; }
 	bool IsScreenOpen() const { return Screen != EDHScreen::None; }
 	/** The workbench editor or the inventory / map screen is up: no shooting, looking or walking. */
@@ -170,8 +176,21 @@ public:
 	int32 GetInventoryCursor() const { return InvCursor; }
 	/** Columns of the inventory grid (the HUD draws it, the stick walks it). */
 	static constexpr int32 InventoryColumns = 5;
-	/** Buttons of the screen (mouse click and touch): ScrItem<i>, ScrUse, ScrDrop, ScrClose, ScrTabInv, ScrTabMap. */
+	/** Buttons of the screen (mouse click and touch): ScrItem<i>, ScrUse, ScrDrop, ScrClose, ScrTabInv, ScrTabMap,
+	 *  ScrTabCraft, ScrTabChest, ScrRecipe<i>, ScrBag<i>, ScrBox<i>. */
 	void HandleScreenButton(FName Action);
+	/** K / the CRAFT tab. */
+	void ToggleCraft();
+	/** [F] at a chest: its screen with the backpack beside it. */
+	void OpenChestScreen(ADHBuildable* Chest);
+	int32 GetCraftCursor() const { return CraftCursor; }
+	/** Ingredients and (if needed) a workbench are there. OutWhy says what is missing. */
+	bool CanCraft(int32 Recipe, FString* OutWhy = nullptr) const;
+	/** Chest screen: the cursor is in the chest column (else in the backpack column). */
+	bool IsChestSide() const { return bChestSide; }
+	int32 GetChestCursor() const { return ChestCursor; }
+	/** What the open chest holds, sorted like the backpack. */
+	TArray<FDHItemStack> GetStashList() const;
 
 	void GiveStarterKit();
 	void OnRep_Weapons_Public() { OnRep_Weapons(); }
@@ -200,6 +219,9 @@ public:
 	void CycleSpareWeapon();
 	void ToggleBuildMode();
 	void NextBuildPiece();
+	void PrevBuildPiece();
+	/** X / RB in build mode: the next build menu page. */
+	void NextBuildCategory();
 	void RotateBuildPiece();
 	void ToggleFlashlight();
 	void UseFood()     { RequestUseItem(EDHItem::Food); }
@@ -333,8 +355,18 @@ private:
 	UPROPERTY() ADHLootContainer* FocusedLoot = nullptr;
 	UPROPERTY() ADHWorkbench* FocusedBench = nullptr;
 	UPROPERTY() ADHTrader* FocusedTrader = nullptr;
-	UPROPERTY() ADHBuildable* FocusedTurret = nullptr;
-	UFUNCTION(Server, Reliable) void ServerRefillTurret(ADHBuildable* Turret);
+	UPROPERTY() ADHBuildable* FocusedPiece = nullptr;
+	UFUNCTION(Server, Reliable) void ServerUsePiece(ADHBuildable* Target);
+	UFUNCTION(Server, Reliable) void ServerCraft(int32 Recipe);
+	/** Chest screen: a whole stack into the chest (bStore) or out of it. */
+	UFUNCTION(Server, Reliable) void ServerStashMove(ADHBuildable* Chest, EDHItem Item, bool bStore);
+	TWeakObjectPtr<ADHBuildable> OpenChest;
+	int32 CraftCursor = 0;
+	int32 ChestCursor = 0;
+	bool bChestSide = false;
+	void MouseWheelUp()   { if (bBuildMode) PrevBuildPiece(); }
+	void MouseWheelDown() { if (bBuildMode) NextBuildPiece(); }
+	void BuildCategoryKey() { if (bBuildMode) NextBuildCategory(); }
 	UFUNCTION(NetMulticast, Unreliable) void MulticastDeployFX(FVector_NetQuantize Location);
 
 	// grenades / camera shake (local)

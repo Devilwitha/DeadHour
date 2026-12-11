@@ -74,6 +74,8 @@ protected:
 	EDHNightEvent RollNightEvent(int32 Night);
 	float HordeStartTime = 0.f;
 	bool bNightCleared = false;
+	/** Base pieces (power, crops, fires) update once a second. */
+	float BaseTimer = 0.f;
 
 	UPROPERTY() ADHCityGenerator* City = nullptr;
 	UPROPERTY() ADHHordeDirector* Director = nullptr;

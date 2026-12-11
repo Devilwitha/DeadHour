@@ -39,6 +39,10 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly) int32 LivingPlayers = 0;
 
 	bool IsNight() const { return TimeOfDay >= 19.5f || TimeOfDay < 5.5f; }
+	/** Weather: 0 dry .. 1 downpour (fills rain barrels and waters the planters). */
+	UPROPERTY(Replicated, BlueprintReadOnly) float Rain = 0.f;
+	/** Weather: 0 calm .. 1 storm (wind turbines). */
+	UPROPERTY(Replicated, BlueprintReadOnly) float Wind = 0.5f;
 
 	/** Kill feed / phase announcements to everyone. */
 	UFUNCTION(NetMulticast, Reliable)

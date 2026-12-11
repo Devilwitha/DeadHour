@@ -58,6 +58,16 @@ void ADHBuildable::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(ADHBuildable, MaxAmmo);
 	DOREPLIFETIME(ADHBuildable, AimYaw);
 	DOREPLIFETIME(ADHBuildable, AimPitch);
+	DOREPLIFETIME(ADHBuildable, bOn);
+	DOREPLIFETIME(ADHBuildable, bPowered);
+	DOREPLIFETIME(ADHBuildable, bActive);
+	DOREPLIFETIME(ADHBuildable, Store);
+	DOREPLIFETIME(ADHBuildable, GridMade);
+	DOREPLIFETIME(ADHBuildable, GridUsed);
+	DOREPLIFETIME(ADHBuildable, GridStored);
+	DOREPLIFETIME(ADHBuildable, GridCapacity);
+	DOREPLIFETIME(ADHBuildable, Crops);
+	DOREPLIFETIME(ADHBuildable, Stash);
 }
 
 void ADHBuildable::BeginPlay()
@@ -71,6 +81,15 @@ void ADHBuildable::BeginPlay()
 		{
 			MaxAmmo = FMath::RoundToInt(TurretBelt * (HealthScale > 1.01f ? 1.5f : 1.f));
 			Ammo = MaxAmmo;
+		}
+		// powered gear starts switched on, planters empty
+		bOn = IsConsumer();
+		if (IsPlanter())
+		{
+			const int32 Slots = Piece == EDHBuildPiece::BigPlanter ? 4 : 1;
+			Crops.SetNum(Slots);
+			CropGrowth.Init(0.f, Slots);
+			CropWater.Init(0.f, Slots);
 		}
 	}
 	FacingDir = GetActorForwardVector().GetSafeNormal2D();
@@ -102,16 +121,23 @@ void ADHBuildable::ApplyVisuals()
 
 	const TSoftObjectPtr<UStaticMesh>* Custom = UDHAssetSettings::Get()->BuildPieceMeshes.Find(Piece);
 	UStaticMesh* Model = Custom ? DHAssets::Load(*Custom) : nullptr;
-	Mesh->SetHiddenInGame(Model != nullptr); // the box stays as collision
+	// the box stays as collision (lamp posts and shock fences are built from parts)
+	Mesh->SetHiddenInGame(Model != nullptr || Piece == EDHBuildPiece::Lamp || Piece == EDHBuildPiece::ShockFence);
 	Visual->SetStaticMesh(Model);
 	Visual->SetVisibility(Model != nullptr);
 	if (Model)
 	{
 		const FTransform Base(GetActorRotation(), GetActorLocation() - FVector(0.f, 0.f, Def.Size.Z * 0.5f));
-		Visual->SetWorldTransform(DHAssets::FitMesh(Model, Def.Size, false) * Base);
+		Visual->SetWorldTransform(PieceFit(Model) * Base);
 	}
 
-	if (Def.bBlocksPath)
+	// doors, windows and stairs collide with boxes of their own (BuildBaseParts)
+	const bool bOwnBoxes = Piece == EDHBuildPiece::Door || Piece == EDHBuildPiece::WindowWall || Piece == EDHBuildPiece::Stairs;
+	if (bOwnBoxes)
+	{
+		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	else if (Def.bBlocksPath)
 	{
 		Mesh->SetCollisionProfileName(TEXT("BlockAll"));
 		Mesh->SetCollisionObjectType(ECC_WorldDynamic);
@@ -137,6 +163,25 @@ void ADHBuildable::ApplyVisuals()
 	else if (Piece == EDHBuildPiece::Claymore)
 	{
 		SetActorTickInterval(0.1f);
+	}
+	else if (Piece >= EDHBuildPiece::StoneWall)
+	{
+		BuildBaseParts();
+		switch (Piece)
+		{
+		case EDHBuildPiece::Door: case EDHBuildPiece::WindTurbine: case EDHBuildPiece::Sprinkler: case EDHBuildPiece::Generator:
+		case EDHBuildPiece::Campfire: case EDHBuildPiece::Flamethrower: case EDHBuildPiece::ShockFence:
+			SetActorTickInterval(0.f);
+			break;
+		default:
+			// nothing to animate: the once-a-second base logic runs from the game mode
+			SetActorTickEnabled(false);
+			break;
+		}
+	}
+	else if (Piece != EDHBuildPiece::Spikes)
+	{
+		SetActorTickEnabled(false);
 	}
 }
 
@@ -265,6 +310,24 @@ void ADHBuildable::Tick(float DeltaSeconds)
 	if (IsTurret())
 	{
 		TickTurret(DeltaSeconds);
+		return;
+	}
+	if (Piece >= EDHBuildPiece::StoneWall)
+	{
+		// door leaves swing everywhere (their box blocks), the rest only where someone looks
+		if (GetNetMode() != NM_DedicatedServer || Piece == EDHBuildPiece::Door)
+		{
+			TickBaseVisuals(DeltaSeconds);
+		}
+		if (HasAuthority() && (Piece == EDHBuildPiece::Flamethrower || Piece == EDHBuildPiece::ShockFence))
+		{
+			TrapTimer += DeltaSeconds;
+			if (TrapTimer >= 0.25f)
+			{
+				TrapTimer = 0.f;
+				TickTrap();
+			}
+		}
 		return;
 	}
 	if (!HasAuthority())

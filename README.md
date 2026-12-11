@@ -74,11 +74,64 @@ Ab Nacht 2 verkauft der Händler außerdem **Claymores** (2 Stück für $300) un
 
 ## Claymores, Geschütztürme und Fässer
 
-Claymores und Geschütztürme kaufst du beim Händler. Aufgestellt werden sie wie Barrikaden im **Baumodus** (**B**, mit **E** zum Teil blättern, **Q** dreht), also nur am Abend und während der Horde. Das Teil zeigt in deine Blickrichtung. Statt Holz und Schrott kostet jedes Aufstellen ein Stück aus dem Inventar. Wie viele du noch hast, steht unten in der Inventarzeile.
+Claymores und Geschütztürme kaufst du beim Händler. Aufgestellt werden sie wie Barrikaden im **Baumodus** (**B**, mit **E** zum Teil blättern, **Q** dreht), und zwar jederzeit. Das Teil zeigt in deine Blickrichtung. Statt Holz und Schrott kostet jedes Aufstellen ein Stück aus dem Inventar. Wie viele du noch hast, steht unten in der Inventarzeile.
 
 - **Claymore:** Geht hoch, sobald ein Zombie vor ihr bis auf gut 3 m herankommt. Die Splitter fliegen nach vorne (5,4 m Radius, 260 Schaden, steigt mit jeder Nacht). Deine eigene Claymore trifft dich nur mit 10 % Schaden. Wird sie zerschossen, explodiert sie auch.
 - **Geschützturm:** Ein MG auf einem Dreibein. Es dreht sich zum nächsten Zombie, den es sehen kann (bis 28 m), und feuert. Kopftreffer zählen doppelt, Kills gehen auf dein Konto. Im Gurt sind 300 Schuss. Ist er leer, stell dich davor und lade mit **F** nach: Eine 5,56-Patrone ergibt zwei Turmschüsse. Über dem Turm stehen Munition und Gesundheit. Steht er Zombies im Weg, reißen sie ihn ein wie eine Barrikade, und sein Lärm lockt weitere an.
 - **Explosive Fässer:** Neben manchen Autowracks, an der Tankstelle und im Industriegebiet stehen rote Fässer. Ein Schuss reicht, nach einem kurzen Zischen explodieren sie (6 m Radius, 300 Schaden). Fässer, Claymores, Granaten und Bloater lösen sich gegenseitig aus, so entstehen Ketten. Am Morgen stehen alle Fässer wieder.
+
+## Basis, Strom, Farm und Crafting
+
+Gebaut wird jederzeit, nicht nur am Abend. Der Baumodus (**B**) hat fünf Kategorien: **Defense**, **Structure**, **Base**, **Power** und **Farm**. **X** (Gamepad: RB) wechselt die Kategorie, **E** oder das Mausrad blättert durch die Teile. Am Ende einer Kategorie geht es in der nächsten weiter. Die Leiste unten zeigt die Kategorien, das Teil und was es kostet (vorhanden / nötig). Wände, Türen, Fensterwände, Böden, Treppen und der Elektrozaun rasten im 175-cm-Raster ein (halbe Wandbreite) und drehen sich mit **Q** in 90°-Schritten. Alles andere rastet auf 25 cm und dreht sich in 45°-Schritten. Die Modelle stammen aus dem Survival Game Kit V2, dem Player Electricity System und dem Player Farming System.
+
+**F** vor einem Teil benutzt es. Über dem Teil stehen, was **F** tut, sein Zustand (rot bei *NO POWER* oder *NEEDS WATER*) und seine Gesundheit.
+
+| Kategorie | Teile |
+|---|---|
+| Defense | Stachelfalle, Sandsäcke, Claymore, Geschützturm, Flammenfalle, Elektrozaun |
+| Structure | Holz-, Metall- und Steinwand, Tür, Fensterwand, Boden, Treppe (alle 350 × 280 cm wie die Stadtgebäude) |
+| Base | Lagerfeuer, Truhe, Bett, Regentonne, Werkbank |
+| Power | Generator, Solarzelle, Windrad, Batterie, Laterne |
+| Farm | Kleines Beet, großes Beet (vier Pflanzen), Sprinkler |
+
+**Basis:**
+- **Tür:** **F** öffnet und schließt sie. Zu hält sie Spieler und Zombies auf, Zombies schlagen sie ein wie eine Barrikade.
+- **Lagerfeuer:** Mit einem Holz anzünden, es brennt 4 Minuten, jedes weitere Holz verlängert. Brennt es, brät **F** bis zu fünf rohe Fleischstücke zu Essen.
+- **Truhe:** **F** öffnet links deinen Rucksack und rechts die Truhe (24 Sorten). **A/D** wechselt die Seite, **F** verschiebt den ganzen Stapel. Gehst du weiter als 4,5 m weg, schließt sie sich.
+- **Bett:** **F** macht es zu deinem Spawnpunkt. Im Multiplayer wachst du nach dem Tod dort auf.
+- **Regentonne:** Füllt sich langsam von selbst (eine Flasche in 90 s), bei Regen viel schneller. Sie fasst 8 Flaschen.
+- **Werkbank:** Wie die Werkbänke in der Stadt (Waffen-Editor). Außerdem schaltet sie die meisten Crafting-Rezepte frei.
+
+**Strom:** Alle Strom-Teile, die höchstens 12 m auseinander stehen, bilden ein Netz. Jede Sekunde wird zusammengezählt, was die Erzeuger liefern und die Verbraucher brauchen. Überschuss lädt die Batterien (je 20 000 Ws), fehlt Strom, entladen sie sich. Sind sie leer, fallen alle Verbraucher des Netzes aus.
+- **Generator:** 120 W. **F** füllt Benzin nach (ein Kanister reicht 2 Minuten, der Tank fasst zehn) und schaltet ihn ein oder aus. Er ist laut und lockt Zombies an.
+- **Solarzelle:** bis 60 W, je nach Sonnenstand, bei Regen weniger, nachts nichts.
+- **Windrad:** 14–45 W, je nach Wind. Der Rotor dreht sich mit.
+- **Verbraucher** (mit **F** ein- und ausschalten): Laterne 10 W (Licht im Umkreis von 17 m), Sprinkler 10 W, Elektrozaun 30 W, Flammenfalle 40 W.
+- **Flammenfalle:** Spuckt Feuer auf Zombies bis 4,7 m vor ihr und setzt sie in Brand.
+- **Elektrozaun:** Schockt Zombies, die ihn berühren. Unter Strom leuchten die Drähte blau.
+
+**Farm:** **F** an einem leeren Beet pflanzt die Samen, von denen du am meisten hast. Ein Beet wächst nur, solange es gegossen ist: **F** mit einer Wasserflasche gießt es für 4 Minuten, ein eingeschalteter Sprinkler mit Strom gießt alle Beete im Umkreis von 5,6 m, und Regen gießt alles. Die Pflanze wächst in vier Stufen. Ist sie reif, erntet **F** Essen (Tomaten und Beeren geben auch Wasser) und zwei Samen.
+
+| Pflanze | Wachstum | Ernte |
+|---|---|---|
+| Mais | 8 min | 3 Essen |
+| Tomaten | 6 min | 2 Essen, 1 Wasser |
+| Kartoffeln | 7 min | 3 Essen |
+| Beeren | 4 min | 1 Essen, 1 Wasser |
+
+Samen findest du in Kisten, Kofferräumen und Regalen. Der Händler verkauft sie auch, dazu Benzin, Elektronik und Stoff. Rohes Fleisch macht roh gegessen satt, kann aber infizieren (35 %). Am Lagerfeuer wird es zu sicherem Essen.
+
+**Crafting** (**K**, oder der Reiter *CRAFT* im Inventar): Die Liste zeigt alle Rezepte und was dir dafür fehlt. **W/S** wählt, **F** stellt her. Die meisten Rezepte brauchen eine Werkbank in der Nähe.
+
+| Rezept | Zutaten | Werkbank |
+|---|---|---|
+| 2 Verbände | 2 Stoff | nein |
+| Medkit | 2 Stoff, 2 Verbände, 1 Schrott | ja |
+| Munition (.45 ×24, 4.6 mm ×40, 12ga ×10, 5.56 ×40, .308 ×8) | Schrott | ja |
+| Splittergranate | Schrott, Benzin | ja |
+| Claymore | 3 Schrott, 1 Elektronik | ja |
+| Geschützturm | 10 Schrott, 4 Elektronik | ja |
+| 2 Schrott | 1 Elektronik | nein |
 
 ## Nacht-Events
 
@@ -146,7 +199,9 @@ Auf den Straßen stehen Laternen (manche umgeknickt), Mülleimer, Stromkästen, 
 | Nahkampf | V | R3 |
 | Waffe 1 / 2 / wechseln | 1 / 2 / Mausrad | RB |
 | Ersatzwaffe aus dem Inventar ausrüsten | T | D-Pad rechts |
-| Baumodus / nächstes Teil / drehen | B / E / Q | D-Pad hoch / LB / D-Pad links |
+| Baumodus / nächstes Teil / drehen | B / E oder Mausrad / Q | D-Pad hoch / LB / D-Pad links |
+| Baukategorie wechseln | X | RB (im Baumodus) |
+| Crafting | K | Reiter im Inventar |
 | Taschenlampe | L | D-Pad runter |
 | Essen / Trinken / Verband / Medkit / Antibiotika | 3 / 4 / 5 / 6 / 7 | D-Pad links (nimmt, was gerade am dringendsten ist) |
 | Atem anhalten (beim Zielen mit Sniper-Scope) | Shift halten | L3 halten |
@@ -223,6 +278,9 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 | `walk20`, `stairs20`, `roof20`, `look20` (beliebige Nummer) | Stellt dich ins Erdgeschoss des 20. begehbaren Gebäudes / vor die Tür seines Treppenhauses / auf sein Dach / schwebt draußen und schaut es an. Die Liste der Gebäude steht mit `-LogCmds="LogTemp Verbose"` im Log |
 | `turn90`, `tilt-20`, `fwd300`, `lift280`, `run25` | Nach dem Teleport: dreht die Kamera um 90°, neigt sie, versetzt dich 3 m nach vorne oder 2,8 m nach oben, läuft 2,5 s geradeaus (z. B. eine Treppe hoch) |
 | `kit`, `invscreen`, `mapscreen` | Viele Items aller Arten ins Inventar / öffnet das Inventar / öffnet die Karte |
+| `base`, `basetest`, `open` | Baut eine ganze Basis vor dir (Wände, Tür, Fenster, Treppe, Bett, Truhe, Lagerfeuer, Werkbank, Generator mit Benzin, Solar, Windrad, Batterie, Laternen, Beete in allen Stufen, Sprinkler, Fallen). `basetest` stellt dazu eingefrorene Zombies vor die Fallen und schreibt Türtest, Stromnetz, Beete und Opfer ins Log. `open` öffnet die Tür |
+| `craftscreen`, `chestscreen`, `closescreen` | Öffnet das Crafting / die nächste Truhe / schließt die Seite |
+| `hour13`, `rain80`, `right140` (beliebige Zahl) | Stellt die Uhrzeit / den Regen in Prozent / versetzt dich 1,4 m nach rechts |
 
 Beispiel: `-DHTest=sniper,scope,ads`, `-DHTest=ak,reddot,night,live` oder `-DHTest=lmg,deploy,night,eventblood,day6`.
 
@@ -337,6 +395,9 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | World | `Container Meshes`, `Build Piece Meshes` | Modelle für Kisten, Müllcontainer usw. und für Barrikaden, Wände, Spikes und Sandsäcke |
 | World | `Workbench Mesh` | Modell der Werkbank (leer = Platzhalter-Tisch mit Schraubstock und Werkzeugwand) |
 | World | `Turret Gun Mesh`, `Turret Ammo Mesh`, `Turret Fire Sound`, `Deploy Sound`, `Explosive Barrel Mesh` | MG und Munitionskiste des Geschützturms, sein Schuss-Sound, Sound beim Aufstellen, Modell der explosiven Fässer |
+| Base | `Door Leaf Mesh`, `Turbine Blades Mesh`, `Sprinkler Head Mesh`, `Lamp Head Mesh` | Bewegliche Teile: Türblatt (dreht sich um die Angel), Rotor des Windrads, Kopf des Sprinklers, Laternenkopf |
+| Base | `Crop Meshes` | Pro Pflanze vier Modelle für die Wachstumsstufen (Keimling bis reif) |
+| Base | `Fire Material`, `Generator Sound`, `Fire Sound`, `Build Sound`, `Shock FX` | Flammen von Lagerfeuer, Flammenfalle und brennenden Zombies, Geräusche von Generator, Feuer und Bauen, Funken des Elektrozauns |
 
 **Aktuell eingestellt** (in `Config/DefaultGame.ini`). Fehlen die Assets, etwa nach einem frischen Klon, zeigt das Spiel einfach Platzhalter:
 
@@ -359,7 +420,11 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | M249 LMG | MachineGun mit FPP-Set MG | FPS Multiplayer Template 6 (`/Game/FPS/Animations/FPP/MG`) |
 | Anbauteile / Lackierungen | RedDot, PrismScope, SniperScope, Suppressor, Laser / MI_Skin_01–03 | FPS Multiplayer Template 6 |
 | Autowracks | `BP_BusinessSedan`, `BP_SUV`, `BP_BoxVan` (Karosserie, Räder, Scheiben) | Prop Vehicle Pack (`/Game/PropVehiclePack`) |
-| Platzhalter | Werkbank, Holzbarrikade, Stachelfalle, Rucksack, Kofferraum | Formen aus der Engine, es gibt keine passenden Assets |
+| Basis-Bauteile | Wände, Tür- und Fensterrahmen, Boden, Treppe, Türblatt, Lagerfeuer, Truhe, Bett, Laterne, Bau- und Feuer-Sounds | Survival Game Kit V2 |
+| Strom | Generator (mit Sound), Solarzelle, Windrad mit Rotor, Batterie, Flammenfalle | Player Electricity System (`/Game/PlayerElectricitySystem`) |
+| Farm | Kleines und großes Beet, Sprinkler, je vier Stufen für Mais, Tomaten, Kartoffeln, Beeren | Player Farming System (`/Game/PlayerFarmingSystem`) |
+| Feuer | `M_DH_Fire` (zwei verschobene Lagen von `T_Fire_Tiled_D`, additiv) | angelegt von `Scripts/SetupAssets.py` in `/Game/DeadHour/FX` |
+| Platzhalter | Holzbarrikade, Stachelfalle, Rucksack, Kofferraum, Regentonne (Fass), Elektrozaun | Formen aus der Engine, es gibt keine passenden Assets |
 
 Die Stadt zeichnet Gebäude, Requisiten und Hausteile als instanzierte Meshes. Deren Materialien brauchen dafür das Usage-Flag *Instanced Static Meshes*, das `Scripts/SetupAssets.py` in Schritt 2 für alle Modelle in `/Game/FPS/Environment/Meshes`, den Bauteilen und Möbeln des Survival Game Kit V2, dem Prop Vehicle Pack und den übrigen genutzten Ordnern setzt (Engine-Materialien bleiben unangetastet).
 
@@ -381,7 +446,8 @@ Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committ
 | `DHSurvivalComponent` | Gesundheit, Hunger, Durst, Ausdauer, Blutung, Infektion |
 | `DHInventoryComponent` | Inventar mit Stapeln |
 | `DHLootContainer` | Kisten, Container, Kofferräume, Medizin- und Militärkisten mit Loot-Tabellen |
-| `DHBuildable` | Barrikaden mit HP, Stachelfallen, Claymores und Geschütztürme |
+| `DHBuildable` | Barrikaden mit HP, Stachelfallen, Claymores und Geschütztürme. In `DHBuildableBase.cpp` stehen die Basis-Teile: Türen, Fenster, Treppen, Lagerfeuer, Truhe, Bett, das Stromnetz, Fallen und Beete |
+| `DHFire` | Flammen aus gekreuzten Karten mit Flackern und Licht (Lagerfeuer, Flammenfalle, brennende Zombies) |
 | `DHBarrel` | Explosive Fässer in der Stadt |
 | `DHZombie` | Zehn Zombie-Arten mit Spezialfähigkeiten, Steering-KI ohne Navmesh, zerstört Barrikaden, Loot-Drops, Zerlegen (Trefferzonen pro Körperteil, Umbau auf Rumpf und Teile) |
 | `DHGib` | Abgerissene Körperteile: eingefrorene Pose, eine Physik-Box, höchstens 24 gleichzeitig |
@@ -405,9 +471,6 @@ Die Werte für Waffen, Perks, Zombies und den Händler änderst du in `Source/De
 
 ## Nächste Schritte
 - Third-Person-Animationen mit Waffe für die anderen Spieler
-- Strom: Generatoren, Solarzellen, Batterien, Licht in den Gebäuden
-- Pflanzen anbauen (Beete, Samen, Ernte)
-- Basisbau und Crafting mit den Bauteilen des Survival Game Kit
 - Nahkampfwaffen, Molotows, Blend- und Rauchgranaten
 - NPCs (Banditen, Tiere), Wetter
 - Dedizierter Server und Matchmaking (EOS)

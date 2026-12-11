@@ -12,6 +12,7 @@
 #include "DHInventoryComponent.h"
 #include "DHTrader.h"
 #include "DHBarrel.h"
+#include "DHBuildable.h"
 
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
@@ -49,6 +50,12 @@ void ADHGameMode::StartPlay()
 			Seed = FMath::RandRange(1, 999999);
 		}
 		UE_LOG(LogTemp, Log, TEXT("City seed %d"), Seed);
+		// test runs replay the same spawn point and rolls
+		if (FCString::Stristr(FCommandLine::Get(), TEXT("DHSeq=")) || FCString::Stristr(FCommandLine::Get(), TEXT("DHTest=")))
+		{
+			FMath::RandInit(Seed);
+			FMath::SRandInit(Seed);
+		}
 		City->ServerGenerate(Seed);
 		if (Director)
 		{
@@ -61,7 +68,8 @@ void ADHGameMode::StartPlay()
 		GS->TimeOfDay = StartTimeOfDay;
 		GS->Phase = PhaseForTime(StartTimeOfDay);
 		GS->HoursPerSecond = HoursPerSecondFor(GS->Phase);
-		GS->bBuildingAllowed = GS->Phase == EDHPhase::Dusk || GS->Phase == EDHPhase::Horde;
+		// building is allowed around the clock (the base game is part of the day)
+		GS->bBuildingAllowed = true;
 	}
 	if (PhaseForTime(StartTimeOfDay) == EDHPhase::Day)
 	{
@@ -210,6 +218,13 @@ void ADHGameMode::Tick(float DeltaSeconds)
 		EnterPhase(NewPhase);
 	}
 
+	BaseTimer += DeltaSeconds;
+	if (BaseTimer >= 1.f)
+	{
+		ADHBuildable::ServerTickBase(GetWorld(), BaseTimer);
+		BaseTimer = 0.f;
+	}
+
 	float HoursLeft = PhaseEndHour(GS->Phase) - GS->TimeOfDay;
 	if (HoursLeft < 0.f) HoursLeft += 24.f;
 	GS->PhaseTimeRemaining = HoursLeft / FMath::Max(KINDA_SMALL_NUMBER, HoursPerSecondFor(GS->Phase));
@@ -264,7 +279,7 @@ void ADHGameMode::EnterPhase(EDHPhase NewPhase)
 {
 	ADHGameState* GS = GetGameState<ADHGameState>();
 	GS->Phase = NewPhase;
-	GS->bBuildingAllowed = NewPhase == EDHPhase::Dusk || NewPhase == EDHPhase::Horde;
+	GS->bBuildingAllowed = true;
 
 	switch (NewPhase)
 	{
@@ -376,6 +391,18 @@ void ADHGameMode::RestartPlayer(AController* NewPlayer)
 		{
 			Char->GiveStarterKit();
 			ADHPlayerState* PS = NewPlayer->GetPlayerState<ADHPlayerState>();
+			// wake up next to your bed
+			if (AActor* Bed = PS ? PS->SpawnBed.Get() : nullptr)
+			{
+				const FVector Side = Bed->GetActorRightVector() * 110.f;
+				for (const FVector& Spot : { Bed->GetActorLocation() + Side, Bed->GetActorLocation() - Side, Bed->GetActorLocation() + Bed->GetActorForwardVector() * 110.f })
+				{
+					if (Char->TeleportTo(Spot + FVector(0.f, 0.f, 60.f), FRotator(0.f, Bed->GetActorRotation().Yaw, 0.f)))
+					{
+						break;
+					}
+				}
+			}
 			if (PS && PS->Contracts.Num() == 0)
 			{
 				RollContracts(PS);

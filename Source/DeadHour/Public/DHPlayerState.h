@@ -42,6 +42,8 @@ public:
 	bool bSecondWindUsed = false;
 	/** Today's three contracts. */
 	UPROPERTY(Replicated) TArray<FDHContract> Contracts;
+	/** Server: the bed this survivor sleeps in (respawn point). */
+	TWeakObjectPtr<AActor> SpawnBed;
 
 	int32 GetPerk(EDHPerk Perk) const { return PerkLevels.IsValidIndex((int32)Perk) ? PerkLevels[(int32)Perk] : 0; }
 	float XPProgress() const { return FMath::Clamp((float)XP / DHData::XPForLevel(Level), 0.f, 1.f); }

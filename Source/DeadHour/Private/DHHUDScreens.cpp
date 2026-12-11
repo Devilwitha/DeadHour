@@ -11,6 +11,8 @@
 #include "DHPlayerState.h"
 #include "DHSurvivalComponent.h"
 #include "DHTrader.h"
+#include "DHWorkbench.h"
+#include "DHBuildable.h"
 #include "DHZombie.h"
 
 #include "CanvasItem.h"
@@ -220,6 +222,44 @@ void ADHHUD::DrawItemIcon(EDHItem Item, float CX, float CY, float Size)
 		R(1.5f, 2.4f, 7.f, 1.6f, FLinearColor(0.58f, 0.38f, 0.18f));
 		R(1.f, 4.4f, 7.f, 1.6f, FLinearColor(0.5f, 0.32f, 0.15f));
 		R(2.f, 6.4f, 7.f, 1.6f, FLinearColor(0.62f, 0.42f, 0.2f));
+		return;
+	case EDHItem::Fuel:
+		// red jerry can
+		R(2.6f, 2.6f, 4.8f, 6.2f, FLinearColor(0.75f, 0.12f, 0.08f));
+		R(3.2f, 1.6f, 2.4f, 1.0f, DarkSteel);
+		R(6.0f, 1.4f, 1.0f, 1.6f, Steel);
+		R(3.4f, 4.2f, 3.2f, 0.5f, FLinearColor(0.55f, 0.08f, 0.05f));
+		return;
+	case EDHItem::Electronics:
+		// green board with chips
+		R(1.5f, 2.5f, 7.f, 5.f, FLinearColor(0.1f, 0.42f, 0.18f));
+		R(2.4f, 3.4f, 2.f, 1.6f, FLinearColor(0.08f, 0.08f, 0.09f));
+		R(5.2f, 3.2f, 1.6f, 1.6f, FLinearColor(0.08f, 0.08f, 0.09f));
+		R(2.6f, 5.6f, 4.6f, 0.4f, FLinearColor(0.85f, 0.7f, 0.25f));
+		R(5.6f, 5.2f, 0.4f, 1.6f, FLinearColor(0.85f, 0.7f, 0.25f));
+		return;
+	case EDHItem::Cloth:
+		R(1.8f, 3.0f, 6.4f, 1.6f, FLinearColor(0.82f, 0.76f, 0.62f));
+		R(2.2f, 4.6f, 6.0f, 1.6f, FLinearColor(0.7f, 0.64f, 0.52f));
+		R(1.6f, 6.2f, 6.6f, 1.4f, FLinearColor(0.78f, 0.72f, 0.58f));
+		return;
+	case EDHItem::SeedCorn:
+	case EDHItem::SeedTomato:
+	case EDHItem::SeedPotato:
+	case EDHItem::SeedBerry:
+	{
+		// a paper packet with the crop's color
+		const FLinearColor Crop = Item == EDHItem::SeedCorn ? FLinearColor(0.95f, 0.8f, 0.2f) : Item == EDHItem::SeedTomato ? FLinearColor(0.85f, 0.15f, 0.1f)
+			: Item == EDHItem::SeedPotato ? FLinearColor(0.7f, 0.55f, 0.3f) : FLinearColor(0.45f, 0.15f, 0.55f);
+		R(2.4f, 1.8f, 5.2f, 6.8f, FLinearColor(0.88f, 0.84f, 0.72f));
+		D(5.f, 4.4f, 1.7f, Crop);
+		R(3.2f, 7.f, 3.6f, 0.6f, FLinearColor(0.2f, 0.45f, 0.15f));
+		return;
+	}
+	case EDHItem::RawMeat:
+		D(4.4f, 5.2f, 2.8f, FLinearColor(0.72f, 0.12f, 0.12f));
+		D(6.0f, 4.4f, 1.9f, FLinearColor(0.78f, 0.16f, 0.15f));
+		D(4.0f, 5.6f, 0.9f, FLinearColor(0.92f, 0.85f, 0.8f));
 		return;
 	default:
 		break;
@@ -587,8 +627,8 @@ void ADHHUD::DrawScreenFrame(ADHCharacter* C, float W, float H, float S, FBox2D&
 	DrawRect(ScrAccent, PX, PY, PW, 4.f * S);
 	ScreenBottom = PY + PH;
 
-	const bool bInv = C->GetScreen() == ADHCharacter::EDHScreen::Inventory;
-	const float TW = 270.f * S, TH = 48.f * S;
+	const ADHCharacter::EDHScreen Page = C->GetScreen();
+	const float TW = 230.f * S, TH = 48.f * S;
 	const float TY = PY + 16.f * S;
 	float TX = PX + 20.f * S;
 	auto Tab = [&](const FString& Label, bool bActive, const TCHAR* Action)
@@ -598,8 +638,13 @@ void ADHHUD::DrawScreenFrame(ADHCharacter* C, float W, float H, float S, FBox2D&
 		AddEditorButton(Action, TX, TY, TW, TH);
 		TX += TW + 10.f * S;
 	};
-	Tab(bGamepad ? FString(TEXT("INVENTORY")) : Key(TEXT("I")) + TEXT("INVENTORY"), bInv, TEXT("ScrTabInv"));
-	Tab(bGamepad ? FString(TEXT("MAP")) : Key(TEXT("M")) + TEXT("MAP"), !bInv, TEXT("ScrTabMap"));
+	if (C->GetOpenChest())
+	{
+		Tab(TEXT("CHEST"), Page == ADHCharacter::EDHScreen::Chest, TEXT("ScrTabChest"));
+	}
+	Tab(bGamepad ? FString(TEXT("INVENTORY")) : Key(TEXT("I")) + TEXT("INVENTORY"), Page == ADHCharacter::EDHScreen::Inventory, TEXT("ScrTabInv"));
+	Tab(bGamepad ? FString(TEXT("CRAFT")) : Key(TEXT("K")) + TEXT("CRAFT"), Page == ADHCharacter::EDHScreen::Craft, TEXT("ScrTabCraft"));
+	Tab(bGamepad ? FString(TEXT("MAP")) : Key(TEXT("M")) + TEXT("MAP"), Page == ADHCharacter::EDHScreen::Map, TEXT("ScrTabMap"));
 	if (bGamepad)
 	{
 		DrawText(TEXT("[LB] [RB] switch"), FLinearColor(0.75f, 0.75f, 0.75f), TX + 6.f * S, TY + 13.f * S, GEngine->GetSmallFont(), 1.05f * S);
@@ -806,6 +851,185 @@ void ADHHUD::DrawInventoryScreen(ADHCharacter* C, float W, float H, float S)
 	const FString Hint = bTouchLayout ? FString(TEXT("Tap an item to pick it, tap it again to use it. DROP leaves the stack in a backpack at your feet."))
 		: bGamepad ? FString(TEXT("[L-STICK] pick   [A] use / equip   [X] drop   [LB/RB] map   [B] close"))
 		: FString(TEXT("[W/A/S/D] pick   [F] use / equip   [R] drop   [M] map   [TAB] close   - or click"));
+	DrawCenteredText(Hint, Box.GetCenter().X, Bottom + 26.f * S, FLinearColor(0.85f, 0.85f, 0.85f), 1.05f * S);
+}
+
+// ============================================================================
+// Craft
+// ============================================================================
+
+void ADHHUD::DrawCraftScreen(ADHCharacter* C, float W, float H, float S)
+{
+	FBox2D Box;
+	DrawScreenFrame(C, W, H, S, Box);
+	UFont* Small = GEngine->GetSmallFont();
+	UFont* Medium = GEngine->GetMediumFont();
+	const UDHInventoryComponent* Inv = C->Inventory;
+	const float Top = Box.Min.Y, Bottom = Box.Max.Y;
+	const FLinearColor Dim(0.7f, 0.7f, 0.7f);
+	const int32 Num = DHData::NumRecipes();
+	const int32 Cursor = FMath::Clamp(C->GetCraftCursor(), 0, Num - 1);
+	const bool bBench = ADHWorkbench::IsNearAny(GetWorld(), C->GetActorLocation());
+
+	// ---- left: the recipes ----
+	const float DW = 470.f * S;
+	const float LX = Box.Min.X, LW = Box.Max.X - DW - 26.f * S - LX;
+	DrawText(bBench ? TEXT("RECIPES   - workbench close by") : TEXT("RECIPES   - most need a workbench (town or build one)"), FLinearColor(0.95f, 0.7f, 0.3f), LX, Top, Medium, 1.2f * S);
+	const float RowH = 52.f * S, ListTop = Top + 36.f * S;
+	const int32 VisRows = FMath::Max(1, FMath::FloorToInt((Bottom - ListTop) / RowH));
+	if (Cursor < CraftScroll) CraftScroll = Cursor;
+	if (Cursor >= CraftScroll + VisRows) CraftScroll = Cursor - VisRows + 1;
+	CraftScroll = FMath::Clamp(CraftScroll, 0, FMath::Max(0, Num - VisRows));
+	for (int32 i = CraftScroll; i < Num && i < CraftScroll + VisRows; ++i)
+	{
+		const FDHRecipeDef& R = DHData::GetRecipe(i);
+		const float Y = ListTop + (i - CraftScroll) * RowH;
+		const bool bSel = i == Cursor;
+		const bool bCan = C->CanCraft(i);
+		DrawRect(bSel ? FLinearColor(0.85f, 0.55f, 0.15f, 0.26f) : FLinearColor(1.f, 1.f, 1.f, 0.05f), LX, Y, LW, RowH - 6.f * S);
+		if (bSel)
+		{
+			DrawFrame(LX, Y, LW, RowH - 6.f * S, ScrAccent, 2.f);
+		}
+		DrawItemIcon(R.Out, LX + 26.f * S, Y + (RowH - 6.f * S) * 0.5f, 36.f * S);
+		DrawText(R.Name, bCan ? FLinearColor::White : FLinearColor(0.6f, 0.6f, 0.6f), LX + 54.f * S, Y + 6.f * S, Medium, 1.05f * S);
+		TArray<FString> Parts;
+		for (int32 k = 0; k < 3; ++k)
+		{
+			if (R.In[k] != EDHItem::None)
+			{
+				Parts.Add(FString::Printf(TEXT("%d %s"), R.InCount[k], *DHData::ItemName(R.In[k])));
+			}
+		}
+		const FString Needs = FString::Join(Parts, TEXT(" + ")) + (R.bBench ? TEXT("   [bench]") : TEXT(""));
+		float TW = 0.f, TH = 0.f;
+		GetTextSize(Needs, TW, TH, Small, 1.0f * S);
+		DrawText(Needs, bCan ? FLinearColor(0.6f, 1.f, 0.6f) : FLinearColor(1.f, 0.55f, 0.45f), LX + LW - TW - 14.f * S, Y + 12.f * S, Small, 1.0f * S);
+		AddEditorButton(*FString::Printf(TEXT("ScrRecipe%d"), i), LX, Y, LW, RowH - 6.f * S);
+	}
+
+	// ---- right: the selected recipe ----
+	const float DX = Box.Max.X - DW;
+	DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.04f), DX, Top, DW, Bottom - Top);
+	const FDHRecipeDef& R = DHData::GetRecipe(Cursor);
+	float DY = Top + 18.f * S;
+	DrawItemIcon(R.Out, DX + DW * 0.5f, DY + 56.f * S, 112.f * S);
+	DY += 128.f * S;
+	DrawCenteredText(FString(R.Name).ToUpper(), DX + DW * 0.5f, DY, FLinearColor::White, 1.5f * S);
+	DY += 30.f * S;
+	for (const FString& Line : WrapText(DHData::ItemInfo(R.Out), Small, 1.05f * S, DW - 40.f * S))
+	{
+		DrawText(Line, FLinearColor(0.85f, 0.85f, 0.8f), DX + 20.f * S, DY, Small, 1.05f * S);
+		DY += 22.f * S;
+	}
+	DY += 12.f * S;
+	DrawText(TEXT("NEEDS"), FLinearColor(0.95f, 0.7f, 0.3f), DX + 20.f * S, DY, Medium, 1.1f * S);
+	DY += 30.f * S;
+	for (int32 k = 0; k < 3; ++k)
+	{
+		if (R.In[k] == EDHItem::None)
+		{
+			continue;
+		}
+		const int32 Have = Inv->GetCount(R.In[k]);
+		DrawItemIcon(R.In[k], DX + 36.f * S, DY + 12.f * S, 30.f * S);
+		DrawText(FString::Printf(TEXT("%s   %d / %d"), *DHData::ItemName(R.In[k]), Have, R.InCount[k]), Have >= R.InCount[k] ? FLinearColor(0.6f, 1.f, 0.6f) : FLinearColor(1.f, 0.5f, 0.4f), DX + 62.f * S, DY, Small, 1.15f * S);
+		DY += 34.f * S;
+	}
+	if (R.bBench)
+	{
+		DrawText(bBench ? TEXT("Workbench   close by") : TEXT("Workbench   go to one"), bBench ? FLinearColor(0.6f, 1.f, 0.6f) : FLinearColor(1.f, 0.5f, 0.4f), DX + 62.f * S, DY, Small, 1.15f * S);
+	}
+	const float BH = 54.f * S, BW = DW - 40.f * S;
+	const float BY = Bottom - BH - 16.f * S;
+	const bool bCan = C->CanCraft(Cursor);
+	DrawRect(bCan ? FLinearColor(0.2f, 0.55f, 0.2f, 0.95f) : FLinearColor(0.3f, 0.3f, 0.3f, 0.95f), DX + 20.f * S, BY, BW, BH);
+	DrawCenteredText((bGamepad ? FString(TEXT("[A] ")) : Key(TEXT("F"))) + FString::Printf(TEXT("CRAFT  (+%d %s)"), R.OutCount, *DHData::ItemName(R.Out)), DX + 20.f * S + BW * 0.5f, BY + BH * 0.5f, FLinearColor::White, 1.25f * S);
+	AddEditorButton(TEXT("ScrUse"), DX + 20.f * S, BY, BW, BH);
+
+	const FString Hint = bTouchLayout ? FString(TEXT("Tap a recipe to pick it, tap it again to craft."))
+		: bGamepad ? FString(TEXT("[L-STICK] pick   [A] craft   [LB/RB] tabs   [B] close"))
+		: FString(TEXT("[W/S] pick   [F] craft   [I] inventory   [M] map   [TAB] close   - or click"));
+	DrawCenteredText(Hint, Box.GetCenter().X, Bottom + 26.f * S, FLinearColor(0.85f, 0.85f, 0.85f), 1.05f * S);
+}
+
+// ============================================================================
+// Chest
+// ============================================================================
+
+void ADHHUD::DrawStackColumn(const TArray<FDHItemStack>& List, int32 Selected, bool bActive, const TCHAR* ButtonPrefix, float X, float Y, float CW, float Bottom, float S, int32& Scroll)
+{
+	UFont* Medium = GEngine->GetMediumFont();
+	const float RowH = 50.f * S;
+	const int32 VisRows = FMath::Max(1, FMath::FloorToInt((Bottom - Y) / RowH));
+	if (Selected < Scroll) Scroll = Selected;
+	if (Selected >= Scroll + VisRows) Scroll = Selected - VisRows + 1;
+	Scroll = FMath::Clamp(Scroll, 0, FMath::Max(0, List.Num() - VisRows));
+	if (List.Num() == 0)
+	{
+		DrawText(TEXT("empty"), FLinearColor(0.55f, 0.55f, 0.55f), X + 10.f * S, Y + 10.f * S, Medium, 1.05f * S);
+	}
+	for (int32 i = Scroll; i < List.Num() && i < Scroll + VisRows; ++i)
+	{
+		const FDHItemStack& St = List[i];
+		const float RY = Y + (i - Scroll) * RowH;
+		const bool bSel = bActive && i == Selected;
+		DrawRect(bSel ? FLinearColor(0.85f, 0.55f, 0.15f, 0.26f) : FLinearColor(1.f, 1.f, 1.f, 0.05f), X, RY, CW, RowH - 6.f * S);
+		DrawRect(ItemCategoryColor(DHData::ItemCategory(St.Item)), X, RY, 4.f * S, RowH - 6.f * S);
+		if (bSel)
+		{
+			DrawFrame(X, RY, CW, RowH - 6.f * S, ScrAccent, 2.f);
+		}
+		DrawItemIcon(St.Item, X + 30.f * S, RY + (RowH - 6.f * S) * 0.5f, 34.f * S);
+		DrawText(DHData::ItemName(St.Item), FLinearColor(0.92f, 0.92f, 0.92f), X + 58.f * S, RY + 8.f * S, Medium, 1.05f * S);
+		const FString Num = FString::Printf(TEXT("x%d"), St.Count);
+		float TW = 0.f, TH = 0.f;
+		GetTextSize(Num, TW, TH, Medium, 1.05f * S);
+		DrawText(Num, FLinearColor::White, X + CW - TW - 12.f * S, RY + 8.f * S, Medium, 1.05f * S);
+		AddEditorButton(*FString::Printf(TEXT("%s%d"), ButtonPrefix, i), X, RY, CW, RowH - 6.f * S);
+	}
+	// how much is scrolled out of view above and below
+	UFont* Small = GEngine->GetSmallFont();
+	if (Scroll > 0)
+	{
+		const FString Up = FString::Printf(TEXT("^ %d more"), Scroll);
+		DrawText(Up, FLinearColor(0.7f, 0.7f, 0.7f), X + CW - 90.f * S, Y - 16.f * S, Small, 1.f * S);
+	}
+	const int32 Below = List.Num() - (Scroll + VisRows);
+	if (Below > 0)
+	{
+		const FString Down = FString::Printf(TEXT("v %d more"), Below);
+		DrawText(Down, FLinearColor(0.7f, 0.7f, 0.7f), X + CW - 90.f * S, Y + VisRows * RowH - 4.f * S, Small, 1.f * S);
+	}
+}
+
+void ADHHUD::DrawChestScreen(ADHCharacter* C, float W, float H, float S)
+{
+	FBox2D Box;
+	DrawScreenFrame(C, W, H, S, Box);
+	UFont* Medium = GEngine->GetMediumFont();
+	const float Top = Box.Min.Y, Bottom = Box.Max.Y;
+	const float Gap = 40.f * S;
+	const float CW = (Box.GetSize().X - Gap) * 0.5f;
+	const TArray<FDHItemStack> Bag = C->GetInventoryList();
+	const TArray<FDHItemStack> Box2 = C->GetStashList();
+	const bool bChest = C->IsChestSide();
+	DrawText(TEXT("BACKPACK"), !bChest ? FLinearColor(0.95f, 0.7f, 0.3f) : FLinearColor(0.7f, 0.7f, 0.7f), Box.Min.X, Top, Medium, 1.2f * S);
+	DrawText(FString::Printf(TEXT("CHEST   %d / %d kinds"), Box2.Num(), ADHBuildable::StashKinds), bChest ? FLinearColor(0.95f, 0.7f, 0.3f) : FLinearColor(0.7f, 0.7f, 0.7f), Box.Min.X + CW + Gap, Top, Medium, 1.2f * S);
+	const float ListTop = Top + 36.f * S, ListBottom = Bottom - 76.f * S;
+	DrawStackColumn(Bag, C->GetChestCursor(), !bChest, TEXT("ScrBag"), Box.Min.X, ListTop, CW, ListBottom, S, BagScroll);
+	DrawStackColumn(Box2, C->GetChestCursor(), bChest, TEXT("ScrBox"), Box.Min.X + CW + Gap, ListTop, CW, ListBottom, S, BoxScroll);
+	DrawCenteredText(bChest ? TEXT("<<") : TEXT(">>"), Box.Min.X + CW + Gap * 0.5f, (ListTop + ListBottom) * 0.5f, ScrAccent, 1.6f * S);
+
+	const float BH = 54.f * S, BW = 420.f * S;
+	const float BX = Box.GetCenter().X - BW * 0.5f, BY = Bottom - BH - 10.f * S;
+	DrawRect(FLinearColor(0.2f, 0.55f, 0.2f, 0.95f), BX, BY, BW, BH);
+	DrawCenteredText((bGamepad ? FString(TEXT("[A] ")) : Key(TEXT("F"))) + (bChest ? TEXT("TAKE THE STACK") : TEXT("STORE THE STACK")), BX + BW * 0.5f, BY + BH * 0.5f, FLinearColor::White, 1.25f * S);
+	AddEditorButton(TEXT("ScrUse"), BX, BY, BW, BH);
+
+	const FString Hint = bTouchLayout ? FString(TEXT("Tap a stack to pick it, tap it again to move it."))
+		: bGamepad ? FString(TEXT("[L-STICK] pick, left / right switches side   [A] move   [B] close"))
+		: FString(TEXT("[W/S] pick   [A/D] switch side   [F] move   [TAB] close   - or click twice"));
 	DrawCenteredText(Hint, Box.GetCenter().X, Bottom + 26.f * S, FLinearColor(0.85f, 0.85f, 0.85f), 1.05f * S);
 }
 

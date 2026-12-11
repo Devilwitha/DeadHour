@@ -308,6 +308,11 @@ void ADHCharacter::SetupPlayerInputComponent(UInputComponent* PIC)
 	PIC->BindKey(EKeys::Gamepad_DPad_Left, IE_Pressed, this, &ADHCharacter::PadLeft);
 	PIC->BindKey(EKeys::Gamepad_DPad_Right, IE_Pressed, this, &ADHCharacter::PadRight);
 	PIC->BindAction(TEXT("Perks"), IE_Pressed, this, &ADHCharacter::PerksPressed);
+	// base: craft tab, build menu pages, mouse wheel picks the piece in build mode
+	PIC->BindKey(EKeys::K, IE_Pressed, this, &ADHCharacter::ToggleCraft);
+	PIC->BindKey(EKeys::X, IE_Pressed, this, &ADHCharacter::BuildCategoryKey);
+	PIC->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &ADHCharacter::MouseWheelUp);
+	PIC->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &ADHCharacter::MouseWheelDown);
 	// gamepad extras (DefaultInput.ini maps d-pad left to BuildRotate, this adds supplies outside build mode)
 	PIC->BindKey(EKeys::Gamepad_DPad_Left, IE_Pressed, this, &ADHCharacter::UseSuppliesPad);
 }
@@ -1921,6 +1926,18 @@ void ADHCharacter::ServerUseItem_Implementation(EDHItem Item)
 	case EDHItem::Bandage:     Survival->StopBleeding(); Survival->Heal(15.f); Msg = TEXT("Bandaged - bleeding stopped"); break;
 	case EDHItem::Medkit:      Survival->StopBleeding(); Survival->Heal(60.f); Msg = TEXT("Used medkit"); break;
 	case EDHItem::Antibiotics: Survival->Cure(); Msg = TEXT("Infection cured"); break;
+	case EDHItem::RawMeat:
+		Survival->Eat(15.f);
+		if (FMath::FRand() < 0.35f)
+		{
+			Survival->bInfected = true;
+			Msg = TEXT("Ate raw meat - you feel sick (infected)");
+		}
+		else
+		{
+			Msg = TEXT("Ate raw meat - cook it next time");
+		}
+		break;
 	default:
 		Inventory->Add(Item, 1); // not usable, give it back
 		return;
@@ -1936,7 +1953,13 @@ void ADHCharacter::TickInteractTrace()
 	FocusedLoot = nullptr;
 	FocusedBench = nullptr;
 	FocusedTrader = nullptr;
-	FocusedTurret = nullptr;
+	FocusedPiece = nullptr;
+	// the chest screen closes when you walk away from the chest
+	if (Screen == EDHScreen::Chest && (!OpenChest.IsValid() || FVector::Dist(OpenChest->GetActorLocation(), GetActorLocation()) > 450.f))
+	{
+		OpenChest = nullptr;
+		CloseScreen();
+	}
 	FHitResult Hit;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(DHInteract), false, this);
 	const FVector Start = Camera->GetComponentLocation();
@@ -1949,8 +1972,8 @@ void ADHCharacter::TickInteractTrace()
 		}
 		FocusedBench = Cast<ADHWorkbench>(Hit.GetActor());
 		FocusedTrader = Cast<ADHTrader>(Hit.GetActor());
-		ADHBuildable* Turret = Cast<ADHBuildable>(Hit.GetActor());
-		FocusedTurret = Turret && Turret->IsTurret() ? Turret : nullptr;
+		ADHBuildable* Piece = Cast<ADHBuildable>(Hit.GetActor());
+		FocusedPiece = Piece && Piece->HasUse() ? Piece : nullptr;
 	}
 }
 
@@ -1980,9 +2003,16 @@ void ADHCharacter::InteractPressed()
 		OpenShop();
 		return;
 	}
-	if (FocusedTurret)
+	if (FocusedPiece)
 	{
-		ServerRefillTurret(FocusedTurret);
+		if (FocusedPiece->IsChest())
+		{
+			OpenChestScreen(FocusedPiece);
+		}
+		else
+		{
+			ServerUsePiece(FocusedPiece);
+		}
 		return;
 	}
 	if (FocusedLoot)
@@ -1998,27 +2028,97 @@ void ADHCharacter::InteractPressed()
 	}
 }
 
-void ADHCharacter::ServerRefillTurret_Implementation(ADHBuildable* Turret)
+void ADHCharacter::ServerUsePiece_Implementation(ADHBuildable* Target)
 {
-	if (!Turret || bDead || !Turret->IsTurret() || FVector::Dist(Turret->GetActorLocation(), GetActorLocation()) > 400.f)
+	if (!Target || bDead || FVector::Dist(Target->GetActorLocation(), GetActorLocation()) > 450.f)
 	{
 		return;
 	}
+	Target->Use(this);
+}
+
+void ADHCharacter::ServerStashMove_Implementation(ADHBuildable* Chest, EDHItem Item, bool bStore)
+{
+	if (!Chest || !Chest->IsChest() || bDead || Item == EDHItem::None || Item == EDHItem::Cash
+		|| FVector::Dist(Chest->GetActorLocation(), GetActorLocation()) > 500.f)
+	{
+		return;
+	}
+	if (bStore)
+	{
+		const int32 Count = Inventory->GetCount(Item);
+		if (Count <= 0)
+		{
+			return;
+		}
+		if (Chest->StashCount(Item) == 0 && Chest->Stash.Num() >= ADHBuildable::StashKinds)
+		{
+			if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
+			{
+				PC->ClientNotify(TEXT("The chest is full"), FLinearColor(1.f, 0.5f, 0.35f));
+			}
+			return;
+		}
+		Inventory->Remove(Item, Count);
+		Chest->StashAdd(Item, Count);
+	}
+	else
+	{
+		const int32 Count = Chest->StashRemove(Item, Chest->StashCount(Item));
+		if (Count > 0)
+		{
+			Inventory->Add(Item, Count);
+		}
+	}
+}
+
+bool ADHCharacter::CanCraft(int32 Recipe, FString* OutWhy) const
+{
+	if (Recipe < 0 || Recipe >= DHData::NumRecipes())
+	{
+		return false;
+	}
+	const FDHRecipeDef& R = DHData::GetRecipe(Recipe);
+	TArray<FString> Missing;
+	for (int32 i = 0; i < 3; ++i)
+	{
+		if (R.In[i] != EDHItem::None && !Inventory->Has(R.In[i], R.InCount[i]))
+		{
+			Missing.Add(FString::Printf(TEXT("%d %s"), R.InCount[i] - Inventory->GetCount(R.In[i]), *DHData::ItemName(R.In[i])));
+		}
+	}
+	const bool bBenchOk = !R.bBench || ADHWorkbench::IsNearAny(GetWorld(), GetActorLocation());
+	if (OutWhy)
+	{
+		*OutWhy = Missing.Num() > 0 ? TEXT("Missing ") + FString::Join(Missing, TEXT(", ")) : (!bBenchOk ? FString(TEXT("Needs a workbench close by")) : FString());
+	}
+	return Missing.Num() == 0 && bBenchOk;
+}
+
+void ADHCharacter::ServerCraft_Implementation(int32 Recipe)
+{
+	FString Why;
 	ADHPlayerController* PC = Cast<ADHPlayerController>(GetController());
-	if (Turret->Ammo >= Turret->MaxAmmo)
+	if (bDead || Recipe < 0 || Recipe >= DHData::NumRecipes())
 	{
-		if (PC) PC->ClientNotify(TEXT("The turret is fully loaded"), FLinearColor(0.8f, 0.8f, 0.8f));
 		return;
 	}
-	const int32 Have = Inventory->GetCount(EDHItem::AmmoRifle);
-	if (Have <= 0)
+	if (!CanCraft(Recipe, &Why))
 	{
-		if (PC) PC->ClientNotify(TEXT("The turret takes 5.56 ammo - buy some at the trader"), FLinearColor(1.f, 0.4f, 0.3f));
+		if (PC) PC->ClientNotify(Why, FLinearColor(1.f, 0.5f, 0.35f));
 		return;
 	}
-	const int32 Used = Turret->Refill(Have);
-	Inventory->Remove(EDHItem::AmmoRifle, Used);
-	if (PC) PC->ClientPickup(FString::Printf(TEXT("Turret reloaded: %d/%d  (-%d 5.56)"), Turret->Ammo, Turret->MaxAmmo, Used), FLinearColor(0.6f, 0.9f, 1.f));
+	const FDHRecipeDef& R = DHData::GetRecipe(Recipe);
+	for (int32 i = 0; i < 3; ++i)
+	{
+		if (R.In[i] != EDHItem::None)
+		{
+			Inventory->Remove(R.In[i], R.InCount[i]);
+		}
+	}
+	Inventory->Add(R.Out, R.OutCount);
+	MulticastCraftFX();
+	if (PC) PC->ClientNotify(FString::Printf(TEXT("Crafted %s"), R.Name), FLinearColor(0.7f, 1.f, 0.7f));
 }
 
 void ADHCharacter::MulticastDeployFX_Implementation(FVector_NetQuantize Location)
@@ -2183,6 +2283,11 @@ void ADHCharacter::OpenScreen(EDHScreen Page)
 	}
 	bNavHeldX = bNavHeldY = true; // ignore the stick until it is released once
 	InvCursor = FMath::Clamp(InvCursor, 0, FMath::Max(0, GetInventoryList().Num() - 1));
+	if (Page == EDHScreen::Chest)
+	{
+		bChestSide = false;
+		ChestCursor = 0;
+	}
 	PC->SetShowMouseCursor(true);
 	FInputModeGameAndUI Mode;
 	Mode.SetHideCursorDuringCapture(false);
@@ -2215,6 +2320,42 @@ void ADHCharacter::ToggleMap()
 {
 	if (Screen == EDHScreen::Map) CloseScreen();
 	else OpenScreen(EDHScreen::Map);
+}
+
+void ADHCharacter::OpenChestScreen(ADHBuildable* Chest)
+{
+	if (Chest && Chest->IsChest())
+	{
+		OpenChest = Chest;
+		OpenScreen(EDHScreen::Chest);
+	}
+}
+
+void ADHCharacter::ToggleCraft()
+{
+	if (Screen == EDHScreen::Craft) CloseScreen();
+	else OpenScreen(EDHScreen::Craft);
+}
+
+TArray<FDHItemStack> ADHCharacter::GetStashList() const
+{
+	TArray<FDHItemStack> List;
+	if (const ADHBuildable* Chest = OpenChest.Get())
+	{
+		for (const FDHItemStack& S : Chest->Stash)
+		{
+			if (S.Count > 0 && S.Item != EDHItem::None)
+			{
+				List.Add(S);
+			}
+		}
+	}
+	List.StableSort([](const FDHItemStack& A, const FDHItemStack& B)
+	{
+		const int32 CA = DHData::ItemCategory(A.Item), CB = DHData::ItemCategory(B.Item);
+		return CA != CB ? CA < CB : (uint8)A.Item < (uint8)B.Item;
+	});
+	return List;
 }
 
 void ADHCharacter::CloseMenuPressed()
@@ -2251,6 +2392,12 @@ void ADHCharacter::SwapWeapon()
 		if (DHInput::IsUsingGamepad()) ScreenNextTab(); // RB
 		return;
 	}
+	if (bBuildMode)
+	{
+		// RB pages through the build menu; the mouse wheel picks pieces (MouseWheelUp / Down)
+		if (DHInput::IsUsingGamepad()) NextBuildCategory();
+		return;
+	}
 	SelectSlot(ActiveSlot == 0 ? 1 : 0);
 }
 
@@ -2278,6 +2425,22 @@ TArray<FDHItemStack> ADHCharacter::GetInventoryList() const
 
 void ADHCharacter::ScreenStep(int32 DX, int32 DY)
 {
+	if (Screen == EDHScreen::Craft)
+	{
+		const int32 Num = DHData::NumRecipes();
+		CraftCursor = (CraftCursor + DY + DX + Num) % Num;
+		return;
+	}
+	if (Screen == EDHScreen::Chest)
+	{
+		if (DX != 0)
+		{
+			bChestSide = !bChestSide;
+		}
+		const int32 Num = bChestSide ? GetStashList().Num() : GetInventoryList().Num();
+		ChestCursor = Num > 0 ? FMath::Clamp(ChestCursor + DY, 0, Num - 1) : 0;
+		return;
+	}
 	if (Screen != EDHScreen::Inventory)
 	{
 		return;
@@ -2308,7 +2471,34 @@ void ADHCharacter::ScreenStep(int32 DX, int32 DY)
 
 void ADHCharacter::ScreenUseSelected()
 {
-	if (Screen != EDHScreen::Inventory || bDead)
+	if (bDead)
+	{
+		return;
+	}
+	if (Screen == EDHScreen::Craft)
+	{
+		FString Why;
+		if (!CanCraft(CraftCursor, &Why))
+		{
+			if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
+			{
+				PC->PushMessage(Why, FLinearColor(1.f, 0.5f, 0.35f));
+			}
+			return;
+		}
+		ServerCraft(CraftCursor);
+		return;
+	}
+	if (Screen == EDHScreen::Chest)
+	{
+		const TArray<FDHItemStack> List = bChestSide ? GetStashList() : GetInventoryList();
+		if (OpenChest.IsValid() && List.IsValidIndex(ChestCursor))
+		{
+			ServerStashMove(OpenChest.Get(), List[ChestCursor].Item, !bChestSide);
+		}
+		return;
+	}
+	if (Screen != EDHScreen::Inventory)
 	{
 		return;
 	}
@@ -2363,7 +2553,17 @@ void ADHCharacter::ScreenDropSelected()
 
 void ADHCharacter::ScreenNextTab()
 {
-	OpenScreen(Screen == EDHScreen::Inventory ? EDHScreen::Map : EDHScreen::Inventory);
+	// chest (when one is open), inventory, craft, map
+	TArray<EDHScreen> Tabs;
+	if (OpenChest.IsValid())
+	{
+		Tabs.Add(EDHScreen::Chest);
+	}
+	Tabs.Add(EDHScreen::Inventory);
+	Tabs.Add(EDHScreen::Craft);
+	Tabs.Add(EDHScreen::Map);
+	const int32 At = Tabs.Find(Screen);
+	OpenScreen(Tabs[(At + 1) % Tabs.Num()]);
 }
 
 void ADHCharacter::ScreenClickAt(const FVector2D& ScreenPos)
@@ -2393,6 +2593,28 @@ void ADHCharacter::HandleScreenButton(FName Action)
 		}
 		InvCursor = Index;
 	}
+	else if (A.StartsWith(TEXT("ScrRecipe")))
+	{
+		const int32 Index = FCString::Atoi(*A.RightChop(9));
+		if (Index == CraftCursor)
+		{
+			ScreenUseSelected();
+		}
+		CraftCursor = Index;
+	}
+	else if (A.StartsWith(TEXT("ScrBag")) || A.StartsWith(TEXT("ScrBox")))
+	{
+		const bool bBox = A.StartsWith(TEXT("ScrBox"));
+		const int32 Index = FCString::Atoi(*A.RightChop(6));
+		if (Index == ChestCursor && bBox == bChestSide)
+		{
+			ScreenUseSelected();
+		}
+		bChestSide = bBox;
+		ChestCursor = Index;
+	}
+	else if (A == TEXT("ScrTabCraft")) { OpenScreen(EDHScreen::Craft); }
+	else if (A == TEXT("ScrTabChest")) { if (OpenChest.IsValid()) OpenScreen(EDHScreen::Chest); }
 	else if (A == TEXT("ScrUse"))    { ScreenUseSelected(); }
 	else if (A == TEXT("ScrDrop"))   { ScreenDropSelected(); }
 	else if (A == TEXT("ScrClose"))  { CloseScreen(); }
@@ -2580,14 +2802,73 @@ void ADHCharacter::ToggleBuildMode()
 	}
 }
 
+TArray<EDHBuildPiece> ADHCharacter::PiecesIn(EDHBuildCategory Category)
+{
+	// menu order: the way you build up a base
+	static const EDHBuildPiece Order[] =
+	{
+		EDHBuildPiece::WoodWall, EDHBuildPiece::StoneWall, EDHBuildPiece::MetalWall, EDHBuildPiece::Door, EDHBuildPiece::WindowWall, EDHBuildPiece::Floor, EDHBuildPiece::Stairs,
+		EDHBuildPiece::Sandbags, EDHBuildPiece::Spikes, EDHBuildPiece::Claymore, EDHBuildPiece::Turret, EDHBuildPiece::ShockFence, EDHBuildPiece::Flamethrower,
+		EDHBuildPiece::Campfire, EDHBuildPiece::Chest, EDHBuildPiece::Bed, EDHBuildPiece::WaterBarrel, EDHBuildPiece::Workbench,
+		EDHBuildPiece::Generator, EDHBuildPiece::SolarPanel, EDHBuildPiece::WindTurbine, EDHBuildPiece::Battery, EDHBuildPiece::Lamp,
+		EDHBuildPiece::Planter, EDHBuildPiece::BigPlanter, EDHBuildPiece::Sprinkler,
+	};
+	static_assert(UE_ARRAY_COUNT(Order) == (int32)EDHBuildPiece::MAX, "Build menu misses a piece");
+	TArray<EDHBuildPiece> Out;
+	for (EDHBuildPiece P : Order)
+	{
+		if (DHData::GetBuild(P).Category == Category)
+		{
+			Out.Add(P);
+		}
+	}
+	return Out;
+}
+
 void ADHCharacter::NextBuildPiece()
 {
-	BuildPiece = (EDHBuildPiece)(((int32)BuildPiece + 1) % (int32)EDHBuildPiece::MAX);
+	// through the page, then on to the next page
+	const TArray<EDHBuildPiece> Page = PiecesIn(GetBuildCategory());
+	const int32 At = Page.Find(BuildPiece);
+	if (At == INDEX_NONE || At + 1 >= Page.Num())
+	{
+		NextBuildCategory();
+		return;
+	}
+	BuildPiece = Page[At + 1];
+}
+
+void ADHCharacter::PrevBuildPiece()
+{
+	const TArray<EDHBuildPiece> Page = PiecesIn(GetBuildCategory());
+	const int32 At = Page.Find(BuildPiece);
+	if (At > 0)
+	{
+		BuildPiece = Page[At - 1];
+		return;
+	}
+	// last piece of the page before
+	const int32 Cat = ((int32)GetBuildCategory() + (int32)EDHBuildCategory::MAX - 1) % (int32)EDHBuildCategory::MAX;
+	const TArray<EDHBuildPiece> Prev = PiecesIn((EDHBuildCategory)Cat);
+	if (Prev.Num() > 0)
+	{
+		BuildPiece = Prev.Last();
+	}
+}
+
+void ADHCharacter::NextBuildCategory()
+{
+	const int32 Cat = ((int32)GetBuildCategory() + 1) % (int32)EDHBuildCategory::MAX;
+	const TArray<EDHBuildPiece> Page = PiecesIn((EDHBuildCategory)Cat);
+	if (Page.Num() > 0)
+	{
+		BuildPiece = Page[0];
+	}
 }
 
 void ADHCharacter::RotateBuildPiece()
 {
-	BuildYawOffset = FMath::Fmod(BuildYawOffset + 45.f, 360.f);
+	BuildYawOffset = FMath::Fmod(BuildYawOffset + (DHData::GetBuild(BuildPiece).bGrid ? 90.f : 45.f), 360.f);
 }
 
 bool ADHCharacter::CanAffordPiece(EDHBuildPiece Piece) const
@@ -2597,7 +2878,7 @@ bool ADHCharacter::CanAffordPiece(EDHBuildPiece Piece) const
 	{
 		return Inventory->Has(Def.CostItem, 1);
 	}
-	return Inventory->Has(EDHItem::Wood, Def.Wood) && Inventory->Has(EDHItem::Scrap, Def.Scrap);
+	return Inventory->Has(EDHItem::Wood, Def.Wood) && Inventory->Has(EDHItem::Scrap, Def.Scrap) && Inventory->Has(EDHItem::Electronics, Def.Electronics);
 }
 
 bool ADHCharacter::ComputeBuildTransform(FVector& OutLocation, float& OutYaw) const
@@ -2619,11 +2900,21 @@ bool ADHCharacter::ComputeBuildTransform(FVector& OutLocation, float& OutYaw) co
 		return false;
 	}
 	FVector Loc = Hit.ImpactPoint;
-	Loc.X = FMath::GridSnap(Loc.X, 50.f);
-	Loc.Y = FMath::GridSnap(Loc.Y, 50.f);
+	if (Def.bGrid)
+	{
+		// walls, doors, floors and stairs line up on half the 350 cm module, turned in 90 degree steps
+		Loc.X = FMath::GridSnap(Loc.X, 175.f);
+		Loc.Y = FMath::GridSnap(Loc.Y, 175.f);
+		OutYaw = FMath::GridSnap(GetControlRotation().Yaw + BuildYawOffset, 90.f);
+	}
+	else
+	{
+		Loc.X = FMath::GridSnap(Loc.X, 25.f);
+		Loc.Y = FMath::GridSnap(Loc.Y, 25.f);
+		OutYaw = FMath::GridSnap(GetControlRotation().Yaw, 15.f) + BuildYawOffset;
+	}
 	Loc.Z += Def.Size.Z * 0.5f;
 	OutLocation = Loc;
-	OutYaw = FMath::GridSnap(GetControlRotation().Yaw, 15.f) + BuildYawOffset;
 	return true;
 }
 
@@ -2646,12 +2937,7 @@ void ADHCharacter::TickBuildGhost()
 	BuildGhost->SetWorldLocationAndRotation(Loc, FRotator(0.f, Yaw, 0.f));
 	BuildGhost->SetWorldScale3D(Def.Size / 100.f);
 
-	bool bPhaseOk = true;
-	if (const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>())
-	{
-		bPhaseOk = GS->bBuildingAllowed;
-	}
-	const bool bValid = bPhaseOk && CanAffordPiece(BuildPiece);
+	const bool bValid = CanAffordPiece(BuildPiece);
 	if (bValid != bGhostValid || !BuildGhost->GetMaterial(0))
 	{
 		DHAssets::Tint(BuildGhost, bValid ? FLinearColor(0.1f, 0.9f, 0.2f) : FLinearColor(0.9f, 0.1f, 0.1f));
@@ -2666,12 +2952,6 @@ void ADHCharacter::ServerBuild_Implementation(EDHBuildPiece Piece, FVector_NetQu
 		return;
 	}
 	ADHPlayerController* PC = Cast<ADHPlayerController>(GetController());
-	const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
-	if (GS && !GS->bBuildingAllowed)
-	{
-		if (PC) PC->ClientNotify(TEXT("You can only build at dusk (18:00) and during the horde"), FLinearColor(1.f, 0.4f, 0.3f));
-		return;
-	}
 	if (FVector::Dist(Location, GetActorLocation()) > 800.f)
 	{
 		return;
@@ -2683,6 +2963,8 @@ void ADHCharacter::ServerBuild_Implementation(EDHBuildPiece Piece, FVector_NetQu
 		{
 			PC->ClientNotify(Def.CostItem != EDHItem::None
 				? FString::Printf(TEXT("No %s left - buy one at the trader"), *DHData::ItemName(Def.CostItem))
+				: Def.Electronics > 0
+				? FString::Printf(TEXT("Need %d wood, %d scrap and %d electronics"), Def.Wood, Def.Scrap, Def.Electronics)
 				: FString::Printf(TEXT("Need %d wood + %d scrap"), Def.Wood, Def.Scrap), FLinearColor(1.f, 0.4f, 0.3f));
 		}
 		return;
@@ -2708,6 +2990,14 @@ void ADHCharacter::ServerBuild_Implementation(EDHBuildPiece Piece, FVector_NetQu
 	{
 		Inventory->Remove(EDHItem::Wood, Def.Wood);
 		Inventory->Remove(EDHItem::Scrap, Def.Scrap);
+		Inventory->Remove(EDHItem::Electronics, Def.Electronics);
+		DHAssets::PlaySound3D(this, DHAssets::Load(UDHAssetSettings::Get()->BuildSound), Location, 1500.f, 0.8f);
+	}
+	if (Piece == EDHBuildPiece::Workbench)
+	{
+		// a weapon workbench of your own (the same as the ones in town)
+		ADHWorkbench::Spawn(GetWorld(), FTransform(Rot, Location - FVector(0.f, 0.f, Def.Size.Z * 0.5f)));
+		return;
 	}
 
 	const FTransform Xform(Rot, Location);

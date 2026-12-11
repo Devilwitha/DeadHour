@@ -58,6 +58,17 @@ enum class EDHItem : uint8
 	WeaponM45,
 	WeaponDMR,
 	WeaponSlug,
+	/** Base: generator fuel, electronics for power gear, cloth for bandages. */
+	Fuel,
+	Electronics,
+	Cloth,
+	/** Planted in planters, harvests give food and more seeds. */
+	SeedCorn,
+	SeedTomato,
+	SeedPotato,
+	SeedBerry,
+	/** Cook it at a campfire; eating it raw can infect you. */
+	RawMeat,
 	MAX UMETA(Hidden)
 };
 
@@ -98,6 +109,63 @@ enum class EDHBuildPiece : uint8
 	Claymore,
 	/** Bought at the trader: shoots the infected around it until its belt is empty. */
 	Turret,
+	// ---- structure (Survival Game Kit parts, 350 cm grid) ----
+	StoneWall,
+	/** Opens and closes with [F]; the infected smash it like a wall. */
+	Door,
+	/** Wall with a window: shoot through it. */
+	WindowWall,
+	Floor,
+	Stairs,
+	// ---- base ----
+	/** Light it with wood, cooks raw meat. */
+	Campfire,
+	/** Stash shared by everyone. */
+	Chest,
+	/** Respawn point. */
+	Bed,
+	/** Collects water over time (faster in the rain). */
+	WaterBarrel,
+	/** A weapon workbench of your own. */
+	Workbench,
+	// ---- power: pieces within 12 m of each other share one grid ----
+	Generator,
+	SolarPanel,
+	WindTurbine,
+	Battery,
+	Lamp,
+	/** Powered trap: burns what walks in front of it. */
+	Flamethrower,
+	/** Powered fence: zaps what touches it. */
+	ShockFence,
+	// ---- farming ----
+	Planter,
+	BigPlanter,
+	/** Powered: keeps the planters around it watered. */
+	Sprinkler,
+	MAX UMETA(Hidden)
+};
+
+/** Build menu pages. */
+UENUM(BlueprintType)
+enum class EDHBuildCategory : uint8
+{
+	Defense,
+	Structure,
+	Base,
+	Power,
+	Farm,
+	MAX UMETA(Hidden)
+};
+
+UENUM(BlueprintType)
+enum class EDHCrop : uint8
+{
+	None,
+	Corn,
+	Tomato,
+	Potato,
+	Berry,
 	MAX UMETA(Hidden)
 };
 
@@ -310,6 +378,18 @@ enum class EDHPerk : uint8
 };
 
 USTRUCT(BlueprintType)
+struct FDHCropSlot
+{
+	GENERATED_BODY()
+
+	UPROPERTY() EDHCrop Crop = EDHCrop::None;
+	/** 0 seedling, 1 growing, 2 almost, 3 ripe. */
+	UPROPERTY() uint8 Stage = 0;
+	/** Needs water (it stops growing). */
+	UPROPERTY() bool bDry = true;
+};
+
+USTRUCT(BlueprintType)
 struct FDHItemStack
 {
 	GENERATED_BODY()
@@ -399,6 +479,34 @@ struct FDHBuildDef
 	bool bBlocksPath;
 	/** Deployables cost one of this item instead of wood and scrap. */
 	EDHItem CostItem;
+	int32 Electronics;
+	EDHBuildCategory Category;
+	/** Watts: positive makes power, negative draws it. */
+	float Power;
+	/** Snaps to the 350 cm building grid and turns in 90 degree steps. */
+	bool bGrid;
+};
+
+struct FDHCropDef
+{
+	const TCHAR* Name;
+	EDHItem Seed;
+	/** Seconds from seed to ripe while watered. */
+	float GrowSeconds;
+	int32 Food;
+	int32 Water;
+	int32 SeedsBack;
+};
+
+struct FDHRecipeDef
+{
+	const TCHAR* Name;
+	EDHItem Out;
+	int32 OutCount;
+	EDHItem In[3];
+	int32 InCount[3];
+	/** Needs a workbench close by. */
+	bool bBench;
 };
 
 struct FDHModDef
@@ -440,6 +548,11 @@ namespace DHData
 	DEADHOUR_API const FDHZombieDef& GetZombie(EDHZombieType Type);
 	DEADHOUR_API int32 NumShopItems();
 	DEADHOUR_API const FDHShopDef& GetShopItem(int32 Index);
+	DEADHOUR_API const FDHCropDef& GetCrop(EDHCrop Crop);
+	DEADHOUR_API EDHCrop CropFromSeed(EDHItem Seed);
+	DEADHOUR_API int32 NumRecipes();
+	DEADHOUR_API const FDHRecipeDef& GetRecipe(int32 Index);
+	DEADHOUR_API FString BuildCategoryName(EDHBuildCategory Category);
 	/** Built-in suppressor (KA Val) or a crafted one. */
 	DEADHOUR_API bool IsSuppressed(EDHWeaponId Weapon, const FDHWeaponMods& Mods);
 	/** XP needed to go from Level to Level + 1. */

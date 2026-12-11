@@ -132,4 +132,68 @@ for rel, sockets in VOL2_SOCKETS.items():
         unreal.EditorAssetLibrary.save_loaded_asset(mesh, False)
         log("sockets on " + rel)
 
+# 4) Flames for campfires, flame traps and burning infected: an additive, unlit, two-sided material that
+#    scrolls the Bomb Pack's tiled fire texture up the card (two layers at different speeds), fading out
+#    toward the card's sides and top. The game puts it on crossed planes (UDHFireComponent).
+FIRE = "/Game/DeadHour/FX/M_DH_Fire"
+FIRE_TEX = "/Game/BombPack/Demo/Materials/Textures/T_Fire_Tiled_D"
+if not exists(FIRE) and exists(FIRE_TEX):
+    mel = unreal.MaterialEditingLibrary
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_DH_Fire", "/Game/DeadHour/FX", unreal.Material, unreal.MaterialFactoryNew())
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    mat.set_editor_property("two_sided", True)
+    tex = unreal.load_asset(FIRE_TEX)
+    def node(cls, x, y):
+        return mel.create_material_expression(mat, cls, x, y)
+    uv = node(unreal.MaterialExpressionTextureCoordinate, -1400, 0)
+    layers = []
+    for i, (speed, tile) in enumerate(((0.45, 1.0), (0.8, 0.7))):
+        scaled = node(unreal.MaterialExpressionTextureCoordinate, -1400, 200 + i * 200)
+        scaled.set_editor_property("u_tiling", tile)
+        scaled.set_editor_property("v_tiling", tile)
+        pan = node(unreal.MaterialExpressionPanner, -1150, 200 + i * 200)
+        pan.set_editor_property("speed_x", 0.03 * (1 - 2 * i))
+        pan.set_editor_property("speed_y", speed)
+        mel.connect_material_expressions(scaled, "", pan, "Coordinate")
+        smp = node(unreal.MaterialExpressionTextureSample, -900, 200 + i * 200)
+        smp.set_editor_property("texture", tex)
+        mel.connect_material_expressions(pan, "", smp, "UVs")
+        layers.append(smp)
+    noise = node(unreal.MaterialExpressionMultiply, -650, 300)
+    mel.connect_material_expressions(layers[0], "R", noise, "A")
+    mel.connect_material_expressions(layers[1], "R", noise, "B")
+    # side fade: 1 - (2u - 1)^2
+    mask_u = node(unreal.MaterialExpressionComponentMask, -1150, -200)
+    mask_u.set_editor_property("r", True); mask_u.set_editor_property("g", False); mask_u.set_editor_property("b", False); mask_u.set_editor_property("a", False)
+    mel.connect_material_expressions(uv, "", mask_u, "")
+    du = node(unreal.MaterialExpressionSubtract, -950, -200); du.set_editor_property("const_b", 0.5)
+    mel.connect_material_expressions(mask_u, "", du, "A")
+    du2 = node(unreal.MaterialExpressionMultiply, -800, -200); du2.set_editor_property("const_b", 2.0)
+    mel.connect_material_expressions(du, "", du2, "A")
+    sq = node(unreal.MaterialExpressionMultiply, -650, -200)
+    mel.connect_material_expressions(du2, "", sq, "A"); mel.connect_material_expressions(du2, "", sq, "B")
+    side = node(unreal.MaterialExpressionOneMinus, -500, -200)
+    mel.connect_material_expressions(sq, "", side, "")
+    # height fade: v^1.5 (v = 1 at the bottom of the card)
+    mask_v = node(unreal.MaterialExpressionComponentMask, -1150, -50)
+    mask_v.set_editor_property("r", False); mask_v.set_editor_property("g", True); mask_v.set_editor_property("b", False); mask_v.set_editor_property("a", False)
+    mel.connect_material_expressions(uv, "", mask_v, "")
+    vp = node(unreal.MaterialExpressionPower, -950, -50); vp.set_editor_property("const_exponent", 1.5)
+    mel.connect_material_expressions(mask_v, "", vp, "Base")
+    fade = node(unreal.MaterialExpressionMultiply, -350, -120)
+    mel.connect_material_expressions(side, "", fade, "A"); mel.connect_material_expressions(vp, "", fade, "B")
+    shape = node(unreal.MaterialExpressionMultiply, -250, 100)
+    mel.connect_material_expressions(fade, "", shape, "A"); mel.connect_material_expressions(noise, "", shape, "B")
+    sat = node(unreal.MaterialExpressionSaturate, -120, 100)
+    mel.connect_material_expressions(shape, "", sat, "")
+    color = node(unreal.MaterialExpressionConstant3Vector, -250, 300)
+    color.set_editor_property("constant", unreal.LinearColor(9.0, 3.2, 0.7, 1.0))
+    emis = node(unreal.MaterialExpressionMultiply, 50, 150)
+    mel.connect_material_expressions(sat, "", emis, "A"); mel.connect_material_expressions(color, "", emis, "B")
+    mel.connect_material_property(emis, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_asset(FIRE)
+    log("created " + FIRE)
+
 log("done")

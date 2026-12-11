@@ -3,6 +3,7 @@
 #include "DHBuildable.h"
 #include "DHCharacter.h"
 #include "DHDamageTypes.h"
+#include "DHFire.h"
 #include "DHExplosion.h"
 #include "DHGameMode.h"
 #include "DHGib.h"
@@ -160,6 +161,7 @@ void ADHZombie::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetim
 	DOREPLIFETIME(ADHZombie, bDead);
 	DOREPLIFETIME(ADHZombie, MeshIndex);
 	DOREPLIFETIME(ADHZombie, bFuseLit);
+	DOREPLIFETIME(ADHZombie, bOnFire);
 }
 
 void ADHZombie::PostInitializeComponents()
@@ -320,6 +322,14 @@ void ADHZombie::Tick(float DeltaSeconds)
 		return; // dead, or frozen for a test
 	}
 	const float Now = GetWorld()->GetTimeSeconds();
+	if (bOnFire && HasAuthority())
+	{
+		TickFire(DeltaSeconds);
+		if (bDead)
+		{
+			return;
+		}
+	}
 
 	// growls (client side, only near the local player)
 	if (GetNetMode() != NM_DedicatedServer && Now > NextGrowlTime)
@@ -1090,6 +1100,66 @@ void ADHZombie::Die(AController* Killer)
 	}
 }
 
+void ADHZombie::Ignite(float Seconds, float DamagePerSecond, AController* Credit)
+{
+	if (bDead || !HasAuthority())
+	{
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	FireUntil = FMath::Max(FireUntil, Now + Seconds);
+	FireDPS = FMath::Max(bOnFire ? FireDPS : 0.f, DamagePerSecond);
+	if (Credit)
+	{
+		FireCredit = Credit;
+	}
+	if (!bOnFire)
+	{
+		bOnFire = true;
+		OnRep_OnFire();
+	}
+}
+
+void ADHZombie::TickFire(float DeltaSeconds)
+{
+	if (GetWorld()->GetTimeSeconds() >= FireUntil)
+	{
+		bOnFire = false;
+		OnRep_OnFire();
+		return;
+	}
+	// damage in chunks so the hit numbers stay readable
+	FireDebt += FireDPS * DeltaSeconds;
+	if (FireDebt >= 8.f)
+	{
+		const float Amount = FireDebt;
+		FireDebt = 0.f;
+		UGameplayStatics::ApplyDamage(this, Amount, FireCredit.Get(), this, UDamageType::StaticClass());
+	}
+}
+
+void ADHZombie::OnRep_OnFire()
+{
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	const bool bShow = bOnFire && !bDead;
+	if (bShow && !BurnFX)
+	{
+		BurnFX = NewObject<UDHFireComponent>(this);
+		BurnFX->SetupAttachment(GetCapsuleComponent());
+		BurnFX->RegisterComponent();
+		const float HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		BurnFX->SetRelativeLocation(FVector(0.f, 0.f, -HalfHeight * 0.9f));
+		BurnFX->Setup(HalfHeight * 1.7f, false, 2500.f, 700.f);
+	}
+	if (BurnFX)
+	{
+		BurnFX->SetBurning(bShow);
+	}
+}
+
 void ADHZombie::Burn()
 {
 	if (!bDead)
@@ -1107,6 +1177,10 @@ void ADHZombie::OnRep_Dead()
 	}
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	GetCharacterMovement()->DisableMovement();
+	if (BurnFX)
+	{
+		BurnFX->SetBurning(false);
+	}
 	BodyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	HeadMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	ArmL->SetCollisionEnabled(ECollisionEnabled::NoCollision);

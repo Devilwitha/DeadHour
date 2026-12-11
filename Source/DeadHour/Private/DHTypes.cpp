@@ -32,15 +32,102 @@ namespace DHData
 
 	static const FDHBuildDef GBuilds[] =
 	{
-		// Name               Wood Scrap Health  Size                       Color                                   Blocks  Cost item
-		{ TEXT("Wood Barricade"), 4, 0,   600.f, FVector(400.f, 30.f, 280.f), FLinearColor(0.35f, 0.22f, 0.10f), true,  EDHItem::None },
-		{ TEXT("Metal Wall"),     0, 6,  1500.f, FVector(400.f, 20.f, 320.f), FLinearColor(0.35f, 0.37f, 0.40f), true,  EDHItem::None },
-		{ TEXT("Spike Trap"),     3, 2,   400.f, FVector(300.f, 150.f, 40.f), FLinearColor(0.30f, 0.10f, 0.08f), false, EDHItem::None },
-		{ TEXT("Sandbags"),       1, 2,   900.f, FVector(300.f, 80.f, 110.f), FLinearColor(0.55f, 0.48f, 0.30f), true,  EDHItem::None },
-		{ TEXT("Claymore"),       0, 0,    60.f, FVector(30.f, 14.f, 28.f),   FLinearColor(0.20f, 0.24f, 0.14f), false, EDHItem::Claymore },
-		{ TEXT("Sentry Turret"),  0, 0,   700.f, FVector(90.f, 90.f, 110.f),  FLinearColor(0.22f, 0.24f, 0.20f), true,  EDHItem::Turret },
+		// Name               Wood Scrap Health  Size                        Color                                   Blocks  Cost item          Elec Category                     Watts  Grid
+		{ TEXT("Wood Wall"),      4, 0,   600.f, FVector(350.f, 30.f, 280.f),  FLinearColor(0.35f, 0.22f, 0.10f), true,  EDHItem::None,     0, EDHBuildCategory::Structure,   0.f, true },
+		{ TEXT("Metal Wall"),     0, 6,  1500.f, FVector(350.f, 30.f, 280.f),  FLinearColor(0.35f, 0.37f, 0.40f), true,  EDHItem::None,     0, EDHBuildCategory::Structure,   0.f, true },
+		{ TEXT("Spike Trap"),     3, 2,   400.f, FVector(300.f, 150.f, 40.f),  FLinearColor(0.30f, 0.10f, 0.08f), false, EDHItem::None,     0, EDHBuildCategory::Defense,     0.f, false },
+		{ TEXT("Sandbags"),       1, 2,   900.f, FVector(300.f, 80.f, 110.f),  FLinearColor(0.55f, 0.48f, 0.30f), true,  EDHItem::None,     0, EDHBuildCategory::Defense,     0.f, false },
+		{ TEXT("Claymore"),       0, 0,    60.f, FVector(30.f, 14.f, 28.f),    FLinearColor(0.20f, 0.24f, 0.14f), false, EDHItem::Claymore, 0, EDHBuildCategory::Defense,     0.f, false },
+		{ TEXT("Sentry Turret"),  0, 0,   700.f, FVector(90.f, 90.f, 110.f),   FLinearColor(0.22f, 0.24f, 0.20f), true,  EDHItem::Turret,   0, EDHBuildCategory::Defense,     0.f, false },
+		{ TEXT("Stone Wall"),     2, 4,  1100.f, FVector(350.f, 30.f, 280.f),  FLinearColor(0.45f, 0.45f, 0.43f), true,  EDHItem::None,     0, EDHBuildCategory::Structure,   0.f, true },
+		{ TEXT("Door"),           5, 1,   500.f, FVector(350.f, 30.f, 280.f),  FLinearColor(0.40f, 0.26f, 0.12f), true,  EDHItem::None,     0, EDHBuildCategory::Structure,   0.f, true },
+		{ TEXT("Window Wall"),    4, 1,   550.f, FVector(350.f, 30.f, 280.f),  FLinearColor(0.38f, 0.24f, 0.11f), true,  EDHItem::None,     0, EDHBuildCategory::Structure,   0.f, true },
+		{ TEXT("Floor"),          4, 0,   500.f, FVector(350.f, 350.f, 26.f),  FLinearColor(0.36f, 0.23f, 0.11f), true,  EDHItem::None,     0, EDHBuildCategory::Structure,   0.f, true },
+		{ TEXT("Stairs"),         6, 0,   500.f, FVector(350.f, 280.f, 280.f), FLinearColor(0.36f, 0.23f, 0.11f), true,  EDHItem::None,     0, EDHBuildCategory::Structure,   0.f, true },
+		{ TEXT("Campfire"),       3, 0,   200.f, FVector(120.f, 110.f, 60.f),  FLinearColor(0.30f, 0.20f, 0.12f), true,  EDHItem::None,     0, EDHBuildCategory::Base,        0.f, false },
+		{ TEXT("Storage Chest"),  6, 1,   400.f, FVector(88.f, 132.f, 92.f),   FLinearColor(0.40f, 0.28f, 0.14f), true,  EDHItem::None,     0, EDHBuildCategory::Base,        0.f, false },
+		{ TEXT("Bed"),            5, 1,   300.f, FVector(113.f, 213.f, 107.f), FLinearColor(0.50f, 0.42f, 0.35f), true,  EDHItem::None,     0, EDHBuildCategory::Base,        0.f, false },
+		{ TEXT("Rain Barrel"),    0, 3,   300.f, FVector(68.f, 68.f, 113.f),   FLinearColor(0.20f, 0.22f, 0.24f), true,  EDHItem::None,     0, EDHBuildCategory::Base,        0.f, false },
+		{ TEXT("Workbench"),      6, 4,   800.f, FVector(200.f, 90.f, 100.f),  FLinearColor(0.35f, 0.25f, 0.15f), true,  EDHItem::None,     0, EDHBuildCategory::Base,        0.f, false },
+		{ TEXT("Generator"),      0, 6,   400.f, FVector(70.f, 100.f, 65.f),   FLinearColor(0.55f, 0.15f, 0.10f), true,  EDHItem::None,     2, EDHBuildCategory::Power,     120.f, false },
+		{ TEXT("Solar Panel"),    0, 3,   250.f, FVector(75.f, 135.f, 131.f),  FLinearColor(0.10f, 0.15f, 0.35f), true,  EDHItem::None,     3, EDHBuildCategory::Power,      60.f, false },
+		{ TEXT("Wind Turbine"),   2, 5,   300.f, FVector(60.f, 60.f, 275.f),   FLinearColor(0.75f, 0.75f, 0.72f), true,  EDHItem::None,     2, EDHBuildCategory::Power,      45.f, false },
+		{ TEXT("Battery"),        0, 4,   400.f, FVector(102.f, 100.f, 113.f), FLinearColor(0.25f, 0.30f, 0.25f), true,  EDHItem::None,     3, EDHBuildCategory::Power,       0.f, false },
+		{ TEXT("Lamp Post"),      0, 1,   120.f, FVector(40.f, 40.f, 250.f),   FLinearColor(0.15f, 0.15f, 0.16f), false, EDHItem::None,     1, EDHBuildCategory::Power,     -10.f, false },
+		{ TEXT("Flame Trap"),     0, 5,   350.f, FVector(50.f, 55.f, 80.f),    FLinearColor(0.50f, 0.20f, 0.08f), true,  EDHItem::None,     2, EDHBuildCategory::Defense,   -40.f, false },
+		{ TEXT("Shock Fence"),    0, 6,  1200.f, FVector(350.f, 20.f, 200.f),  FLinearColor(0.30f, 0.32f, 0.36f), true,  EDHItem::None,     2, EDHBuildCategory::Defense,   -30.f, true },
+		{ TEXT("Planter"),        3, 0,   200.f, FVector(110.f, 102.f, 55.f),  FLinearColor(0.35f, 0.25f, 0.15f), true,  EDHItem::None,     0, EDHBuildCategory::Farm,        0.f, false },
+		{ TEXT("Big Planter"),    8, 0,   400.f, FVector(260.f, 260.f, 55.f),  FLinearColor(0.35f, 0.25f, 0.15f), true,  EDHItem::None,     0, EDHBuildCategory::Farm,        0.f, false },
+		{ TEXT("Sprinkler"),      0, 2,   100.f, FVector(52.f, 52.f, 28.f),    FLinearColor(0.20f, 0.40f, 0.20f), false, EDHItem::None,     1, EDHBuildCategory::Farm,      -10.f, false },
 	};
 	static_assert(UE_ARRAY_COUNT(GBuilds) == (int32)EDHBuildPiece::MAX, "Build table out of sync");
+
+	static const FDHCropDef GCrops[] =
+	{
+		// Name            Seed                 Grow   Food Water Seeds
+		{ TEXT("-"),       EDHItem::None,        1.f,   0,  0,  0 },
+		{ TEXT("Corn"),    EDHItem::SeedCorn,  480.f,   3,  0,  2 },
+		{ TEXT("Tomatoes"),EDHItem::SeedTomato,360.f,   2,  1,  2 },
+		{ TEXT("Potatoes"),EDHItem::SeedPotato,420.f,   3,  0,  2 },
+		{ TEXT("Berries"), EDHItem::SeedBerry, 240.f,   1,  1,  2 },
+	};
+	static_assert(UE_ARRAY_COUNT(GCrops) == (int32)EDHCrop::MAX, "Crop table out of sync");
+
+	static const FDHRecipeDef GRecipes[] =
+	{
+		// Name                    Out                    N   In                                                         Count       Bench
+		{ TEXT("Bandage x2"),      EDHItem::Bandage,      2, { EDHItem::Cloth, EDHItem::None, EDHItem::None },          { 2, 0, 0 }, false },
+		{ TEXT("Medkit"),          EDHItem::Medkit,       1, { EDHItem::Cloth, EDHItem::Bandage, EDHItem::Scrap },      { 2, 2, 1 }, true },
+		{ TEXT(".45 Ammo x24"),    EDHItem::AmmoPistol,  24, { EDHItem::Scrap, EDHItem::None, EDHItem::None },          { 2, 0, 0 }, true },
+		{ TEXT("4.6mm Ammo x40"),  EDHItem::AmmoSMG,     40, { EDHItem::Scrap, EDHItem::None, EDHItem::None },          { 3, 0, 0 }, true },
+		{ TEXT("12ga Shells x10"), EDHItem::AmmoShotgun, 10, { EDHItem::Scrap, EDHItem::None, EDHItem::None },          { 3, 0, 0 }, true },
+		{ TEXT("5.56 Ammo x40"),   EDHItem::AmmoRifle,   40, { EDHItem::Scrap, EDHItem::None, EDHItem::None },          { 4, 0, 0 }, true },
+		{ TEXT(".308 Ammo x8"),    EDHItem::AmmoSniper,   8, { EDHItem::Scrap, EDHItem::None, EDHItem::None },          { 4, 0, 0 }, true },
+		{ TEXT("Frag Grenade"),    EDHItem::Grenade,      1, { EDHItem::Scrap, EDHItem::Fuel, EDHItem::None },          { 2, 1, 0 }, true },
+		{ TEXT("Claymore"),        EDHItem::Claymore,     1, { EDHItem::Scrap, EDHItem::Electronics, EDHItem::None },   { 3, 1, 0 }, true },
+		{ TEXT("Sentry Turret"),   EDHItem::Turret,       1, { EDHItem::Scrap, EDHItem::Electronics, EDHItem::None },   { 10, 4, 0 }, true },
+		{ TEXT("Scrap x2"),        EDHItem::Scrap,        2, { EDHItem::Electronics, EDHItem::None, EDHItem::None },    { 1, 0, 0 }, false },
+	};
+
+	const FDHCropDef& GetCrop(EDHCrop Crop)
+	{
+		return GCrops[FMath::Clamp((int32)Crop, 0, (int32)EDHCrop::MAX - 1)];
+	}
+
+	EDHCrop CropFromSeed(EDHItem Seed)
+	{
+		for (int32 i = 1; i < (int32)EDHCrop::MAX; ++i)
+		{
+			if (GCrops[i].Seed == Seed)
+			{
+				return (EDHCrop)i;
+			}
+		}
+		return EDHCrop::None;
+	}
+
+	int32 NumRecipes()
+	{
+		return UE_ARRAY_COUNT(GRecipes);
+	}
+
+	const FDHRecipeDef& GetRecipe(int32 Index)
+	{
+		return GRecipes[FMath::Clamp(Index, 0, NumRecipes() - 1)];
+	}
+
+	FString BuildCategoryName(EDHBuildCategory Category)
+	{
+		switch (Category)
+		{
+		case EDHBuildCategory::Defense:   return TEXT("DEFENSE");
+		case EDHBuildCategory::Structure: return TEXT("STRUCTURE");
+		case EDHBuildCategory::Base:      return TEXT("BASE");
+		case EDHBuildCategory::Power:     return TEXT("POWER");
+		case EDHBuildCategory::Farm:      return TEXT("FARM");
+		default:                          return TEXT("");
+		}
+	}
 
 	const FDHWeaponDef& GetWeapon(EDHWeaponId Id)
 	{
@@ -132,6 +219,13 @@ namespace DHData
 		{ TEXT("Food + Water"),         60, EDHItem::Food,          1, EDHWeaponId::None,        false, 1 },
 		{ TEXT("Wood Planks x10"),     150, EDHItem::Wood,         10, EDHWeaponId::None,        false, 1 },
 		{ TEXT("Scrap Metal x6"),      220, EDHItem::Scrap,         6, EDHWeaponId::None,        false, 1 },
+		{ TEXT("Fuel Can x2"),         160, EDHItem::Fuel,          2, EDHWeaponId::None,        false, 1 },
+		{ TEXT("Electronics x2"),      240, EDHItem::Electronics,   2, EDHWeaponId::None,        false, 1 },
+		{ TEXT("Cloth x4"),             80, EDHItem::Cloth,         4, EDHWeaponId::None,        false, 1 },
+		{ TEXT("Corn Seeds x3"),        60, EDHItem::SeedCorn,      3, EDHWeaponId::None,        false, 1 },
+		{ TEXT("Tomato Seeds x3"),      60, EDHItem::SeedTomato,    3, EDHWeaponId::None,        false, 1 },
+		{ TEXT("Potato Seeds x3"),      60, EDHItem::SeedPotato,    3, EDHWeaponId::None,        false, 1 },
+		{ TEXT("Berry Seeds x3"),       50, EDHItem::SeedBerry,     3, EDHWeaponId::None,        false, 1 },
 		{ TEXT("SMG-11"),              450, EDHItem::None,          0, EDHWeaponId::Mac,         false, 1 },
 		{ TEXT("M45A1"),               550, EDHItem::None,          0, EDHWeaponId::M45,         false, 2 },
 		{ TEXT("MP7"),                 650, EDHItem::None,          0, EDHWeaponId::SMG,         false, 1 },
@@ -401,6 +495,14 @@ namespace DHData
 		case EDHItem::WeaponM45:     return TEXT("M45A1");
 		case EDHItem::WeaponDMR:     return TEXT("Mk11 DMR");
 		case EDHItem::WeaponSlug:    return TEXT("Shot-12 Slug");
+		case EDHItem::Fuel:          return TEXT("Fuel Can");
+		case EDHItem::Electronics:   return TEXT("Electronics");
+		case EDHItem::Cloth:         return TEXT("Cloth");
+		case EDHItem::SeedCorn:      return TEXT("Corn Seeds");
+		case EDHItem::SeedTomato:    return TEXT("Tomato Seeds");
+		case EDHItem::SeedPotato:    return TEXT("Potato Seeds");
+		case EDHItem::SeedBerry:     return TEXT("Berry Seeds");
+		case EDHItem::RawMeat:       return TEXT("Raw Meat");
 		default:                     return TEXT("?");
 		}
 	}
@@ -417,7 +519,7 @@ namespace DHData
 			return 1;
 		case EDHItem::Bandage: case EDHItem::Medkit: case EDHItem::Antibiotics:
 			return 2;
-		case EDHItem::Food: case EDHItem::Water:
+		case EDHItem::Food: case EDHItem::Water: case EDHItem::RawMeat:
 			return 3;
 		case EDHItem::Grenade: case EDHItem::Claymore: case EDHItem::Turret:
 			return 4;
@@ -469,6 +571,12 @@ namespace DHData
 		case EDHItem::Grenade:     return TEXT("Throw it with the grenade button");
 		case EDHItem::Claymore:    return TEXT("Place it in build mode, it goes off when infected walk by");
 		case EDHItem::Turret:      return TEXT("Place it in build mode, it shoots 5.56");
+		case EDHItem::Fuel:        return TEXT("Runs a generator for 2 minutes, also for grenades at a workbench");
+		case EDHItem::Electronics: return TEXT("Power gear in build mode, claymores and turrets in the craft tab");
+		case EDHItem::Cloth:       return TEXT("Bandages and medkits in the craft tab");
+		case EDHItem::SeedCorn: case EDHItem::SeedTomato: case EDHItem::SeedPotato: case EDHItem::SeedBerry:
+			return FString::Printf(TEXT("Plant it in a planter ([F]), water it. Ripe after %d min, gives food and seeds"), FMath::RoundToInt(GetCrop(CropFromSeed(Item)).GrowSeconds / 60.f));
+		case EDHItem::RawMeat:     return TEXT("Cook it at a lit campfire. Raw: +15 food, may infect you");
 		default:                   return FString();
 		}
 	}

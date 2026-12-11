@@ -709,6 +709,21 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		}
 		else if (P.StartsWith(TEXT("tier"))) Mods.Tier = (uint8)FMath::Clamp(FCString::Atoi(*P.RightChop(4)), 0, 3);
 		else if (P.StartsWith(TEXT("pitch"))) ClientSetRotation(FRotator(-FCString::Atof(*P.RightChop(5)), GetControlRotation().Yaw, 0.f));
+		else if (P.StartsWith(TEXT("turn"))) ClientSetRotation(FRotator(GetControlRotation().Pitch, GetControlRotation().Yaw + FCString::Atof(*P.RightChop(4)), 0.f));
+		else if (P.StartsWith(TEXT("hour")))
+		{
+			if (ADHGameState* TestGS = GetWorld()->GetGameState<ADHGameState>())
+			{
+				TestGS->TimeOfDay = FMath::Fmod(FCString::Atof(*P.RightChop(4)), 24.f);
+			}
+		}
+		else if (P.StartsWith(TEXT("rain")))
+		{
+			if (ADHGameState* TestGS = GetWorld()->GetGameState<ADHGameState>())
+			{
+				TestGS->Rain = FMath::Clamp(FCString::Atof(*P.RightChop(4)) / 100.f, 0.f, 1.f);
+			}
+		}
 	}
 	if (Weapon == EDHWeaponId::P90 && Mods.Optic == EDHMod::None)
 	{
@@ -741,6 +756,15 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 	}
 	const FVector Fwd = Char->GetActorForwardVector();
 	const FVector Right = Char->GetActorRightVector();
+	// "right140": step the survivor sideways ("fwd" is handled with the view nudges further down)
+	for (const FString& P : Parts)
+	{
+		if (P.StartsWith(TEXT("right")))
+		{
+			const float D = FCString::Atof(*P.RightChop(5));
+			Char->SetActorLocation(Char->GetActorLocation() + Right * D, false, nullptr, ETeleportType::TeleportPhysics);
+		}
+	}
 	if (Parts.Contains(TEXT("shop")))
 	{
 		// stand in front of the nearest trader
@@ -909,6 +933,7 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 			TSharedRef<FTimerHandle> Handle = MakeShared<FTimerHandle>();
 			TSharedRef<float> Left = MakeShared<float>(FCString::Atof(*P.RightChop(3)) * 0.1f);
 			TWeakObjectPtr<ADHCharacter> WeakChar = Char;
+			UE_LOG(LogTemp, Log, TEXT("DHTest run: from %s"), *Char->GetActorLocation().ToString());
 			GetWorldTimerManager().SetTimer(*Handle, FTimerDelegate::CreateWeakLambda(this, [this, Handle, Left, WeakChar]()
 			{
 				*Left -= 0.02f;
@@ -1016,6 +1041,145 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 			ADHBarrel::Spawn(GetWorld(), Char->GetActorLocation() + Fwd * (900.f + 90.f * i) - Right * (180.f - 80.f * i) + FVector(0.f, 0.f, -35.f), 0.f);
 		}
 	}
+	if (Parts.Contains(TEXT("base")))
+	{
+		// a whole base 3 to 10 m ahead: structure, campfire, chest, bed, power, farm, traps
+		UDHInventoryComponent* Inv = Char->Inventory;
+		Inv->Add(EDHItem::Wood, 60);
+		Inv->Add(EDHItem::Scrap, 60);
+		Inv->Add(EDHItem::Electronics, 20);
+		Inv->Add(EDHItem::Cloth, 10);
+		Inv->Add(EDHItem::Fuel, 6);
+		Inv->Add(EDHItem::RawMeat, 3);
+		const float Yaw = Fwd.Rotation().Yaw;
+		auto Place = [&](EDHBuildPiece Piece, float F, float R, float YawOffset) -> ADHBuildable*
+		{
+			const FVector XY = Char->GetActorLocation() + Fwd * F + Right * R;
+			FHitResult Hit;
+			FCollisionQueryParams Q(SCENE_QUERY_STAT(DHTestBase), false, Char);
+			if (!GetWorld()->LineTraceSingleByChannel(Hit, XY + FVector(0.f, 0.f, 300.f), XY - FVector(0.f, 0.f, 600.f), ECC_Visibility, Q))
+			{
+				return nullptr;
+			}
+			const FDHBuildDef& Def = DHData::GetBuild(Piece);
+			const FTransform Xform(FRotator(0.f, Yaw + YawOffset, 0.f), Hit.ImpactPoint + FVector(0.f, 0.f, Def.Size.Z * 0.5f));
+			if (Piece == EDHBuildPiece::Workbench)
+			{
+				ADHWorkbench::Spawn(GetWorld(), FTransform(Xform.GetRotation(), Hit.ImpactPoint));
+				return nullptr;
+			}
+			ADHBuildable* B = GetWorld()->SpawnActorDeferred<ADHBuildable>(ADHBuildable::StaticClass(), Xform, Char, Char, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			if (B)
+			{
+				B->Piece = Piece;
+				B->FinishSpawning(Xform);
+			}
+			return B;
+		};
+		// structure: a wall line with a door and a window, stairs at the side
+		Place(EDHBuildPiece::WoodWall, 1000.f, -700.f, 90.f);
+		Place(EDHBuildPiece::StoneWall, 1000.f, -350.f, 90.f);
+		ADHBuildable* Door = Place(EDHBuildPiece::Door, 1000.f, 0.f, 90.f);
+		Place(EDHBuildPiece::WindowWall, 1000.f, 350.f, 90.f);
+		Place(EDHBuildPiece::MetalWall, 1000.f, 700.f, 90.f);
+		if (ADHBuildable* St = Place(EDHBuildPiece::Stairs, 800.f, -1100.f, 0.f))
+		{
+			UE_LOG(LogTemp, Log, TEXT("DHTest base: stairs at %s"), *St->GetActorLocation().ToString());
+		}
+		Place(EDHBuildPiece::Floor, 1350.f, -350.f, 0.f);
+		// living: bed, campfire, chest, rain barrel, workbench
+		if (ADHBuildable* Bed = Place(EDHBuildPiece::Bed, 650.f, -470.f, 90.f)) Bed->Use(Char);
+		if (ADHBuildable* Fire = Place(EDHBuildPiece::Campfire, 640.f, -160.f, 0.f)) Fire->Use(Char);
+		if (ADHBuildable* Chest = Place(EDHBuildPiece::Chest, 650.f, 140.f, 90.f))
+		{
+			Chest->StashAdd(EDHItem::Food, 4);
+			Chest->StashAdd(EDHItem::AmmoRifle, 90);
+			Chest->StashAdd(EDHItem::Medkit, 1);
+		}
+		if (ADHBuildable* Barrel = Place(EDHBuildPiece::WaterBarrel, 660.f, 380.f, 0.f)) Barrel->Store = 5.f;
+		Place(EDHBuildPiece::Workbench, 820.f, 520.f, 90.f);
+		// power: generator, battery, solar, turbine, two lamps
+		if (ADHBuildable* Gen = Place(EDHBuildPiece::Generator, 380.f, 260.f, -90.f)) Gen->Use(Char);
+		Place(EDHBuildPiece::Battery, 380.f, 430.f, 0.f);
+		Place(EDHBuildPiece::SolarPanel, 520.f, 620.f, 180.f);
+		Place(EDHBuildPiece::WindTurbine, 780.f, 760.f, 180.f);
+		Place(EDHBuildPiece::Lamp, 500.f, -320.f, 0.f);
+		Place(EDHBuildPiece::Lamp, 500.f, 300.f, 0.f);
+		// farm: a ripe small planter, a big one with four crops at four stages, a sprinkler
+		Inv->Add(EDHItem::SeedBerry, 1);
+		if (ADHBuildable* Small = Place(EDHBuildPiece::Planter, 380.f, -520.f, 0.f))
+		{
+			Small->Use(Char);
+			Small->DebugGrow(1.f);
+		}
+		Inv->Add(EDHItem::SeedCorn, 1);
+		Inv->Add(EDHItem::SeedTomato, 1);
+		Inv->Add(EDHItem::SeedPotato, 1);
+		Inv->Add(EDHItem::SeedBerry, 1);
+		if (ADHBuildable* Big = Place(EDHBuildPiece::BigPlanter, 400.f, -170.f, 0.f))
+		{
+			Big->Use(Char);
+			Big->DebugGrow(0.f);
+		}
+		Place(EDHBuildPiece::Sprinkler, 300.f, 20.f, 0.f);
+		// traps out on the flank
+		Place(EDHBuildPiece::ShockFence, 450.f, 1100.f, 0.f);
+		Place(EDHBuildPiece::Flamethrower, 300.f, 900.f, 0.f);
+		if (Door && Parts.Contains(TEXT("open")))
+		{
+			Door->Use(Char);
+		}
+		Inv->Add(EDHItem::SeedCorn, 3);
+		Inv->Add(EDHItem::SeedTomato, 2);
+		if (Parts.Contains(TEXT("basetest")) && Director)
+		{
+			// a frozen infected in front of the flame trap and one against the shock fence; then the log says
+			// who died, what the grids make and store, and whether the door blocks closed and lets through open
+			TArray<TWeakObjectPtr<ADHZombie>> Victims;
+			for (const FVector2D& FR : { FVector2D(520.f, 900.f), FVector2D(450.f, 1170.f) })
+			{
+				FVector Ground;
+				if (Director->FindGround(Char->GetActorLocation() + Fwd * FR.X + Right * FR.Y, Ground))
+				{
+					if (ADHZombie* Z = Director->SpawnZombie(Ground, false, EDHZombieType::Shambler))
+					{
+						Z->CustomTimeDilation = 0.f;
+						Victims.Add(Z);
+					}
+				}
+			}
+			TWeakObjectPtr<ADHBuildable> WDoor = Door;
+			const FVector DoorA = Char->GetActorLocation() + Fwd * 880.f + FVector(0.f, 0.f, 40.f);
+			const FVector DoorB = Char->GetActorLocation() + Fwd * 1120.f + FVector(0.f, 0.f, 40.f);
+			auto DoorBlocked = [this, DoorA, DoorB]()
+			{
+				FHitResult Hit;
+				return GetWorld()->SweepSingleByChannel(Hit, DoorA, DoorB, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeSphere(25.f)) && Cast<ADHBuildable>(Hit.GetActor()) != nullptr;
+			};
+			UE_LOG(LogTemp, Log, TEXT("DHTest base: door closed blocks=%d"), DoorBlocked() ? 1 : 0);
+			if (WDoor.IsValid())
+			{
+				WDoor->Use(Char);
+			}
+			FTimerHandle Handle;
+			GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this, Victims, DoorBlocked]()
+			{
+				UE_LOG(LogTemp, Log, TEXT("DHTest base: door open blocks=%d"), DoorBlocked() ? 1 : 0);
+				for (int32 i = 0; i < Victims.Num(); ++i)
+				{
+					const ADHZombie* Z = Victims[i].Get();
+					UE_LOG(LogTemp, Log, TEXT("DHTest base: victim %d %s"), i, !Z ? TEXT("gone") : Z->bDead ? TEXT("dead") : *FString::Printf(TEXT("alive %.0f%%"), Z->GetHealthPct() * 100.f));
+				}
+				for (TActorIterator<ADHBuildable> It(GetWorld()); It; ++It)
+				{
+					if (It->IsPowerPiece() || It->IsPlanter() || It->Piece == EDHBuildPiece::Campfire || It->Piece == EDHBuildPiece::WaterBarrel)
+					{
+						UE_LOG(LogTemp, Log, TEXT("DHTest base: %s on=%d powered=%d store=%.0f | %s"), DHData::GetBuild(It->Piece).Name, It->bOn ? 1 : 0, It->bPowered ? 1 : 0, It->Store, *It->GetInfoLine());
+					}
+				}
+			}), 5.f, false);
+		}
+	}
 	if (Parts.Contains(TEXT("airdrop")))
 	{
 		FVector Ground;
@@ -1041,7 +1205,7 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		}
 	}
 	Char->ForceNetUpdate();
-	if (bZoo || bGoreFly || bDummies || Parts.Contains(TEXT("gore")) || Parts.Contains(TEXT("live")))
+	if (bZoo || bGoreFly || bDummies || Parts.Contains(TEXT("gore")) || Parts.Contains(TEXT("live")) || Parts.Contains(TEXT("basetest")))
 	{
 		return;
 	}
@@ -1140,6 +1304,26 @@ void ADHPlayerController::RunClientTest()
 	if (Spec.Contains(TEXT("mapscreen")))
 	{
 		Char->OpenScreen(ADHCharacter::EDHScreen::Map);
+	}
+	if (Spec.Contains(TEXT("craftscreen")))
+	{
+		Char->OpenScreen(ADHCharacter::EDHScreen::Craft);
+	}
+	if (Spec.Contains(TEXT("chestscreen")))
+	{
+		ADHBuildable* Best = nullptr;
+		for (TActorIterator<ADHBuildable> It(GetWorld()); It; ++It)
+		{
+			if (It->IsChest() && (!Best || FVector::DistSquared(It->GetActorLocation(), Char->GetActorLocation()) < FVector::DistSquared(Best->GetActorLocation(), Char->GetActorLocation())))
+			{
+				Best = *It;
+			}
+		}
+		Char->OpenChestScreen(Best);
+	}
+	if (Spec.Contains(TEXT("closescreen")))
+	{
+		Char->CloseScreen();
 	}
 	if (Spec.Contains(TEXT("settings")))
 	{

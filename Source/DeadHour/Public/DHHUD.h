@@ -58,6 +58,8 @@ protected:
 	void DrawMarker(const FVector& World, const FString& Label, const FLinearColor& Color, float W, float H, float S);
 	void DrawBar(float X, float Y, float BW, float BH, float Pct, const FLinearColor& Color, const FString& Label, float S);
 	void DrawCenteredText(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale, bool bLarge = false);
+	/** Centered text on a dark plate (interaction prompts). */
+	void DrawPromptText(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale);
 	void DrawDisc(const FVector2D& Center, float Radius, const FLinearColor& Color);
 	void DrawRing(const FVector2D& Center, float Radius, const FLinearColor& Color, float Thickness);
 	void DrawFrame(float X, float Y, float BW, float BH, const FLinearColor& Color, float Thickness);
@@ -69,6 +71,10 @@ protected:
 	/** Dims the game, draws the panel with its tabs and close button; OutContent is the area below the tabs. */
 	void DrawScreenFrame(ADHCharacter* C, float W, float H, float S, FBox2D& OutContent);
 	void DrawInventoryScreen(ADHCharacter* C, float W, float H, float S);
+	void DrawCraftScreen(ADHCharacter* C, float W, float H, float S);
+	void DrawChestScreen(ADHCharacter* C, float W, float H, float S);
+	/** Rows of icon, name and count; the selected one framed. Returns the first row shown. */
+	void DrawStackColumn(const TArray<FDHItemStack>& List, int32 Selected, bool bActive, const TCHAR* ButtonPrefix, float X, float Y, float CW, float Bottom, float S, int32& Scroll);
 	void DrawMapScreen(ADHCharacter* C, ADHGameState* GS, float W, float H, float S);
 	void DrawMinimap(ADHCharacter* C, ADHGameState* GS, float W, float H, float S);
 	/** A small vector picture of an item, centered, Size wide. */
@@ -102,6 +108,9 @@ protected:
 	float ScreenBottom = 0.f;
 	/** First visible row of the inventory grid. */
 	int32 InvScroll = 0;
+	int32 CraftScroll = 0;
+	int32 BagScroll = 0;
+	int32 BoxScroll = 0;
 
 	/** Touch layout this frame: the move stick takes the bottom left, info moves up. */
 	bool bTouchLayout = false;

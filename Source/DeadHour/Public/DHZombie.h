@@ -57,6 +57,8 @@ public:
 	UPROPERTY(ReplicatedUsing = OnRep_Dead) bool bDead = false;
 	/** Bloater about to blow. */
 	UPROPERTY(Replicated) bool bFuseLit = false;
+	/** Burning (flame trap, molotov): takes damage over time. */
+	UPROPERTY(ReplicatedUsing = OnRep_OnFire) bool bOnFire = false;
 
 	/** Server: configure after spawn. Night scales health and damage. */
 	void Init(EDHZombieType InType, bool bInHorde, int32 Night = 1);
@@ -66,6 +68,8 @@ public:
 	void Burn();
 	/** Server: a screamer's call - faster for a while. */
 	void Enrage(float Seconds);
+	/** Server: sets it on fire for Seconds (DamagePerSecond, the kill goes to Credit). */
+	void Ignite(float Seconds, float DamagePerSecond, AController* Credit);
 
 	bool IsHorde() const { return bHorde; }
 	bool IsBoss() const { return Type == EDHZombieType::Boss || Type == EDHZombieType::Matriarch; }
@@ -85,6 +89,13 @@ protected:
 	UFUNCTION() void OnRep_Type();
 	UFUNCTION() void OnRep_Dead();
 	UFUNCTION() void OnRep_Severed(uint16 OldSevered);
+	UFUNCTION() void OnRep_OnFire();
+	UPROPERTY() class UDHFireComponent* BurnFX = nullptr;
+	TWeakObjectPtr<AController> FireCredit;
+	float FireUntil = 0.f;
+	float FireDPS = 0.f;
+	float FireDebt = 0.f;
+	void TickFire(float DeltaSeconds);
 	void ApplyVisuals();
 
 	// ---------- gore zombie ----------

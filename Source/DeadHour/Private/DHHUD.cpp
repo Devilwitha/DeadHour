@@ -172,13 +172,12 @@ void ADHHUD::DrawHUD()
 		{
 			// inventory / map on top of everything but the messages
 			const float PS = FMath::Min(S, S0 * 1.2f);
-			if (C->GetScreen() == ADHCharacter::EDHScreen::Map)
+			switch (C->GetScreen())
 			{
-				DrawMapScreen(C, GS, W, H, PS);
-			}
-			else
-			{
-				DrawInventoryScreen(C, W, H, PS);
+			case ADHCharacter::EDHScreen::Map:   DrawMapScreen(C, GS, W, H, PS); break;
+			case ADHCharacter::EDHScreen::Craft: DrawCraftScreen(C, W, H, PS); break;
+			case ADHCharacter::EDHScreen::Chest: DrawChestScreen(C, W, H, PS); break;
+			default:                             DrawInventoryScreen(C, W, H, PS); break;
 			}
 		}
 	}
@@ -544,24 +543,51 @@ void ADHHUD::DrawWeaponInfo(ADHCharacter* C, float W, float H, float S)
 	}
 }
 
+void ADHHUD::DrawPromptText(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale)
+{
+	// a dark plate behind it: prompts sit on bright walls and snow-white concrete
+	UFont* Font = GEngine->GetMediumFont();
+	float TW = 0.f, TH = 0.f;
+	GetTextSize(Text, TW, TH, Font, Scale);
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f), X - TW * 0.5f - 10.f * Scale, Y - TH * 0.5f - 3.f * Scale, TW + 20.f * Scale, TH + 6.f * Scale);
+	DrawText(Text, Color, X - TW * 0.5f, Y - TH * 0.5f, Font, Scale);
+}
+
 void ADHHUD::DrawPrompts(ADHCharacter* C, float W, float H, float S)
 {
 	if (C->GetFocusedBench())
 	{
-		DrawCenteredText(Key(TEXT("F")) + TEXT("Weapon workbench - attachments and upgrades"), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(1.f, 0.75f, 0.35f), 1.3f * S);
+		DrawPromptText(Key(TEXT("F")) + TEXT("Weapon workbench - attachments and upgrades"), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(1.f, 0.75f, 0.35f), 1.3f * S);
 	}
-	else if (const ADHBuildable* Turret = C->GetFocusedTurret())
+	else if (const ADHBuildable* Piece = C->GetFocusedPiece())
 	{
-		DrawCenteredText(Key(TEXT("F")) + FString::Printf(TEXT("Reload turret with 5.56 ammo   (%d/%d)"), Turret->Ammo, Turret->MaxAmmo), W * 0.5f, H * 0.5f + 90.f * S,
-			Turret->Ammo > 0 ? FLinearColor(0.6f, 0.9f, 1.f) : FLinearColor(1.f, 0.45f, 0.35f), 1.3f * S);
+		const FDHBuildDef& Def = DHData::GetBuild(Piece->Piece);
+		const FString Use = Piece->GetUsePrompt(C);
+		const FString Info = Piece->GetInfoLine();
+		const bool bWarn = Info.StartsWith(TEXT("NO POWER")) || Info.EndsWith(TEXT("NEEDS WATER")) || (Piece->IsTurret() && Piece->Ammo <= 0);
+		float Y = H * 0.5f + 90.f * S;
+		DrawPromptText(Use.IsEmpty() ? FString(Def.Name).ToUpper() : Key(TEXT("F")) + Use, W * 0.5f, Y, Use.IsEmpty() ? FLinearColor(0.85f, 0.85f, 0.85f) : FLinearColor(0.6f, 0.9f, 1.f), 1.3f * S);
+		if (!Info.IsEmpty())
+		{
+			Y += 26.f * S;
+			DrawPromptText(Info, W * 0.5f, Y, bWarn ? FLinearColor(1.f, 0.5f, 0.35f) : FLinearColor(0.8f, 0.85f, 0.8f), 1.05f * S);
+		}
+		// health of what you built
+		const float HP = Piece->Health / FMath::Max(1.f, Piece->MaxHealth);
+		if (HP < 0.999f)
+		{
+			Y += 20.f * S;
+			DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), W * 0.5f - 60.f * S, Y, 120.f * S, 6.f * S);
+			DrawRect(FLinearColor(0.3f, 0.9f, 0.4f), W * 0.5f - 60.f * S, Y, 120.f * S * FMath::Clamp(HP, 0.f, 1.f), 6.f * S);
+		}
 	}
 	else if (C->GetFocusedTrader())
 	{
-		DrawCenteredText(Key(TEXT("F")) + TEXT("Trader - buy ammo, grenades, armor and guns"), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(0.45f, 1.f, 0.5f), 1.3f * S);
+		DrawPromptText(Key(TEXT("F")) + TEXT("Trader - buy ammo, grenades, armor and guns"), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(0.45f, 1.f, 0.5f), 1.3f * S);
 	}
 	else if (ADHLootContainer* Loot = C->GetFocusedLoot())
 	{
-		DrawCenteredText(Key(TEXT("F")) + FString::Printf(TEXT("Search %s"), *Loot->GetLabel()), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(1.f, 0.9f, 0.5f), 1.3f * S);
+		DrawPromptText(Key(TEXT("F")) + FString::Printf(TEXT("Search %s"), *Loot->GetLabel()), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(1.f, 0.9f, 0.5f), 1.3f * S);
 	}
 	// skip the wait
 	const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
@@ -577,15 +603,61 @@ void ADHHUD::DrawPrompts(ADHCharacter* C, float W, float H, float S)
 	if (C->IsBuildMode())
 	{
 		const FDHBuildDef& Def = DHData::GetBuild(C->GetBuildPiece());
-		const FString Cost = Def.CostItem != EDHItem::None
-			? FString::Printf(TEXT("you have %d - trader"), C->Inventory->GetCount(Def.CostItem))
-			: FString::Printf(TEXT("Wood %d, Scrap %d"), Def.Wood, Def.Scrap);
+		const UDHInventoryComponent* Inv = C->Inventory;
+		FString Cost;
+		if (Def.CostItem != EDHItem::None)
+		{
+			Cost = FString::Printf(TEXT("you have %d - trader or craft"), Inv->GetCount(Def.CostItem));
+		}
+		else
+		{
+			TArray<FString> Parts;
+			if (Def.Wood > 0) Parts.Add(FString::Printf(TEXT("Wood %d/%d"), Inv->GetCount(EDHItem::Wood), Def.Wood));
+			if (Def.Scrap > 0) Parts.Add(FString::Printf(TEXT("Scrap %d/%d"), Inv->GetCount(EDHItem::Scrap), Def.Scrap));
+			if (Def.Electronics > 0) Parts.Add(FString::Printf(TEXT("Electronics %d/%d"), Inv->GetCount(EDHItem::Electronics), Def.Electronics));
+			Cost = FString::Join(Parts, TEXT(", "));
+		}
+		const float LineY = bTouchLayout ? H - 250.f * (H / 1080.f) : H - 210.f * S;
+		// the page: its pieces in a strip, the one in your hands lit
+		const EDHBuildCategory Cat = C->GetBuildCategory();
+		const TArray<EDHBuildPiece> Page = ADHCharacter::PiecesIn(Cat);
+		TArray<FString> Names;
+		for (EDHBuildPiece P : Page)
+		{
+			Names.Add(P == C->GetBuildPiece() ? FString::Printf(TEXT("[ %s ]"), DHData::GetBuild(P).Name) : FString(DHData::GetBuild(P).Name));
+		}
+		const FString PageKey = bTouchLayout ? FString() : bGamepad ? FString(TEXT("[RB] ")) : Key(TEXT("X"));
+		DrawCenteredText(PageKey + DHData::BuildCategoryName(Cat) + TEXT(":  ") + FString::Join(Names, TEXT("   ")), W * 0.5f, LineY - 30.f * S, FLinearColor(0.95f, 0.75f, 0.4f), 1.0f * S);
 		const FString Line = bTouchLayout
 			? FString::Printf(TEXT("BUILD: %s  (%s)   PLACE / NEXT / ROT, BUILD to exit"), Def.Name, *Cost)
 			: bGamepad
-			? FString::Printf(TEXT("BUILD: %s  (%s)   [RT] place  [LB] next piece  [D-LEFT] rotate  [D-UP] exit"), Def.Name, *Cost)
-			: FString::Printf(TEXT("BUILD: %s  (%s)   [LMB] place  [E] next piece  [Q] rotate  [B] exit"), Def.Name, *Cost);
-		DrawCenteredText(Line, W * 0.5f, bTouchLayout ? H - 250.f * (H / 1080.f) : H - 210.f * S, C->IsBuildPlacementValid() ? FLinearColor(0.5f, 1.f, 0.5f) : FLinearColor(1.f, 0.5f, 0.4f), 1.2f * S);
+			? FString::Printf(TEXT("BUILD: %s  (%s)   [RT] place  [LB] next  [D-LEFT] rotate  [D-UP] exit"), Def.Name, *Cost)
+			: FString::Printf(TEXT("BUILD: %s  (%s)   [LMB] place  [E]/wheel next  [Q] rotate  [B] exit"), Def.Name, *Cost);
+		DrawCenteredText(Line, W * 0.5f, LineY, C->IsBuildPlacementValid() ? FLinearColor(0.5f, 1.f, 0.5f) : FLinearColor(1.f, 0.5f, 0.4f), 1.2f * S);
+		if (Def.Power != 0.f || Def.Category == EDHBuildCategory::Farm || C->GetBuildPiece() == EDHBuildPiece::Chest || C->GetBuildPiece() == EDHBuildPiece::Bed)
+		{
+			const TCHAR* Hint = TEXT("");
+			switch (C->GetBuildPiece())
+			{
+			case EDHBuildPiece::Generator:    Hint = TEXT("120 W while it has fuel - loud, the infected hear it"); break;
+			case EDHBuildPiece::SolarPanel:   Hint = TEXT("Up to 60 W in the sun, nothing at night"); break;
+			case EDHBuildPiece::WindTurbine:  Hint = TEXT("15 to 45 W, more in a storm"); break;
+			case EDHBuildPiece::Lamp:         Hint = TEXT("Draws 10 W - power within 12 m"); break;
+			case EDHBuildPiece::Flamethrower: Hint = TEXT("Draws 40 W, burns what walks in front of it"); break;
+			case EDHBuildPiece::ShockFence:   Hint = TEXT("Draws 30 W, zaps what touches it"); break;
+			case EDHBuildPiece::Sprinkler:    Hint = TEXT("Draws 10 W, waters the planters within 5 m"); break;
+			case EDHBuildPiece::Planter:      Hint = TEXT("One crop - plant seeds with [F], keep it watered"); break;
+			case EDHBuildPiece::BigPlanter:   Hint = TEXT("Four crops - plant seeds with [F], keep them watered"); break;
+			case EDHBuildPiece::Chest:        Hint = TEXT("Stash shared by everyone"); break;
+			case EDHBuildPiece::Bed:          Hint = TEXT("Sleep in it once: you respawn here"); break;
+			default: break;
+			}
+			if (FCString::Strlen(Hint) == 0 && C->GetBuildPiece() == EDHBuildPiece::Battery)
+			{
+				Hint = TEXT("Stores what the grid does not use");
+			}
+			DrawCenteredText(Hint, W * 0.5f, LineY + 28.f * S, FLinearColor(0.8f, 0.8f, 0.8f), 1.0f * S);
+		}
 	}
 }
 
@@ -665,7 +737,7 @@ void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S0)
 		? FString::Printf(TEXT("GL %d"), C->LauncherAmmo())
 		: FString::Printf(TEXT("NADE %d"), C->GrenadeCount()), 250.f, 530.f, 48.f);
 	RightThumb(TEXT("Swap"), TEXT("SWAP"), 95.f, 660.f, 46.f);
-	const bool bCanUse = C->GetFocusedBench() || C->GetFocusedTurret() || C->GetFocusedTrader() || C->GetFocusedLoot();
+	const bool bCanUse = C->GetFocusedBench() || C->GetFocusedPiece() || C->GetFocusedTrader() || C->GetFocusedLoot();
 	RightThumb(TEXT("Interact"), TEXT("USE"), 650.f, 330.f, 56.f, bCanUse);
 	if (bBuild)
 	{
