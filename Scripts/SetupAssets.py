@@ -387,6 +387,25 @@ for src in CITY_COPIES:
         unreal.EditorAssetLibrary.duplicate_asset(src, dst)
         unreal.EditorAssetLibrary.save_asset(dst)
         log("copied " + dst)
+# Brushify's textures are up to 4K (mountains 400 m away, rocks, bushes): 1024 is plenty and saves ~170 MB
+REG = unreal.AssetRegistryHelpers.get_asset_registry()
+HARD = unreal.AssetRegistryDependencyOptions(include_soft_package_references=False, include_hard_package_references=True,
+                                             include_searchable_names=False, include_soft_management_references=False,
+                                             include_hard_management_references=False)
+todo = [CITY + src.rsplit("/", 1)[1] + "_DH" for src in CITY_COPIES if src.startswith(BRU)]
+seen = set()
+while todo:
+    pkg = todo.pop()
+    if pkg in seen:
+        continue
+    seen.add(pkg)
+    todo += [str(d) for d in (REG.get_dependencies(pkg, HARD) or []) if str(d).startswith(BRU)]
+for pkg in sorted(seen):
+    tex = unreal.load_asset(pkg) if pkg.startswith(BRU) else None
+    if isinstance(tex, unreal.Texture2D) and tex.get_editor_property("max_texture_size") != 1024:
+        tex.set_editor_property("max_texture_size", 1024)
+        unreal.EditorAssetLibrary.save_loaded_asset(tex, False)
+        log("capped " + pkg)
 
 # 10) Looters: Basic Survival Anim's axe idle and swings, walk and runs holding something, crouching and grabbing,
 #     copied into /Game/DeadHour/NPC. They play on the Smart AI mannequin and Quinn (UE5 mannequin skeletons,
