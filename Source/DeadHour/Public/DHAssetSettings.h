@@ -458,6 +458,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Blood") TArray<TSoftObjectPtr<UMaterialInterface>> BloodPoolDecals;
 	/** Soot left on the ground by an explosion. */
 	UPROPERTY(Config, EditAnywhere, Category = "Blood") TSoftObjectPtr<UMaterialInterface> ScorchDecal;
+	/** Holes left by bullets in walls, floors and props (one picked at random). */
+	UPROPERTY(Config, EditAnywhere, Category = "Blood") TArray<TSoftObjectPtr<UMaterialInterface>> BulletHoleDecals;
 	/** A bullet going into a body, and the extra crack of a headshot (played for the shooter). */
 	UPROPERTY(Config, EditAnywhere, Category = "Blood") TSoftObjectPtr<USoundBase> FleshHitSound;
 	UPROPERTY(Config, EditAnywhere, Category = "Blood") TSoftObjectPtr<USoundBase> HeadshotSound;

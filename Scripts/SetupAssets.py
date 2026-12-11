@@ -618,6 +618,27 @@ for name in ("T_DIS_Blood01", "T_DIS_Blood03"):
 if blood_copied:
     unreal.AssetRegistryHelpers.get_asset_registry().scan_paths_synchronous([BLOOD[:-1]], True)
     log("copied EnGore blood masks: " + ", ".join(blood_copied))
+# the template's bullet hole decal (plain material, 512 texture) copied so it gets cooked
+if not exists(FX + "M_DH_BulletHole") and exists("/Game/FPS/Effects/Materials/Decals/M_Decal_BulletHole"):
+    unreal.EditorAssetLibrary.duplicate_asset("/Game/FPS/Effects/Materials/Decals/M_Decal_BulletHole", FX + "M_DH_BulletHole")
+    unreal.EditorAssetLibrary.save_asset(FX + "M_DH_BulletHole", False)
+    log("copied the bullet hole decal")
+# its chipped ring is light concrete and read as a white speck on asphalt: darken the copy once
+hole = unreal.load_asset(FX + "M_DH_BulletHole") if exists(FX + "M_DH_BulletHole") else None
+if hole:
+    hmel = unreal.MaterialEditingLibrary
+    src = hmel.get_material_property_input_node(hole, unreal.MaterialProperty.MP_BASE_COLOR)
+    if isinstance(src, unreal.MaterialExpressionTextureSample):
+        mul = hmel.create_material_expression(hole, unreal.MaterialExpressionMultiply, -150, -250)
+        hmel.connect_material_expressions(src, "RGB", mul, "A")
+        bright = hmel.create_material_expression(hole, unreal.MaterialExpressionScalarParameter, -400, -150)
+        bright.set_editor_property("parameter_name", "Brightness")
+        bright.set_editor_property("default_value", 0.3)
+        hmel.connect_material_expressions(bright, "", mul, "B")
+        hmel.connect_material_property(mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        hmel.recompile_material(hole)
+        unreal.EditorAssetLibrary.save_asset(FX + "M_DH_BulletHole", False)
+        log("darkened the bullet hole decal")
 if not exists(BLOOD + "T_DH_Scorch") and exists("/Game/FPS/Effects/Textures/Decals/T_ExplosionDecal"):
     unreal.EditorAssetLibrary.duplicate_asset("/Game/FPS/Effects/Textures/Decals/T_ExplosionDecal", BLOOD + "T_DH_Scorch")
 for name in ("T_DIS_Blood01", "T_DIS_Blood03", "T_DH_Scorch"):

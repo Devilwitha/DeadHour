@@ -15,6 +15,8 @@ namespace DHFX
 	DEADHOUR_API void BloodBurstAttached(USceneComponent* Parent, FName Bone, float Scale = 1.6f);
 	/** A pool spreading on the ground under At, Radius in cm. */
 	DEADHOUR_API void BloodPool(const UObject* WorldContext, const FVector& At, float Radius);
+	/** A hole where a bullet hit a wall, floor or prop (Normal points back out of it, roughly). */
+	DEADHOUR_API void BulletHole(const UObject* WorldContext, const FVector& At, const FVector& Normal);
 	/** Soot on the ground around an explosion. */
 	DEADHOUR_API void Scorch(const UObject* WorldContext, const FVector& At, float Radius);
 	/** A body going down: the thud when it lands, then blood spreading under its hips. */

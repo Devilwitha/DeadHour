@@ -15,18 +15,17 @@
 
 namespace
 {
-	// decals cost fill rate: phones keep fewer, and the oldest one goes when a new one comes
-	TArray<TWeakObjectPtr<UDecalComponent>> GDecals;
-	double GLastFleshSound = -1.0;
-
-	int32 DecalBudget()
+	// decals cost fill rate: phones keep fewer, and the oldest one goes when a new one comes.
+	// Bullet holes have their own budget so a magazine into a wall does not wipe the blood away.
+	struct FDecalBudget
 	{
-#if PLATFORM_ANDROID || PLATFORM_IOS
-		return 28;
-#else
-		return 80;
-#endif
-	}
+		TArray<TWeakObjectPtr<UDecalComponent>> Live;
+		int32 Phone = 0;
+		int32 PC = 0;
+	};
+	FDecalBudget GStains{ {}, 28, 80 };
+	FDecalBudget GHoles{ {}, 32, 96 };
+	double GLastFleshSound = -1.0;
 
 	UWorld* CosmeticWorld(const UObject* WorldContext)
 	{
@@ -39,8 +38,12 @@ namespace
 		return List.Num() > 0 ? DHAssets::Load(List[FMath::RandHelper(List.Num())]) : nullptr;
 	}
 
-	/** A decal of Radius on the surface at At (Normal points out of it), fading away over the last quarter of Life. */
-	void PutDecal(UWorld* World, UMaterialInterface* Material, const FVector& At, const FVector& Normal, float Radius, float Life)
+	/**
+	 * A decal of Radius on the surface at At (Normal points out of it), fading away over the last quarter of Life.
+	 * With AttachTo it moves along with that component (a door, a barricade) and goes when it does.
+	 */
+	void PutDecal(UWorld* World, UMaterialInterface* Material, const FVector& At, const FVector& Normal, float Radius, float Life,
+		FDecalBudget& Budget = GStains, USceneComponent* AttachTo = nullptr)
 	{
 		if (!Material)
 		{
@@ -48,22 +51,27 @@ namespace
 		}
 		FRotator Rotation = (-Normal).Rotation();
 		Rotation.Roll = FMath::FRandRange(-180.f, 180.f);
-		UDecalComponent* Decal = UGameplayStatics::SpawnDecalAtLocation(World, Material, FVector(FMath::Max(10.f, Radius * 0.4f), Radius, Radius), At, Rotation, 0.f);
+		// shallow for small marks, so a hole near a corner does not wrap around it
+		const FVector Size(FMath::Max(Radius * 0.4f, FMath::Min(10.f, Radius)), Radius, Radius);
+		UDecalComponent* Decal = AttachTo
+			? UGameplayStatics::SpawnDecalAttached(Material, Size, AttachTo, NAME_None, At, Rotation, EAttachLocation::KeepWorldPosition, 0.f)
+			: UGameplayStatics::SpawnDecalAtLocation(World, Material, Size, At, Rotation, 0.f);
 		if (!Decal)
 		{
 			return;
 		}
-		Decal->SetFadeScreenSize(0.003f);
+		Decal->SetFadeScreenSize(Radius < 10.f ? 0.0015f : 0.003f);
 		Decal->SetFadeOut(Life * 0.75f, Life * 0.25f, false);
-		GDecals.RemoveAll([](const TWeakObjectPtr<UDecalComponent>& D) { return !D.IsValid(); });
-		GDecals.Add(Decal);
-		while (GDecals.Num() > DecalBudget())
+		Budget.Live.RemoveAll([](const TWeakObjectPtr<UDecalComponent>& D) { return !D.IsValid(); });
+		Budget.Live.Add(Decal);
+		const int32 Max = (PLATFORM_ANDROID || PLATFORM_IOS) ? Budget.Phone : Budget.PC;
+		while (Budget.Live.Num() > Max)
 		{
-			if (UDecalComponent* Oldest = GDecals[0].Get())
+			if (UDecalComponent* Oldest = Budget.Live[0].Get())
 			{
 				Oldest->DestroyComponent();
 			}
-			GDecals.RemoveAt(0);
+			Budget.Live.RemoveAt(0);
 		}
 	}
 
@@ -162,6 +170,23 @@ namespace DHFX
 		if (World && TraceSurface(World, At + FVector(0.f, 0.f, 60.f), At - FVector(0.f, 0.f, 300.f), Hit))
 		{
 			PutDecal(World, Pick(UDHAssetSettings::Get()->BloodPoolDecals), Hit.ImpactPoint, Hit.ImpactNormal, Radius * FMath::FRandRange(0.8f, 1.2f), 90.f);
+		}
+	}
+
+	void BulletHole(const UObject* WorldContext, const FVector& At, const FVector& Normal)
+	{
+		UWorld* World = CosmeticWorld(WorldContext);
+		const UDHAssetSettings* Art = UDHAssetSettings::Get();
+		if (!World || Art->BulletHoleDecals.Num() == 0 || Normal.IsNearlyZero())
+		{
+			return;
+		}
+		// the caller may only know the shot direction: find the real surface and its normal
+		const FVector N = Normal.GetSafeNormal();
+		FHitResult Hit;
+		if (TraceSurface(World, At + N * 8.f, At - N * 12.f, Hit) && Hit.GetComponent())
+		{
+			PutDecal(World, Pick(Art->BulletHoleDecals), Hit.ImpactPoint, Hit.ImpactNormal, FMath::FRandRange(5.5f, 7.5f), 40.f, GHoles, Hit.GetComponent());
 		}
 	}
 

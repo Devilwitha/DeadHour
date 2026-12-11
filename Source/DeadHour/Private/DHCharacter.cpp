@@ -1143,6 +1143,7 @@ void ADHCharacter::SpawnImpactFX(const FVector& Location, const FVector& Normal,
 	{
 		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, FX, Location, Normal.Rotation(), FVector(1.f), true);
 	}
+	DHFX::BulletHole(this, Location, Normal);
 	DHAssets::PlaySound3D(this, DHAssets::Load(Art->ImpactSound), Location, 1500.f, 0.5f);
 }
 

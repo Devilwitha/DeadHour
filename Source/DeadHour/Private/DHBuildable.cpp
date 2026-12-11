@@ -540,9 +540,13 @@ void ADHBuildable::MulticastTurretShot_Implementation(FVector_NetQuantize End, b
 	{
 		DHFX::BloodHit(this, End, (End - Start).GetSafeNormal());
 	}
-	else if (UNiagaraSystem* Impact = DHAssets::Load(Art->ImpactFX))
+	else
 	{
-		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Impact, End, (Start - End).Rotation(), FVector(1.f), true);
+		if (UNiagaraSystem* Impact = DHAssets::Load(Art->ImpactFX))
+		{
+			UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Impact, End, (Start - End).Rotation(), FVector(1.f), true);
+		}
+		DHFX::BulletHole(this, End, (Start - End).GetSafeNormal());
 	}
 	DHAssets::PlaySound3D(this, DHAssets::Load(Art->TurretFireSound), Start, 3500.f, 0.55f);
 }
