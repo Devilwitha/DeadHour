@@ -2,6 +2,7 @@
 
 #include "DHAssetSettings.h"
 #include "DHCharacter.h"
+#include "DHDamageTypes.h"
 #include "DHGameState.h"
 #include "DHHordeDirector.h"
 #include "DHLootContainer.h"
@@ -9,6 +10,7 @@
 #include "DHPlayerState.h"
 #include "DHThrowables.h"
 #include "DHTracer.h"
+#include "DHTrader.h"
 #include "DHZombie.h"
 #include "AIController.h"
 #include "Animation/AnimInstanceProxy.h"
@@ -371,6 +373,7 @@ const TCHAR* ADHNPC::KindName(EDHNPCKind InKind)
 	case EDHNPCKind::Deer:   return TEXT("Deer");
 	case EDHNPCKind::Stag:   return TEXT("Stag");
 	case EDHNPCKind::Bandit: return TEXT("Bandit");
+	case EDHNPCKind::Looter: return TEXT("Looter");
 	default:                 return TEXT("?");
 	}
 }
@@ -378,7 +381,17 @@ const TCHAR* ADHNPC::KindName(EDHNPCKind InKind)
 const FDHNPCVisual& ADHNPC::Visual() const
 {
 	const UDHAssetSettings* Art = UDHAssetSettings::Get();
-	return Kind == EDHNPCKind::Bandit ? Art->Bandit : Art->Deer;
+	switch (Kind)
+	{
+	case EDHNPCKind::Bandit: return Art->Bandit;
+	case EDHNPCKind::Looter: return Art->Looter;
+	default:                 return Art->Deer;
+	}
+}
+
+USkeletalMesh* ADHNPC::PickBody(FRandomStream& Rng) const
+{
+	return DHAssets::Load(Visual().Mesh);
 }
 
 UDHNPCAnimInstance* ADHNPC::NPCAnim() const
@@ -403,7 +416,9 @@ void ADHNPC::BeginPlay()
 void ADHNPC::SetupBody()
 {
 	const FDHNPCVisual& V = Visual();
-	if (USkeletalMesh* Body = DHAssets::Load(V.Mesh))
+	// body, gear and colour at random (the same on every machine: seeded by the actor's name)
+	FRandomStream Rng(GetTypeHash(GetName()));
+	if (USkeletalMesh* Body = PickBody(Rng))
 	{
 		GetMesh()->SetSkeletalMesh(Body);
 		GetMesh()->SetRelativeTransform(V.MeshTransform);
@@ -431,8 +446,6 @@ void ADHNPC::SetupBody()
 			Horns->RegisterComponent();
 		}
 	}
-	// gear: each piece at random (the same on every machine: seeded by the actor's name)
-	FRandomStream Rng(GetTypeHash(GetName()));
 	if (V.Tints.Num() > 0)
 	{
 		const FLinearColor Tint = V.Tints[Rng.RandHelper(V.Tints.Num())];
@@ -539,6 +552,23 @@ bool ADHNPC::SteerAround(FVector& Desired, float LookAhead)
 	}
 	Desired = -Desired;
 	return false;
+}
+
+bool ADHNPC::CanSee(const AActor* Other) const
+{
+	const FVector Eye = GetActorLocation() + FVector(0.f, 0.f, 70.f);
+	const FVector To = Other->GetActorLocation() + FVector(0.f, 0.f, 40.f);
+	if (ADHSmokeCloud::BlocksSight(GetWorld(), Eye, To, nullptr) && FVector::Dist(Eye, To) > 300.f)
+	{
+		return false;
+	}
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(DHNPCSight), false, this);
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, To, ECC_Visibility, Params))
+	{
+		return true;
+	}
+	return Hit.GetActor() == Other;
 }
 
 float ADHNPC::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
@@ -921,23 +951,6 @@ void ADHBandit::OnHurt(AActor* From)
 	}
 }
 
-bool ADHBandit::CanSee(const AActor* Other) const
-{
-	const FVector Eye = GetActorLocation() + FVector(0.f, 0.f, 70.f);
-	const FVector To = Other->GetActorLocation() + FVector(0.f, 0.f, 40.f);
-	if (ADHSmokeCloud::BlocksSight(GetWorld(), Eye, To, nullptr) && FVector::Dist(Eye, To) > 300.f)
-	{
-		return false;
-	}
-	FHitResult Hit;
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(DHBanditSight), false, this);
-	if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, To, ECC_Visibility, Params))
-	{
-		return true;
-	}
-	return Hit.GetActor() == Other;
-}
-
 AActor* ADHBandit::FindTarget(float& OutDist) const
 {
 	const FVector MyLoc = GetActorLocation();
@@ -1199,6 +1212,582 @@ void ADHBandit::PayKiller(AController* Killer, bool bHead)
 	{
 		const int32 Paid = PS->AddCash(bHead ? 100 : 70, true);
 		const int32 XP = bHead ? 55 : 45;
+		PS->AddXP(XP);
+		if (ADHPlayerController* PC = Cast<ADHPlayerController>(Killer))
+		{
+			PC->ClientReward(Paid, XP, bHead);
+		}
+	}
+}
+
+// ============================================================================
+// Looter
+// ============================================================================
+
+namespace
+{
+	/** Nothing overhead: a container out in the open, not in a building (looters keep to the streets). */
+	bool IsInTheOpen(const UWorld* World, const ADHLootContainer* C)
+	{
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(DHLooterOpen), false, C);
+		const FVector From = C->GetActorLocation() + FVector(0.f, 0.f, 60.f);
+		return !World->LineTraceTestByChannel(From, From + FVector(0.f, 0.f, 2500.f), ECC_Visibility, Params);
+	}
+
+	bool IsDown(const AActor* A)
+	{
+		if (const ADHCharacter* C = Cast<ADHCharacter>(A)) return C->bDead;
+		if (const ADHZombie* Z = Cast<ADHZombie>(A)) return Z->bDead;
+		if (const ADHNPC* N = Cast<ADHNPC>(A)) return N->bDead;
+		return A == nullptr;
+	}
+
+	constexpr float LooterHealth = 100.f;
+	constexpr float LooterFleeHealth = 40.f;
+}
+
+ADHLooter::ADHLooter()
+{
+	Kind = EDHNPCKind::Looter;
+	GetCapsuleComponent()->InitCapsuleSize(36.f, 90.f);
+	BodyBox->InitCapsuleSize(30.f, 78.f);
+	BodyBox->SetRelativeLocation(FVector(0.f, 0.f, -6.f));
+	Health = LooterHealth;
+	Held = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Held"));
+	Held->SetupAttachment(GetMesh());
+	Held->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Held->SetCastShadow(true);
+}
+
+void ADHLooter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ADHLooter, bFighting);
+	DOREPLIFETIME(ADHLooter, bResting);
+}
+
+USkeletalMesh* ADHLooter::PickBody(FRandomStream& Rng) const
+{
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	return Art->LooterBodies.Num() > 0 ? DHAssets::Load(Art->LooterBodies[Rng.RandHelper(Art->LooterBodies.Num())]) : Super::PickBody(Rng);
+}
+
+void ADHLooter::BeginPlay()
+{
+	Super::BeginPlay();
+	// the weapon in its hand (the same on every machine, like the gear)
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	if (Art->LooterWeapons.Num() > 0)
+	{
+		FRandomStream Rng(GetTypeHash(GetName()) * 7 + 3);
+		const FDHHeldItem& Weapon = Art->LooterWeapons[Rng.RandHelper(Art->LooterWeapons.Num())];
+		if (UStaticMesh* WeaponMesh = DHAssets::Load(Weapon.Mesh))
+		{
+			Held->SetStaticMesh(WeaponMesh);
+			Held->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, Weapon.Socket);
+			Held->SetRelativeTransform(Weapon.Offset);
+		}
+		WeaponItem = Weapon.Item;
+	}
+	if (Camp.IsNearlyZero())
+	{
+		Camp = GetActorLocation();
+	}
+	const float A = FMath::FRandRange(0.f, 2.f * PI);
+	HomeSpot = Camp + FVector(FMath::Cos(A), FMath::Sin(A), 0.f) * FMath::FRandRange(280.f, 480.f);
+	NextRaid = GetWorld()->GetTimeSeconds() + FMath::FRandRange(4.f, 30.f);
+}
+
+void ADHLooter::SetHeldOffset(const FTransform& Offset)
+{
+	Held->SetRelativeTransform(Offset);
+}
+
+void ADHLooter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (bDead)
+	{
+		return;
+	}
+	if (UDHNPCAnimInstance* Anim = NPCAnim())
+	{
+		Anim->bCombat = bFighting;
+		Anim->bAltIdle = bResting;
+	}
+	if (HasAuthority() && bResting)
+	{
+		// sitting by the fire, facing it
+		const FRotator Want(0.f, (Camp - GetActorLocation()).Rotation().Yaw, 0.f);
+		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Want, DeltaSeconds, 3.f));
+	}
+}
+
+bool ADHLooter::IsDaylight() const
+{
+	const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
+	return !GS || GS->Phase == EDHPhase::Day;
+}
+
+void ADHLooter::HearNoise(const FVector& Location)
+{
+	if (!bDead && FVector::Dist(Location, GetActorLocation()) < 3500.f)
+	{
+		AlertUntil = GetWorld()->GetTimeSeconds() + 12.f; // looks harder for whoever is about
+	}
+}
+
+void ADHLooter::OnHurt(AActor* From)
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	AlertUntil = Now + 15.f;
+	if (Health < LooterFleeHealth)
+	{
+		FleeFrom = From ? From->GetActorLocation() : GetActorLocation() - GetActorForwardVector() * 500.f;
+		FleeUntil = Now + FMath::FRandRange(8.f, 11.f);
+		SetState(EState::Flee, Now);
+		return;
+	}
+	if (From && State != EState::Flee && (From->IsA<ADHCharacter>() || From->IsA<ADHZombie>()))
+	{
+		Target = From;
+		LastSeenTime = Now;
+		if (State != EState::Fight)
+		{
+			SetState(EState::Fight, Now);
+		}
+	}
+}
+
+void ADHLooter::SetState(EState NewState, float Now)
+{
+	State = NewState;
+	StateSince = Now;
+	BestDist = 1e9f;
+	ProgressCheck = Now + 5.f;
+	Stalls = 0;
+	bFighting = NewState == EState::Fight;
+	bResting = false;
+	FaceTarget = nullptr;
+	GetCharacterMovement()->bOrientRotationToMovement = true;
+}
+
+void ADHLooter::Resume(float Now)
+{
+	Target = nullptr;
+	if (IsDaylight() && Searched < TripSize && Carried.Num() < 8)
+	{
+		SetState(EState::Raid, Now);
+	}
+	else
+	{
+		SetState(EState::Return, Now);
+	}
+}
+
+AActor* ADHLooter::FindThreat(float& OutDist, int32& OutInfected) const
+{
+	const FVector MyLoc = GetActorLocation();
+	const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
+	const float Sense = (GS ? GS->SenseFactor() : 1.f) * (GetWorld()->GetTimeSeconds() < AlertUntil ? 1.6f : 1.f);
+	AActor* Best = nullptr;
+	float BestD = 1e9f;
+	// survivors who come close (crouching ones much closer)
+	for (TActorIterator<ADHCharacter> It(GetWorld()); It; ++It)
+	{
+		if (It->bDead) continue;
+		const float D = FVector::Dist(MyLoc, It->GetActorLocation());
+		const float Range = (It->bIsCrouched ? 700.f : 1500.f) * Sense;
+		if (D < BestD && (D < 300.f || (D < Range && CanSee(*It))))
+		{
+			Best = *It;
+			BestD = D;
+		}
+	}
+	// the infected right by them
+	OutInfected = 0;
+	if (ADHHordeDirector* Director = ADHHordeDirector::Get(GetWorld()))
+	{
+		Director->ForEachNearbyZombie(MyLoc, 1300.f, [&](ADHZombie* Z)
+		{
+			if (Z->bDead) return;
+			++OutInfected;
+			const float D = FVector::Dist(MyLoc, Z->GetActorLocation());
+			if (D < 800.f && D * 1.2f < BestD && (D < 350.f || CanSee(Z)))
+			{
+				Best = Z;
+				BestD = D * 1.2f;
+			}
+		});
+	}
+	OutDist = BestD;
+	return Best;
+}
+
+ADHLootContainer* ADHLooter::PickContainer() const
+{
+	const FVector MyLoc = GetActorLocation();
+	TArray<const ADHLootContainer*, TInlineAllocator<16>> Claimed;
+	for (TActorIterator<ADHLooter> It(GetWorld()); It; ++It)
+	{
+		if (*It != this && !It->bDead && It->GetGoal())
+		{
+			Claimed.Add(It->GetGoal());
+		}
+	}
+	const ADHHordeDirector* Director = ADHHordeDirector::Get(GetWorld());
+	struct FOption { ADHLootContainer* C; float Score; };
+	TArray<FOption> Options;
+	for (TActorIterator<ADHLootContainer> It(GetWorld()); It; ++It)
+	{
+		ADHLootContainer* C = *It;
+		if (C->bEmpty || C->Kind == EDHContainer::Bag || Claimed.Contains(C) || GaveUp.Contains(C) || C->GetActorLocation().Z > 120.f)
+		{
+			continue;
+		}
+		const bool bDrop = C->Kind == EDHContainer::Airdrop;
+		if (bDrop && !CastChecked<ADHAirdrop>(C)->bLanded)
+		{
+			continue;
+		}
+		// within reach of home, and not in a camp (that is where the loot goes)
+		if (FVector::Dist2D(C->GetActorLocation(), Camp) > (bDrop ? 30000.f : 20000.f))
+		{
+			continue;
+		}
+		bool bInCamp = false;
+		if (Director)
+		{
+			for (const FTransform& Other : Director->GetCamps())
+			{
+				bInCamp |= FVector::Dist2D(Other.GetLocation(), C->GetActorLocation()) < 2500.f;
+			}
+		}
+		if (bInCamp)
+		{
+			continue;
+		}
+		// the closest, give or take; the supply drop and guns and ammo are worth a longer walk
+		float Score = FVector::Dist2D(C->GetActorLocation(), MyLoc) * FMath::FRandRange(0.7f, 1.3f);
+		Score -= bDrop ? 8000.f : (C->Kind == EDHContainer::AmmoCache || C->Kind == EDHContainer::Military ? 1500.f : 0.f);
+		Options.Add({ C, Score });
+	}
+	Options.Sort([](const FOption& A, const FOption& B) { return A.Score < B.Score; });
+	for (int32 i = 0; i < FMath::Min(Options.Num(), 8); ++i)
+	{
+		if (IsInTheOpen(GetWorld(), Options[i].C))
+		{
+			return Options[i].C;
+		}
+	}
+	UE_LOG(LogTemp, Log, TEXT("DHTest looter: %s finds nothing to loot (%d in reach, none in the open)"), *GetName(), Options.Num());
+	return nullptr;
+}
+
+bool ADHLooter::MoveTo(const FVector& Spot, float Radius, float Speed, float Now)
+{
+	const FVector MyLoc = GetActorLocation();
+	const float D = FVector::Dist2D(Spot, MyLoc);
+	if (D <= Radius)
+	{
+		DesiredSpeed = 0.f;
+		MoveDir = FVector::ZeroVector;
+		return true;
+	}
+	FVector Desired = (Spot - MyLoc).GetSafeNormal2D();
+	// not getting any closer: a detour to one side for a moment
+	if (D < BestDist - 120.f)
+	{
+		BestDist = D;
+		ProgressCheck = Now + 5.f;
+		Stalls = 0;
+	}
+	else if (Now >= ProgressCheck)
+	{
+		++Stalls;
+		ProgressCheck = Now + 4.f;
+		AvoidDir = Desired.RotateAngleAxis(FMath::RandBool() ? 90.f : -90.f, FVector::UpVector);
+		AvoidUntil = Now + 1.6f;
+	}
+	SteerAround(Desired, Speed > 300.f ? 320.f : 240.f);
+	MoveDir = Desired;
+	DesiredSpeed = Speed;
+	return false;
+}
+
+void ADHLooter::Think(float Now)
+{
+	const FVector MyLoc = GetActorLocation();
+	const FDHNPCVisual& V = Visual();
+	float ThreatDist = 0.f;
+	int32 Infected = 0;
+	AActor* Threat = FindThreat(ThreatDist, Infected);
+
+	// outnumbered by the infected or badly hurt: run for it; anyone else close: fight
+	if (State != EState::Flee && (Infected >= 3 || (Threat && Health < LooterFleeHealth)))
+	{
+		FleeFrom = Threat ? Threat->GetActorLocation() : MyLoc;
+		FleeUntil = Now + FMath::FRandRange(7.f, 10.f);
+		SetState(EState::Flee, Now);
+	}
+	else if (Threat && State != EState::Flee && State != EState::Fight)
+	{
+		Target = Threat;
+		LastSeenTime = Now;
+		MulticastAction(3, 1.f);
+		SetState(EState::Fight, Now);
+		UE_LOG(LogTemp, Log, TEXT("DHTest looter: %s goes for %s"), *GetName(), *Threat->GetName());
+	}
+
+	switch (State)
+	{
+	case EState::Fight:
+	{
+		AActor* T = Target.Get();
+		if (T && T == Threat)
+		{
+			LastSeenTime = Now;
+		}
+		else if (Threat && (!T || IsDown(T)))
+		{
+			Target = Threat; // the next one
+			T = Threat;
+			LastSeenTime = Now;
+		}
+		if (!T || IsDown(T) || Now - LastSeenTime > 6.f || FVector::Dist2D(T->GetActorLocation(), Camp) > 14000.f)
+		{
+			Resume(Now);
+			break;
+		}
+		const FVector To = T->GetActorLocation() - MyLoc;
+		const float D = To.Size2D();
+		const bool bClose = D < 450.f;
+		GetCharacterMovement()->bOrientRotationToMovement = !bClose;
+		FaceTarget = bClose ? T : nullptr;
+		if (D < 165.f && FMath::Abs(To.Z) < 150.f)
+		{
+			DesiredSpeed = 0.f;
+			MoveDir = FVector::ZeroVector;
+			if (Now >= NextSwing)
+			{
+				NextSwing = Now + FMath::FRandRange(1.3f, 1.7f);
+				MulticastAction(0, 1.f);
+				GetWorldTimerManager().SetTimer(SwingTimer, this, &ADHLooter::LandSwing, 0.38f, false);
+			}
+		}
+		else
+		{
+			FVector Desired = To.GetSafeNormal2D();
+			SteerAround(Desired, 260.f);
+			MoveDir = Desired;
+			DesiredSpeed = V.RunSpeed;
+		}
+		NextThink = Now + 0.1f;
+		break;
+	}
+	case EState::Flee:
+	{
+		// away from the danger, homewards if home is not that way
+		FVector Away = (MyLoc - FleeFrom).GetSafeNormal2D();
+		const FVector ToCamp = (Camp - MyLoc).GetSafeNormal2D();
+		if (FVector::DotProduct(Away, ToCamp) > -0.2f)
+		{
+			Away = (Away + ToCamp * 0.8f).GetSafeNormal2D();
+		}
+		SteerAround(Away, 350.f);
+		MoveDir = Away;
+		DesiredSpeed = V.RunSpeed * 1.25f;
+		if (Now >= FleeUntil)
+		{
+			Target = nullptr;
+			SetState(EState::Return, Now);
+		}
+		break;
+	}
+	case EState::Raid:
+	{
+		if (!IsDaylight())
+		{
+			SetState(EState::Return, Now);
+			break;
+		}
+		ADHLootContainer* C = Goal.Get();
+		if (!C || C->bEmpty || Stalls >= 3)
+		{
+			if (C && Stalls >= 3)
+			{
+				GaveUp.Add(C); // cannot get there
+			}
+			C = PickContainer();
+			Goal = C;
+			BestDist = 1e9f;
+			ProgressCheck = Now + 5.f;
+			Stalls = 0;
+			if (!C)
+			{
+				SetState(EState::Return, Now);
+				break;
+			}
+			UE_LOG(LogTemp, Log, TEXT("DHTest looter: %s heads for %s at %s"), *GetName(), *C->GetLabel(), *C->GetActorLocation().ToString());
+		}
+		const float D = FVector::Dist2D(C->GetActorLocation(), MyLoc);
+		if (MoveTo(C->GetActorLocation(), 150.f, D > 2000.f ? V.RunSpeed : V.WalkSpeed, Now))
+		{
+			// there: crouch down and go through it (car trunks standing)
+			SetState(EState::Search, Now);
+			SearchUntil = Now + 2.3f;
+			FaceTarget = C;
+			GetCharacterMovement()->bOrientRotationToMovement = false;
+			MulticastAction(C->Kind == EDHContainer::CarTrunk || C->Kind == EDHContainer::Dumpster ? 5 : 4, 1.f);
+		}
+		break;
+	}
+	case EState::Search:
+	{
+		DesiredSpeed = 0.f;
+		MoveDir = FVector::ZeroVector;
+		ADHLootContainer* C = Goal.Get();
+		if (!C || C->bEmpty)
+		{
+			Goal = nullptr; // somebody was quicker
+			Resume(Now);
+		}
+		else if (Now >= SearchUntil)
+		{
+			const TArray<FDHItemStack> Taken = C->TakeAll();
+			Carried.Append(Taken);
+			UE_LOG(LogTemp, Log, TEXT("DHTest looter: %s ransacked %s at %s (%d stacks, carrying %d)"), *GetName(), *C->GetLabel(), *C->GetActorLocation().ToString(), Taken.Num(), Carried.Num());
+			Goal = nullptr;
+			++Searched;
+			Resume(Now);
+		}
+		break;
+	}
+	case EState::Return:
+	{
+		const float D = FVector::Dist2D(HomeSpot, MyLoc);
+		if (MoveTo(HomeSpot, 120.f, D > 2000.f ? V.RunSpeed : V.WalkSpeed, Now))
+		{
+			Deposit();
+			Searched = 0;
+			TripSize = FMath::RandRange(2, 3);
+			NextRaid = Now + FMath::FRandRange(30.f, 70.f);
+			SetState(EState::Home, Now);
+		}
+		break;
+	}
+	case EState::Home:
+	default:
+	{
+		if (FVector::Dist2D(HomeSpot, MyLoc) > 220.f)
+		{
+			MoveTo(HomeSpot, 120.f, V.WalkSpeed, Now);
+			bResting = false;
+		}
+		else
+		{
+			DesiredSpeed = 0.f;
+			MoveDir = FVector::ZeroVector;
+			bResting = true;
+			Health = FMath::Min(LooterHealth, Health + 0.5f); // mends by the fire
+		}
+		if (IsDaylight() && Now >= NextRaid)
+		{
+			Goal = nullptr;
+			SetState(EState::Raid, Now);
+		}
+		break;
+	}
+	}
+}
+
+void ADHLooter::LandSwing()
+{
+	AActor* T = Target.Get();
+	if (bDead || !T || State != EState::Fight || IsDown(T))
+	{
+		return;
+	}
+	const FVector To = T->GetActorLocation() - GetActorLocation();
+	if (To.Size2D() > 240.f || FMath::Abs(To.Z) > 160.f || FVector::DotProduct(To.GetSafeNormal2D(), GetActorForwardVector()) < 0.2f)
+	{
+		return; // stepped out of reach
+	}
+	const float Damage = T->IsA<ADHZombie>() ? 45.f : (T->IsA<ADHCharacter>() ? 15.f : 25.f);
+	UGameplayStatics::ApplyDamage(T, Damage, GetController(), this, UDHMeleeDamage::StaticClass());
+	MulticastHitSound();
+}
+
+void ADHLooter::MulticastHitSound_Implementation()
+{
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		DHAssets::PlaySound3D(this, DHAssets::Load(UDHAssetSettings::Get()->LooterHitSound), GetActorLocation() + GetActorForwardVector() * 100.f, 1800.f, 1.f);
+	}
+}
+
+void ADHLooter::PlayActionLocal(uint8 Which, float Rate)
+{
+	UDHNPCAnimInstance* Anim = NPCAnim();
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	if (Which == 0 && Anim)
+	{
+		// a swing: one of the swings, and the swoosh
+		const TArray<TSoftObjectPtr<UAnimSequence>>& Swings = Art->LooterAttacks;
+		Anim->PlayAction(Swings.Num() > 0 ? DHAssets::Load(Swings[FMath::RandRange(0, Swings.Num() - 1)]) : DHAssets::Load(Art->Looter.Attack), Rate, 0.06f, 0.2f);
+		DHAssets::PlaySound3D(this, DHAssets::Load(Art->Looter.AttackSound), GetActorLocation(), 1500.f, 1.f);
+		return;
+	}
+	if ((Which == 4 || Which == 5) && Anim)
+	{
+		Anim->PlayAction(DHAssets::Load(Which == 4 ? Art->LooterSearch : Art->LooterSearchHigh), Rate, 0.2f, 0.3f);
+		return;
+	}
+	Super::PlayActionLocal(Which, Rate);
+}
+
+void ADHLooter::Deposit()
+{
+	if (Carried.Num() == 0)
+	{
+		return;
+	}
+	// into one of the camp's stashes
+	TArray<ADHLootContainer*, TInlineAllocator<8>> Stashes;
+	for (TActorIterator<ADHLootContainer> It(GetWorld()); It; ++It)
+	{
+		if (It->Kind == EDHContainer::Stash && FVector::Dist2D(It->GetActorLocation(), Camp) < 2200.f)
+		{
+			Stashes.Add(*It);
+		}
+	}
+	if (Stashes.Num() > 0)
+	{
+		ADHLootContainer* Into = Stashes[FMath::RandRange(0, Stashes.Num() - 1)];
+		Into->Stock(Carried);
+		UE_LOG(LogTemp, Log, TEXT("DHTest looter: %s stocked a stash at camp %d with %d stacks"), *GetName(), CampIndex, Carried.Num());
+		Carried.Reset();
+	}
+}
+
+void ADHLooter::DropLoot()
+{
+	TArray<FDHItemStack> Loot = MoveTemp(Carried);
+	Carried.Reset();
+	Loot.Add(FDHItemStack(EDHItem::Cash, FMath::RandRange(5, 30)));
+	if (FMath::FRand() < 0.35f) Loot.Add(FDHItemStack(FMath::RandBool() ? EDHItem::Food : EDHItem::Water, 1));
+	if (FMath::FRand() < 0.3f) Loot.Add(FDHItemStack(EDHItem::Bandage, 1));
+	if (FMath::FRand() < 0.3f) Loot.Add(FDHItemStack(EDHItem::Scrap, FMath::RandRange(1, 3)));
+	if (WeaponItem != EDHItem::None && FMath::FRand() < 0.25f) Loot.Add(FDHItemStack(WeaponItem, 1));
+	ADHLootContainer::SpawnBag(GetWorld(), GetActorLocation() - FVector(0.f, 0.f, 70.f), Loot);
+}
+
+void ADHLooter::PayKiller(AController* Killer, bool bHead)
+{
+	if (ADHPlayerState* PS = Killer->GetPlayerState<ADHPlayerState>())
+	{
+		const int32 Paid = PS->AddCash(bHead ? 50 : 35);
+		const int32 XP = bHead ? 40 : 30;
 		PS->AddXP(XP);
 		if (ADHPlayerController* PC = Cast<ADHPlayerController>(Killer))
 		{

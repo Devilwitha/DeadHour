@@ -844,7 +844,7 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		{
 			break;
 		}
-		if (P.StartsWith(TEXT("see")) && P != TEXT("seeloot") && !P.StartsWith(TEXT("seecamp")) && !P.StartsWith(TEXT("seeedge")))
+		if (P.StartsWith(TEXT("see")) && P != TEXT("seeloot") && P != TEXT("seelooter") && !P.StartsWith(TEXT("seecamp")) && !P.StartsWith(TEXT("seeedge")))
 		{
 			using EDistrict = ADHCityGenerator::EDistrict;
 			// "seeshoplow": at street level instead of hovering over the block
@@ -890,6 +890,28 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 			Char->GetCharacterMovement()->StopMovementImmediately();
 			Char->TeleportTo(Eye, Dir.Rotation(), false, true);
 			ClientSetRotation((Target - Eye).Rotation());
+		}
+		else if (P == TEXT("seelooter"))
+		{
+			// hover 20 m off a looter (one out on a raid if there is one), looking at it: run it a few times to follow
+			ADHLooter* Pick = nullptr;
+			for (TActorIterator<ADHLooter> It(GetWorld()); It; ++It)
+			{
+				if (!It->bDead && (!Pick || (It->GetGoal() && !Pick->GetGoal())))
+				{
+					Pick = *It;
+				}
+			}
+			if (Pick)
+			{
+				const FVector At = Pick->GetActorLocation();
+				const FVector Eye = At + FVector(-1300.f, -1300.f, 800.f);
+				Char->GetCharacterMovement()->SetMovementMode(MOVE_Flying);
+				Char->GetCharacterMovement()->StopMovementImmediately();
+				Char->TeleportTo(Eye, FRotator::ZeroRotator, false, true);
+				ClientSetRotation((At - Eye).Rotation());
+				UE_LOG(LogTemp, Log, TEXT("seelooter: %s at %s, goal %s, carrying %d"), *Pick->GetName(), *At.ToString(), Pick->GetGoal() ? *Pick->GetGoal()->GetLabel() : TEXT("-"), Pick->CarriedStacks());
+			}
 		}
 		else if (P == TEXT("seeloot"))
 		{
@@ -1071,8 +1093,8 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 			}
 		}
 	}
-	// "deer", "stag", "bandits": NPCs in front of you; with "pose" they stand still facing you (for screenshots)
-	if (Director && (Parts.Contains(TEXT("deer")) || Parts.Contains(TEXT("stag")) || Parts.Contains(TEXT("bandits"))))
+	// "deer", "stag", "bandits", "looters": NPCs in front of you; with "pose" they stand still facing you (for screenshots)
+	if (Director && (Parts.Contains(TEXT("deer")) || Parts.Contains(TEXT("stag")) || Parts.Contains(TEXT("bandits")) || Parts.Contains(TEXT("looters"))))
 	{
 		const bool bPose = Parts.Contains(TEXT("pose"));
 		auto Place = [&](EDHNPCKind Kind, float Ahead, float Side)
@@ -1082,7 +1104,8 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 			{
 				if (ADHNPC* N = Director->SpawnNPC(Ground, Kind))
 				{
-					N->SetActorRotation(FRotator(0.f, (-Fwd).Rotation().Yaw + (Kind == EDHNPCKind::Bandit ? 0.f : 90.f), 0.f));
+					const bool bHuman = Kind == EDHNPCKind::Bandit || Kind == EDHNPCKind::Looter;
+					N->SetActorRotation(FRotator(0.f, (-Fwd).Rotation().Yaw + (bHuman ? 0.f : 90.f), 0.f));
 					N->bFrozenForTest = bPose;
 				}
 			}
@@ -1095,6 +1118,39 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		if (Parts.Contains(TEXT("stag")))
 		{
 			Place(EDHNPCKind::Stag, bPose ? 650.f : 1200.f, 0.f);
+		}
+		if (Parts.Contains(TEXT("looters")))
+		{
+			// -DHHeld=P,Y,R,X,Y,Z|...: with "pose", how the weapon sits in the hand, one variant per looter from left to right
+			FString HeldList;
+			TArray<FString> Variants;
+			if (bPose && FParse::Value(FCommandLine::Get(), TEXT("DHHeld="), HeldList, false))
+			{
+				HeldList.ParseIntoArray(Variants, TEXT("|"));
+			}
+			const int32 Count = FMath::Max(3, Variants.Num());
+			for (int32 i = 0; i < Count; ++i)
+			{
+				const float Side = Variants.Num() > 0 ? (i - (Count - 1) * 0.5f) * 110.f : (i == 0 ? -100.f : i == 1 ? 70.f : -230.f);
+				const float Ahead = bPose ? (Variants.Num() > 0 ? 300.f : 260.f + i * 70.f) : 1100.f + i * 150.f;
+				FVector Ground;
+				if (!Director->FindGround(Char->GetActorLocation() + Fwd * Ahead + Right * Side, Ground))
+				{
+					continue;
+				}
+				ADHLooter* L = Cast<ADHLooter>(Director->SpawnNPC(Ground, EDHNPCKind::Looter));
+				if (!L)
+				{
+					continue;
+				}
+				L->SetActorRotation(FRotator(0.f, (-Fwd).Rotation().Yaw, 0.f));
+				L->bFrozenForTest = bPose;
+				TArray<FString> N;
+				if (Variants.IsValidIndex(i) && Variants[i].ParseIntoArray(N, TEXT(",")) == 6)
+				{
+					L->SetHeldOffset(FTransform(FRotator(FCString::Atof(*N[0]), FCString::Atof(*N[1]), FCString::Atof(*N[2])), FVector(FCString::Atof(*N[3]), FCString::Atof(*N[4]), FCString::Atof(*N[5]))));
+				}
+			}
 		}
 		if (Parts.Contains(TEXT("bandits")))
 		{

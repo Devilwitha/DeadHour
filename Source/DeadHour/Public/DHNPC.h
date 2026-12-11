@@ -3,10 +3,13 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "Animation/AnimInstance.h"
+#include "DHTypes.h"
 #include "DHNPC.generated.h"
 
 class UAnimSequence;
 class UCapsuleComponent;
+class UStaticMeshComponent;
+class ADHLootContainer;
 class USphereComponent;
 class USkeletalMeshComponent;
 struct FDHNPCVisual;
@@ -88,7 +91,9 @@ enum class EDHNPCKind : uint8
 	Deer,
 	/** A deer that charges back when hurt or crowded. */
 	Stag,
-	Bandit
+	Bandit,
+	/** Lives in a camp outside the city and ransacks containers by day. */
+	Looter
 };
 
 /**
@@ -141,7 +146,11 @@ protected:
 	const FDHNPCVisual& Visual() const;
 	UDHNPCAnimInstance* NPCAnim() const;
 	void SetupBody();
+	/** The body it wears (Visual().Mesh unless a kind picks from several), Rng seeded like the gear. */
+	virtual USkeletalMesh* PickBody(FRandomStream& Rng) const;
 
+	/** Clear line of sight from its eyes to Other (smoke blocks it beyond 3 m). */
+	bool CanSee(const AActor* Other) const;
 	/** Steering: Desired turned aside when a wall or car is in the way; false if boxed in. */
 	bool SteerAround(FVector& Desired, float LookAhead);
 	void Die(AController* Killer, bool bHead, const FVector& Push);
@@ -214,7 +223,6 @@ protected:
 
 private:
 	AActor* FindTarget(float& OutDist) const;
-	bool CanSee(const AActor* Other) const;
 	void FireAt(AActor* Target, float Dist);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastShot(FVector_NetQuantize End);
 
@@ -233,5 +241,82 @@ private:
 	float RepositionUntil = 0.f;
 	FVector RepositionDir = FVector::ZeroVector;
 	UPROPERTY(Replicated) bool bEngaging = false;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+};
+
+/**
+ * Survivors from the shanty camps outside the city. By day they set out alone or in pairs to ransack containers in
+ * the open (car trunks, stashes, ammo caches, the supply drop) and carry the loot home into their camp's stashes.
+ * Whoever comes close gets the axe, the infected too; badly hurt or outnumbered they run for it. At dusk they go
+ * home and sit by the fire. They drop what they carried.
+ */
+UCLASS()
+class DEADHOUR_API ADHLooter : public ADHNPC
+{
+	GENERATED_BODY()
+
+public:
+	ADHLooter();
+	virtual void HearNoise(const FVector& Location) override;
+	virtual void Tick(float DeltaSeconds) override;
+	/** Home: the camp's fire, and which camp it is. Set before it spawns. */
+	FVector Camp = FVector::ZeroVector;
+	int32 CampIndex = INDEX_NONE;
+	/** The container it is heading for or searching. */
+	ADHLootContainer* GetGoal() const { return Goal.Get(); }
+	/** Stacks it carries home (server). */
+	int32 CarriedStacks() const { return Carried.Num(); }
+	/** Test screenshots: holds its weapon like this instead (relative to the socket). */
+	void SetHeldOffset(const FTransform& Offset);
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void Think(float Now) override;
+	virtual void DropLoot() override;
+	virtual void PayKiller(AController* Killer, bool bHead) override;
+	virtual void OnHurt(AActor* From) override;
+	virtual void PlayActionLocal(uint8 Which, float Rate) override;
+	virtual USkeletalMesh* PickBody(FRandomStream& Rng) const override;
+
+private:
+	enum class EState : uint8 { Home, Raid, Search, Return, Fight, Flee };
+	void SetState(EState NewState, float Now);
+	AActor* FindThreat(float& OutDist, int32& OutInfected) const;
+	ADHLootContainer* PickContainer() const;
+	/** After a fight or a search: on with the trip, or home. */
+	void Resume(float Now);
+	/** Steps toward Spot; false once there (within Radius). Gives up on a goal it cannot get closer to. */
+	bool MoveTo(const FVector& Spot, float Radius, float Speed, float Now);
+	void LandSwing();
+	void Deposit();
+	bool IsDaylight() const;
+	UFUNCTION(NetMulticast, Unreliable) void MulticastHitSound();
+
+	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* Held;
+	EState State = EState::Home;
+	float StateSince = 0.f;
+	TWeakObjectPtr<ADHLootContainer> Goal;
+	TArray<TWeakObjectPtr<ADHLootContainer>> GaveUp;
+	TArray<FDHItemStack> Carried;
+	int32 Searched = 0;
+	int32 TripSize = 2;
+	float SearchUntil = 0.f;
+	float NextRaid = 0.f;
+	TWeakObjectPtr<AActor> Target;
+	float LastSeenTime = -100.f;
+	float NextSwing = 0.f;
+	FTimerHandle SwingTimer;
+	float AlertUntil = 0.f;
+	FVector FleeFrom = FVector::ZeroVector;
+	float FleeUntil = 0.f;
+	/** Where it sits by the fire. */
+	FVector HomeSpot = FVector::ZeroVector;
+	/** Progress check while walking somewhere. */
+	float BestDist = 1e9f;
+	float ProgressCheck = 0.f;
+	int32 Stalls = 0;
+	EDHItem WeaponItem = EDHItem::None;
+	UPROPERTY(Replicated) bool bFighting = false;
+	UPROPERTY(Replicated) bool bResting = false;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 };

@@ -60,6 +60,12 @@ public:
 	ADHNPC* SpawnNPC(const FVector& Location, EDHNPCKind Kind);
 	/** A group of bandits near Location that heads for Goal. */
 	void SpawnBandits(const FVector& Location, int32 Count, const FVector& Goal);
+	/** The shanty camps outside the city (fire, gate yaw); each keeps LootersPerCamp looters, topped up every morning. */
+	void SetCamps(const TArray<FTransform>& InCamps);
+	const TArray<FTransform>& GetCamps() const { return Camps; }
+	/** A looter living in camp CampIndex, at Location (near the camp unless given). */
+	class ADHLooter* SpawnLooter(int32 CampIndex, const FVector& Location);
+	UPROPERTY(EditAnywhere, Category = "NPC") int32 LootersPerCamp = 3;
 	UPROPERTY(EditAnywhere, Category = "NPC") int32 MaxDeer = 7;
 	/** Bandit groups out at once by day, from DaysBeforeBandits on. */
 	UPROPERTY(EditAnywhere, Category = "NPC") int32 MaxBanditGroups = 2;
@@ -89,6 +95,9 @@ protected:
 	float AmbientTimer = 0.f;
 	float GridTimer = 0.f;
 	TArray<TWeakObjectPtr<ADHNPC>> NPCs;
+	TArray<FTransform> Camps;
+	/** Day each camp was last topped up with looters. */
+	TArray<int32> CampFilledDay;
 	float NPCTimer = 3.f;
 	float NextBanditGroup = 0.f;
 };

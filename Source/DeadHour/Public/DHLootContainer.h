@@ -36,6 +36,8 @@ public:
 	void LootBy(ADHCharacter* Looter);
 	/** Server only: empties it (looks searched) and hands over what was inside, for NPCs that ransack it. */
 	TArray<FDHItemStack> TakeAll();
+	/** Server only: puts these in (it no longer looks searched), for NPCs that bring loot home. */
+	void Stock(const TArray<FDHItemStack>& Items);
 	FString GetLabel() const;
 
 	static ADHLootContainer* SpawnBag(UWorld* World, const FVector& Location, const TArray<FDHItemStack>& Items);

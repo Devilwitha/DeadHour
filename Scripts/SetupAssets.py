@@ -337,25 +337,32 @@ if stars and stars.get_editor_property("max_texture_size") != 2048:
 #    Their gear is the bandits' copies from section 6.
 SAI = "/Game/SmartAI/"
 INF = "/Game/DeadHour/Infected/"
-for a in ["A_Zombie_Idle_01", "A_Zombie_Idle_02", "A_Walk_Fwd_Zombie_01", "A_Jog_Fwd_Hands", "A_Sprint_Fwd_Hands",
-          "A_Zombie_Attack_01", "A_Zombie_Attack_02", "A_Hit_React_1", "A_Hit_React_2"]:
-    src, dst = SAI + "Animations/Sequences/" + a, INF + "Infected_" + a + "_DH"
+
+def strip_bp_notifies(dst):
+    """Blueprint notifies would pull a pack's framework into the cook (see section 5)."""
+    anim = unreal.load_asset(dst) if exists(dst) else None
+    if not anim:
+        return
+    names = {str(ev.get_editor_property("notify_name")) for ev in unreal.AnimationLibrary.get_animation_notify_events(anim)
+             if ev.get_editor_property("notify") and ev.get_editor_property("notify").get_class().get_path_name().startswith("/Game/")}
+    for name in names:
+        unreal.AnimationLibrary.remove_animation_notify_events_by_name(anim, name)
+    if names:
+        unreal.EditorAssetLibrary.save_loaded_asset(anim, False)
+        log("stripped %s from %s" % (sorted(names), dst))
+
+def copy_anim(src, dst):
+    """Copies an animation with its root locked (the capsule moves the NPC), without Blueprint notifies."""
     if exists(src) and not exists(dst):
         unreal.EditorAssetLibrary.duplicate_asset(src, dst)
         anim = unreal.load_asset(dst)
         anim.set_editor_property("force_root_lock", True)
         unreal.EditorAssetLibrary.save_asset(dst)
         log("copied " + dst)
-    # Blueprint notifies would pull the pack's framework into the cook (see section 5)
-    anim = unreal.load_asset(dst) if exists(dst) else None
-    if anim:
-        names = {str(ev.get_editor_property("notify_name")) for ev in unreal.AnimationLibrary.get_animation_notify_events(anim)
-                 if ev.get_editor_property("notify") and ev.get_editor_property("notify").get_class().get_path_name().startswith("/Game/")}
-        for name in names:
-            unreal.AnimationLibrary.remove_animation_notify_events_by_name(anim, name)
-        if names:
-            unreal.EditorAssetLibrary.save_loaded_asset(anim, False)
-            log("stripped %s from %s" % (sorted(names), dst))
+    strip_bp_notifies(dst)
+for a in ["A_Zombie_Idle_01", "A_Zombie_Idle_02", "A_Walk_Fwd_Zombie_01", "A_Jog_Fwd_Hands", "A_Sprint_Fwd_Hands",
+          "A_Zombie_Attack_01", "A_Zombie_Attack_02", "A_Hit_React_1", "A_Hit_React_2"]:
+    copy_anim(SAI + "Animations/Sequences/" + a, INF + "Infected_" + a + "_DH")
 
 # 9) City dressing: shop signs, awnings, cables, vents, pipes, rubbish, shanty facades, fences (Procedural Building
 #    Generator's slum kit), aspens, Brushify's mountains, boulders and bushes, a grenade box.
@@ -380,5 +387,13 @@ for src in CITY_COPIES:
         unreal.EditorAssetLibrary.duplicate_asset(src, dst)
         unreal.EditorAssetLibrary.save_asset(dst)
         log("copied " + dst)
+
+# 10) Looters: Basic Survival Anim's axe idle and swings, walk and runs holding something, crouching and grabbing,
+#     copied into /Game/DeadHour/NPC. They play on the Smart AI mannequin and Quinn (UE5 mannequin skeletons,
+#     the bones are matched by name).
+BSA = "/Game/BasicSurvivalAnim/AnimationsUE5/"
+for a in ["A_axe_Idle", "A_axe_swing_1", "A_axe_swing_2", "A_axe_swing_3", "A_walking_F_H", "A_Running_F_H", "A_Running_B_H",
+          "A_Running_L_H", "A_Running_R_H", "A_grab_ground", "A_grab_standing", "A_Crouched_Idle_Held"]:
+    copy_anim(BSA + a, NPC + "Looter_" + a + "_DH")
 
 log("done")

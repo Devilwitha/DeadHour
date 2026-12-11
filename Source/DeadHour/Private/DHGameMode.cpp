@@ -60,6 +60,7 @@ void ADHGameMode::StartPlay()
 		if (Director)
 		{
 			Director->SetCityExtent(City->GetHalfExtent());
+			Director->SetCamps(City->GetCampSpots());
 		}
 	}
 

@@ -22,6 +22,7 @@ ADHHordeDirector::ADHHordeDirector()
 	bReplicates = false;
 #if PLATFORM_ANDROID || PLATFORM_IOS
 	MaxAlive = 60;
+	LootersPerCamp = 2;
 	HordeBase = 32;
 	HordePerDay = 18;
 	HordeCap = 180;
@@ -61,7 +62,7 @@ void ADHHordeDirector::RegisterNPC(ADHNPC* NPC)
 
 ADHNPC* ADHHordeDirector::SpawnNPC(const FVector& Location, EDHNPCKind Kind)
 {
-	UClass* Class = Kind == EDHNPCKind::Bandit ? ADHBandit::StaticClass() : ADHDeer::StaticClass();
+	UClass* Class = Kind == EDHNPCKind::Bandit ? ADHBandit::StaticClass() : Kind == EDHNPCKind::Looter ? ADHLooter::StaticClass() : ADHDeer::StaticClass();
 	const FTransform At(FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f), Location);
 	ADHNPC* NPC = GetWorld()->SpawnActorDeferred<ADHNPC>(Class, At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding);
 	if (!NPC)
@@ -88,6 +89,29 @@ void ADHHordeDirector::SpawnBandits(const FVector& Location, int32 Count, const 
 		}
 	}
 	UE_LOG(LogTemp, Log, TEXT("DHTest npc: %d bandits at %s heading for %s"), Count, *Location.ToString(), *Goal.ToString());
+}
+
+void ADHHordeDirector::SetCamps(const TArray<FTransform>& InCamps)
+{
+	Camps = InCamps;
+	CampFilledDay.Init(0, Camps.Num());
+}
+
+ADHLooter* ADHHordeDirector::SpawnLooter(int32 CampIndex, const FVector& Location)
+{
+	if (!Camps.IsValidIndex(CampIndex))
+	{
+		return nullptr;
+	}
+	const FTransform At(FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f), Location);
+	ADHLooter* L = GetWorld()->SpawnActorDeferred<ADHLooter>(ADHLooter::StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding);
+	if (L)
+	{
+		L->Camp = Camps[CampIndex].GetLocation();
+		L->CampIndex = CampIndex;
+		L->FinishSpawning(At);
+	}
+	return L;
 }
 
 bool ADHHordeDirector::FindNPCSpot(const TArray<ADHCharacter*>& Players, float MinDist, float MaxDist, FVector& Out) const
@@ -131,11 +155,21 @@ void ADHHordeDirector::TickNPCs()
 	{
 		return;
 	}
-	// gone far from everyone: let them go
+	// gone far from everyone: let them go (looters stay, they live out here)
 	int32 Deer = 0, Bandits = 0;
+	TArray<int32, TInlineAllocator<4>> Looters;
+	Looters.Init(0, Camps.Num());
 	for (const TWeakObjectPtr<ADHNPC>& W : TArray<TWeakObjectPtr<ADHNPC>>(NPCs))
 	{
 		ADHNPC* N = W.Get();
+		if (const ADHLooter* L = Cast<ADHLooter>(N))
+		{
+			if (Looters.IsValidIndex(L->CampIndex))
+			{
+				++Looters[L->CampIndex];
+			}
+			continue;
+		}
 		float Closest = 1e9f;
 		for (const ADHCharacter* P : Players)
 		{
@@ -170,6 +204,42 @@ void ADHHordeDirector::TickNPCs()
 			}
 		}
 	}
+	// every morning the camps are full again (the dead are replaced), while nobody is there to see them turn up
+	const int32 Day = CurrentNight();
+	for (int32 c = 0; c < Camps.Num(); ++c)
+	{
+		if (CampFilledDay[c] >= Day)
+		{
+			continue;
+		}
+		if (Looters[c] >= LootersPerCamp)
+		{
+			CampFilledDay[c] = Day; // full: the ones killed today stay dead until tomorrow
+			continue;
+		}
+		const FVector Fire = Camps[c].GetLocation();
+		bool bWatched = false;
+		for (const ADHCharacter* P : Players)
+		{
+			bWatched |= FVector::Dist2D(P->GetActorLocation(), Fire) < 3500.f;
+		}
+		if (bWatched)
+		{
+			continue;
+		}
+		for (int32 i = Looters[c]; i < LootersPerCamp; ++i)
+		{
+			const float A = FMath::FRandRange(0.f, 2.f * PI);
+			FVector Spot;
+			if (FindGround(Fire + FVector(FMath::Cos(A), FMath::Sin(A), 0.f) * FMath::FRandRange(300.f, 500.f), Spot))
+			{
+				SpawnLooter(c, Spot);
+			}
+		}
+		CampFilledDay[c] = Day;
+		UE_LOG(LogTemp, Log, TEXT("DHTest npc: camp %d topped up to %d looters"), c, LootersPerCamp);
+	}
+
 	// bandits hunt by day, from the second day on: a group sets out toward someone
 	const float Now = GetWorld()->GetTimeSeconds();
 	if (bDaylight && !bHordeActive && CurrentNight() >= DaysBeforeBandits && Now >= NextBanditGroup && Bandits < MaxBanditGroups * 3)

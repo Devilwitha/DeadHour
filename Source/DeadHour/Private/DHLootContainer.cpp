@@ -473,6 +473,17 @@ TArray<FDHItemStack> ADHLootContainer::TakeAll()
 	return Taken;
 }
 
+void ADHLootContainer::Stock(const TArray<FDHItemStack>& Items)
+{
+	if (!HasAuthority() || Items.Num() == 0)
+	{
+		return;
+	}
+	Contents.Append(Items);
+	bEmpty = false;
+	ApplyVisuals();
+}
+
 ADHLootContainer* ADHLootContainer::SpawnContainer(UWorld* World, EDHContainer InKind, const FTransform& Xform, int32 InLook)
 {
 	if (!World)

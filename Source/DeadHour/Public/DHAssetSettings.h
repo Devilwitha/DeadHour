@@ -94,6 +94,20 @@ struct FDHNPCGear
 	UPROPERTY(EditAnywhere, Category = "NPC") float Chance = 0.65f;
 };
 
+/** Something an NPC carries in its hand (a static mesh), and the item it may drop. */
+USTRUCT(BlueprintType)
+struct FDHHeldItem
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "NPC") TSoftObjectPtr<UStaticMesh> Mesh;
+	UPROPERTY(EditAnywhere, Category = "NPC") FName Socket = TEXT("hand_r");
+	/** Relative to the socket. */
+	UPROPERTY(EditAnywhere, Category = "NPC") FTransform Offset;
+	/** Left behind now and then when the NPC dies (None: never). */
+	UPROPERTY(EditAnywhere, Category = "NPC") EDHItem Item = EDHItem::None;
+};
+
 /** Look and animations of a kind of NPC (deer, bandits). Move speeds are the cm/s at which the
  *  animation's feet do not slide; a missing animation is skipped. */
 USTRUCT(BlueprintType)
@@ -291,6 +305,23 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Slim Infected") TArray<TSoftObjectPtr<UAnimSequence>> InfectedAttacks;
 	/** Chance per type that an infected is slim instead of a Big Zombie (types not listed: never). */
 	UPROPERTY(Config, EditAnywhere, Category = "Slim Infected") TMap<EDHZombieType, float> InfectedChance;
+
+	// ---------- Looters ----------
+	/** Survivors from the shanty camps outside the city who ransack containers by day. Idle and Combat are the stance
+	 *  with the weapon, IdleAlt resting by the camp fire, Walk / Run (with RunBack, RunLeft, RunRight) the gaits,
+	 *  Attack a swing, AttackSound the swoosh. */
+	UPROPERTY(Config, EditAnywhere, Category = "Looters") FDHNPCVisual Looter;
+	/** Bodies to pick from (Looter.Mesh when empty); they must play Looter's animations (same or compatible skeleton). */
+	UPROPERTY(Config, EditAnywhere, Category = "Looters") TArray<TSoftObjectPtr<USkeletalMesh>> LooterBodies;
+	/** Swings, one at random each time (Looter.Attack when empty). */
+	UPROPERTY(Config, EditAnywhere, Category = "Looters") TArray<TSoftObjectPtr<UAnimSequence>> LooterAttacks;
+	/** Weapons in the hand, one per looter. */
+	UPROPERTY(Config, EditAnywhere, Category = "Looters") TArray<FDHHeldItem> LooterWeapons;
+	/** Searching a container on the floor / at hip height (a car trunk). */
+	UPROPERTY(Config, EditAnywhere, Category = "Looters") TSoftObjectPtr<UAnimSequence> LooterSearch;
+	UPROPERTY(Config, EditAnywhere, Category = "Looters") TSoftObjectPtr<UAnimSequence> LooterSearchHigh;
+	/** A swing that lands. */
+	UPROPERTY(Config, EditAnywhere, Category = "Looters") TSoftObjectPtr<USoundBase> LooterHitSound;
 
 	// ---------- Gore zombie ----------
 	/** A zombie that comes apart. Worn whole (one mesh) until a limb is shot off, then rebuilt from the torso and the parts
