@@ -8,6 +8,12 @@ class SWidgetSwitcher;
 class SEditableTextBox;
 class ADHPlayerState;
 
+namespace DHLoading
+{
+	/** The loading screen shown while a map and its city load (DeadHour.cpp). */
+	DEADHOUR_API TSharedRef<SWidget> MakeScreen();
+}
+
 /** Player options, saved in GameUserSettings.ini [DeadHour.Settings]. */
 struct DEADHOUR_API FDHUserSettings
 {

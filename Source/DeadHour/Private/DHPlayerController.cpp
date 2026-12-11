@@ -1463,6 +1463,11 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 			UE_LOG(LogTemp, Log, TEXT("DHTest looted %s at %s"), *Near[i]->GetLabel(), *Near[i]->GetActorLocation().ToCompactString());
 		}
 	}
+	if (Parts.Contains(TEXT("loadingscreen")) && GEngine && GEngine->GameViewport)
+	{
+		// the loading screen, shown in the game viewport so a screenshot can catch it
+		GEngine->GameViewport->AddViewportWidgetContent(DHLoading::MakeScreen(), 200);
+	}
 	if (Parts.Contains(TEXT("mainmenu")))
 	{
 		OpenMenu(EDHMenuPage::Main);

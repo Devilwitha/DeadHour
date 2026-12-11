@@ -10,5 +10,7 @@ public class DeadHour : ModuleRules
 		{
 			"Core", "CoreUObject", "Engine", "InputCore", "AIModule", "DeveloperSettings", "Niagara", "Slate", "SlateCore", "ApplicationCore", "PhysicsCore"
 		});
+		// loading screen while a map (and its generated city) loads
+		PrivateDependencyModuleNames.Add("MoviePlayer");
 	}
 }
