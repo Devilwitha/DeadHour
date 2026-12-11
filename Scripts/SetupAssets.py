@@ -33,12 +33,20 @@ INSTANCED = [
     "/Game/FPS/Environment/Meshes/SM_Jersey_Barrier_1",
     "/Game/Vehicles/SportsCar/SM_SportsCar", "/Game/Vehicles/OffroadCar/SM_Offroad_Body",
 ]
-# the city's props and the parts of the walk-in houses: every model in the template's environment folder
-ENV_FOLDER = "/Game/FPS/Environment/Meshes"
-if unreal.EditorAssetLibrary.does_directory_exist(ENV_FOLDER):
-    for asset in unreal.EditorAssetLibrary.list_assets(ENV_FOLDER, recursive=True, include_folder=False):
+# the city's props, the parts of the walk-in houses and buildings and the car wrecks: every model in these folders
+INSTANCED_FOLDERS = [
+    "/Game/FPS/Environment/Meshes",
+    "/Game/SurvivalGameKitV2/Meshes/Static",            # build parts (walls, windows, doors, floors), furniture
+    "/Game/PropVehiclePack/Meshes",                     # wrecks drawn from the vehicle Blueprints
+    "/Game/ProceduralBuildingGenerator/Meshes/Deco",    # air conditioners, parasols
+    "/Game/Ammo_and_bullets_Pack/Meshes/Components",    # ammo crates
+]
+for folder in INSTANCED_FOLDERS:
+    if not unreal.EditorAssetLibrary.does_directory_exist(folder):
+        continue
+    for asset in unreal.EditorAssetLibrary.list_assets(folder, recursive=True, include_folder=False):
         path = asset.split(".")[0]
-        if path not in INSTANCED and isinstance(unreal.load_asset(path), unreal.StaticMesh):
+        if path not in INSTANCED and unreal.EditorAssetLibrary.find_asset_data(path).asset_class_path.asset_name == "StaticMesh":
             INSTANCED.append(path)
 bases = {}
 for path in INSTANCED:

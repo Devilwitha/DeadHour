@@ -67,6 +67,10 @@ void ADHLootContainer::ApplyVisuals()
 	case EDHContainer::Military: Scale = FVector(1.4f, 0.6f, 0.55f); Color = FLinearColor(0.22f, 0.27f, 0.12f); break;
 	case EDHContainer::Bag:      Scale = FVector(0.6f, 0.6f, 0.35f); Color = FLinearColor(0.15f, 0.12f, 0.08f); Shape = EDHShape::Sphere; break;
 	case EDHContainer::Airdrop:  Scale = FVector(1.3f, 1.3f, 1.1f);  Color = FLinearColor(0.15f, 0.25f, 0.45f); break;
+	// these stand against walls, their long side along Y
+	case EDHContainer::Shelf:    Scale = FVector(0.5f, 1.4f, 1.6f);  Color = FLinearColor(0.42f, 0.42f, 0.40f); break;
+	case EDHContainer::Locker:   Scale = FVector(0.5f, 0.6f, 1.8f);  Color = FLinearColor(0.20f, 0.26f, 0.36f); break;
+	case EDHContainer::GunRack:  Scale = FVector(0.4f, 1.2f, 1.3f);  Color = FLinearColor(0.12f, 0.11f, 0.10f); break;
 	}
 	if (Kind == EDHContainer::Medical && !bEmpty)
 	{
@@ -181,6 +185,45 @@ void ADHLootContainer::Refill()
 		Roll(EDHItem::Medkit, 0.30f, 1, 1);
 		Roll(EDHItem::Scrap, 0.55f, 3, 6);
 		break;
+	case EDHContainer::Shelf:
+		Roll(EDHItem::Food, 0.80f, 1, 3);
+		Roll(EDHItem::Water, 0.75f, 1, 3);
+		Roll(EDHItem::Bandage, 0.15f, 1, 2);
+		Roll(EDHItem::Antibiotics, 0.05f, 1, 1);
+		Roll(EDHItem::Cash, 0.20f, 10, 30);
+		break;
+	case EDHContainer::Locker:
+		Roll(EDHItem::AmmoPistol, 0.70f, 12, 24);
+		Roll(EDHItem::AmmoShotgun, 0.50f, 6, 12);
+		Roll(EDHItem::AmmoSMG, 0.20f, 20, 40);
+		Roll(EDHItem::WeaponPistol, 0.25f, 1, 1);
+		Roll(EDHItem::WeaponShotgun, 0.15f, 1, 1);
+		Roll(EDHItem::WeaponM45, 0.10f, 1, 1);
+		Roll(EDHItem::WeaponSMG, 0.08f, 1, 1);
+		Roll(EDHItem::Bandage, 0.35f, 1, 2);
+		Roll(EDHItem::Medkit, 0.15f, 1, 1);
+		Roll(EDHItem::Grenade, 0.06f, 1, 1);
+		Roll(EDHItem::Cash, 0.30f, 20, 60);
+		break;
+	case EDHContainer::GunRack:
+	{
+		// always at least one gun, with ammo for it
+		static const EDHItem Guns[] = { EDHItem::WeaponPistol, EDHItem::WeaponPistol, EDHItem::WeaponShotgun, EDHItem::WeaponShotgun, EDHItem::WeaponM45, EDHItem::WeaponMac,
+			EDHItem::WeaponSMG, EDHItem::WeaponRifle, EDHItem::WeaponSlug, EDHItem::WeaponDMR, EDHItem::WeaponSniper };
+		const EDHItem Gun = Guns[FMath::RandRange(0, UE_ARRAY_COUNT(Guns) - 1)];
+		const FDHWeaponDef& W = DHData::GetWeapon(DHData::WeaponFromItem(Gun));
+		Contents.Add(FDHItemStack(Gun, 1));
+		Contents.Add(FDHItemStack(W.AmmoItem, W.MagSize * 2));
+		Roll(EDHItem::WeaponShotgun, 0.15f, 1, 1);
+		Roll(EDHItem::WeaponPistol, 0.15f, 1, 1);
+		Roll(EDHItem::AmmoPistol, 0.50f, 12, 30);
+		Roll(EDHItem::AmmoShotgun, 0.45f, 8, 16);
+		Roll(EDHItem::AmmoRifle, 0.35f, 20, 40);
+		Roll(EDHItem::AmmoSMG, 0.30f, 20, 40);
+		Roll(EDHItem::AmmoSniper, 0.12f, 5, 10);
+		Roll(EDHItem::Scrap, 0.30f, 1, 3);
+		break;
+	}
 	case EDHContainer::Bag:
 		break;
 	case EDHContainer::Airdrop:
@@ -288,6 +331,9 @@ FString ADHLootContainer::GetLabel() const
 	case EDHContainer::Military: return TEXT("Military Crate");
 	case EDHContainer::Bag:      return TEXT("Backpack");
 	case EDHContainer::Airdrop:  return TEXT("Supply Drop");
+	case EDHContainer::Shelf:    return TEXT("Shelf");
+	case EDHContainer::Locker:   return TEXT("Police Locker");
+	case EDHContainer::GunRack:  return TEXT("Gun Rack");
 	default:                     return TEXT("Container");
 	}
 }

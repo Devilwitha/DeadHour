@@ -181,7 +181,13 @@ enum class EDHContainer : uint8
 	Military,
 	Bag,
 	/** Supply drop from the sky, once per day. */
-	Airdrop
+	Airdrop,
+	/** Store shelves: food and drinks. */
+	Shelf,
+	/** Police station lockers: sidearms, shotguns, ammo. */
+	Locker,
+	/** Gun store racks: guns of every kind and their ammo. */
+	GunRack
 };
 
 /** Set dressing the city generator scatters; each can have a model in Project Settings (boxes otherwise). */
@@ -214,7 +220,20 @@ enum class EDHProp : uint8
 	DestroyedBarrel,
 	Couch,
 	JerryCan,
-	Missile
+	Missile,
+	// furniture and street dressing from the Survival Game Kit / building packs
+	Shelf,
+	Chair,
+	Bed,
+	Chest,
+	Cooler,
+	AmmoCrate,
+	AirConditioner,
+	Parasol,
+	Searchlight,
+	StreetLight,
+	Sign,
+	Workbench
 };
 
 /** Weapon attachments, crafted at a workbench. */

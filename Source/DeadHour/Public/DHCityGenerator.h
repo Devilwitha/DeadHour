@@ -13,9 +13,11 @@ class UStaticMesh;
  * Procedural ruined city, built from instanced meshes so it costs a handful of draw calls.
  * The seed replicates; every machine builds identical geometry, only the server spawns loot/spawns.
  * Layout: a grid of blocks, each one a district: a fortified military base in the center (best loot,
- * PvP hotspot), downtown towers around it, then houses you can walk into, a hospital, a gas station,
- * an industrial container yard, construction sites and parks. Streets carry wrecks, roadblocks
- * (always with a gap) and street lamps; open outskirts are where the horde gathers.
+ * PvP hotspot), downtown towers around it, then houses, a hospital, a police station, a shopping street,
+ * a gas station, an industrial container yard, construction sites and parks. Every building can be
+ * entered: they are put together from modular walls, window and door frames with a stairwell up to the
+ * roof (Survival Game Kit V2 build parts). Streets carry wrecks, roadblocks (always with a gap) and
+ * street lamps; open outskirts are where the horde gathers.
  */
 UCLASS(NotPlaceable)
 class DEADHOUR_API ADHCityGenerator : public AActor
@@ -30,11 +32,14 @@ public:
 	void ServerGenerate(int32 InSeed);
 	float GetHalfExtent() const;
 
-	enum class EDistrict : uint8 { Military, Downtown, Residential, Industrial, Construction, Park, Hospital, GasStation };
+	enum class EDistrict : uint8 { Military, Downtown, Residential, Industrial, Construction, Park, Hospital, GasStation, Police, Shops };
 	/** Center of the first block of that district; false if this city has none. */
 	bool FindDistrict(EDistrict Kind, FVector& OutCenter) const;
 	/** Center of the first house the city placed (ground level); false if there is none. */
 	bool FindHouse(FVector& OutCenter, float& OutYaw) const;
+	/** Ground center, yaw and size of the Index-th walk-in building; false past the last one. */
+	bool FindWalkIn(int32 Index, FVector& OutCenter, float& OutYaw, FVector& OutSize) const;
+	int32 NumWalkIns() const { return WalkIns.Num(); }
 
 	/** Top view footprint of something big, for the map (filled while the city is built, on every machine). */
 	struct FMapShape { FVector2D Center; FVector2D Half; float Yaw = 0.f; uint8 Kind = 0; };
@@ -49,6 +54,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "City") int32 GridSize = 7;
 	UPROPERTY(EditAnywhere, Category = "City") float BlockSize = 4200.f;
 	UPROPERTY(EditAnywhere, Category = "City") float StreetWidth = 1400.f;
+
+	/** Grid of the walk-in buildings: one wall piece wide, one storey high. */
+	static constexpr float Module = 350.f;
+	static constexpr float Storey = 280.f;
 
 protected:
 	UFUNCTION() void OnRep_Seed();
@@ -86,6 +95,45 @@ protected:
 	void AddTree(const FVector& Base, float Size);
 	void AddLoot(const FVector& Location, float Yaw, EDHContainer Kind);
 	void AddMapShape(const FVector& Center, const FVector2D& Size, float Yaw, uint8 Kind);
+	void BuildPolice(const FVector& C);
+	void BuildShops(const FVector& C);
+
+	// ---- walk-in buildings ----
+	enum class EStyle : uint8 { Stone, Wood, Metal, Bare };
+	/** What a building is for: picks its loot and furniture. */
+	enum class EUse : uint8 { General, Office, Home, Medical, Food, Police, Weapons, Military };
+	enum class EPiece : uint8 { Wall, Window, Door, ShortWall };
+	struct FWalkIn
+	{
+		/** Footprint center on the ground. */
+		FVector Center = FVector::ZeroVector;
+		/** Multiples of 90. */
+		float Yaw = 0.f;
+		/** Size in cells of Module. */
+		int32 NX = 3;
+		int32 NY = 3;
+		int32 Storeys = 1;
+		EStyle Style = EStyle::Stone;
+		EUse Use = EUse::General;
+		uint8 MapKind = MapBuilding;
+		float WindowChance = 0.55f;
+		/** The stairwell goes on up to the roof (with a parapet around it). */
+		bool bRoofAccess = false;
+		/** Only slabs, pillars and stairs (an unfinished building). */
+		bool bShell = false;
+		int32 LootPerStorey = 2;
+		/** Sides that get a door on the ground floor: bit 0 -X, 1 +X, 2 -Y, 3 +Y (building space). */
+		uint8 DoorSides = 0xF;
+	};
+	/** Builds a walk-in building: walls, windows and doors around every storey, floors, a stairwell in the
+	 *  +Y/-X corner, furniture by use and floor spots for its loot. */
+	void AddWalkIn(const FWalkIn& B);
+	/** One wall piece standing on Bottom (world), running along the building's Y axis turned by Yaw. */
+	void AddPiece(EStyle Style, EPiece Piece, const FVector& Bottom, float Yaw);
+	/** Drawn-only instances of a custom model (floor tiles), no collision. */
+	UInstancedStaticMeshComponent* GetVisualISM(UStaticMesh* Mesh);
+	/** Tinted boxes standing in for a style's pieces (and its corner posts). */
+	UInstancedStaticMeshComponent* StyleISM(EStyle Style) const;
 
 	// ---- enterable houses ----
 	struct FKitPart { UStaticMesh* Mesh = nullptr; FTransform Xform; const UPrimitiveComponent* Template = nullptr; };
@@ -100,6 +148,8 @@ protected:
 		TArray<FBox> Floors;
 	};
 	void LoadKits();
+	/** Static mesh parts of a Blueprint (its parents' parts first, overridden templates applied). */
+	static void GatherBlueprintParts(UClass* Class, bool bSkipDoorLeaves, FKit& Kit);
 	/** Footprint of a kit turned by Yaw (multiples of 90). */
 	FVector2D KitFootprint(const FKit& Kit, float Yaw) const;
 	/** Places a kit, its footprint centered on BottomCenter. */
@@ -130,12 +180,22 @@ protected:
 	UPROPERTY(VisibleAnywhere) UInstancedStaticMeshComponent* CrownISM;
 	UPROPERTY(VisibleAnywhere) UInstancedStaticMeshComponent* PropISM;
 	UPROPERTY(VisibleAnywhere) UInstancedStaticMeshComponent* RampISM;
+	/** Walk-in buildings: hidden walkable slabs and stair ramps, the visible steps and the fallback walls. */
+	UPROPERTY(VisibleAnywhere) UInstancedStaticMeshComponent* SlabISM;
+	UPROPERTY(VisibleAnywhere) UInstancedStaticMeshComponent* StepISM;
+	UPROPERTY(VisibleAnywhere) UInstancedStaticMeshComponent* FloorISM;
 
 	bool bGenerated = false;
 	FRandomStream Rng;
 
 	UPROPERTY() TArray<UInstancedStaticMeshComponent*> CustomISMs;
 	TMap<UStaticMesh*, UInstancedStaticMeshComponent*> CustomISMLookup;
+	TMap<UStaticMesh*, UInstancedStaticMeshComponent*> VisualISMLookup;
+	/** Loaded pieces per EStyle (null = box stand-in). */
+	struct FStyleMeshes { UStaticMesh* Pieces[4] = { nullptr, nullptr, nullptr, nullptr }; UStaticMesh* Floor = nullptr; };
+	TArray<FStyleMeshes> Styles;
+	/** Vehicle wrecks from Car Blueprints. */
+	TArray<FKit> CarKits;
 	TArray<UStaticMesh*> BuildingModels;
 	TArray<UStaticMesh*> CarModels;
 	TMap<EDHProp, UStaticMesh*> PropModels;
@@ -155,10 +215,13 @@ protected:
 	/** Explosive barrels beside some car wrecks (bottom of the barrel). */
 	TArray<FTransform> BarrelSpots;
 	/** Floors inside the houses (world): loot goes there once physics knows the houses. */
-	struct FFloorSpot { FTransform Xform; FVector2D Half; int32 Count; };
+	struct FFloorSpot { FTransform Xform; FVector2D Half; int32 Count; uint8 Use = 0; };
 	TArray<FFloorSpot> InteriorFloors;
 	/** Ground-level center and yaw of every house. */
 	TArray<FTransform> HouseSpots;
+	/** Ground center, yaw and size (X, Y, height) of every walk-in building. */
+	struct FWalkInSpot { FTransform Xform; FVector Size; };
+	TArray<FWalkInSpot> WalkIns;
 	/** Street spots kept clear of wrecks (roadblock gaps). */
 	TArray<FVector> ClearSpots;
 	FTimerHandle InteriorTimer;

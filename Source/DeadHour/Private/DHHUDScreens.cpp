@@ -67,6 +67,8 @@ namespace
 		case EDistrict::Park:         return Srgb(34, 62, 30);
 		case EDistrict::Hospital:     return Srgb(66, 70, 78);
 		case EDistrict::GasStation:   return Srgb(78, 46, 38);
+		case EDistrict::Police:       return Srgb(42, 52, 82);
+		case EDistrict::Shops:        return Srgb(82, 66, 40);
 		default:                      return Srgb(56, 51, 44); // houses
 		}
 	}
@@ -82,6 +84,8 @@ namespace
 		case EDistrict::Park:         return TEXT("PARK");
 		case EDistrict::Hospital:     return TEXT("HOSPITAL");
 		case EDistrict::GasStation:   return TEXT("GAS STATION");
+		case EDistrict::Police:       return TEXT("POLICE");
+		case EDistrict::Shops:        return TEXT("SHOPS");
 		default:                      return TEXT("HOUSES");
 		}
 	}
@@ -871,10 +875,10 @@ void ADHHUD::DrawMapScreen(ADHCharacter* C, ADHGameState* GS, float W, float H, 
 	LY += 52.f * S;
 	DrawText(TEXT("DISTRICTS"), FLinearColor(0.95f, 0.7f, 0.3f), LX, LY, Medium, 1.15f * S);
 	LY += 30.f * S;
-	static const EDistrict Order[] = { EDistrict::Military, EDistrict::Downtown, EDistrict::Residential, EDistrict::Hospital, EDistrict::GasStation,
-		EDistrict::Industrial, EDistrict::Construction, EDistrict::Park };
-	static const TCHAR* Notes[] = { TEXT("best loot, armory bench"), TEXT("tall blocks, shops"), TEXT("walk-in houses, crates inside"), TEXT("medical boxes"),
-		TEXT("fuel drums, bench"), TEXT("containers, warehouse"), TEXT("frames, scaffolds"), TEXT("open ground") };
+	static const EDistrict Order[] = { EDistrict::Military, EDistrict::Downtown, EDistrict::Residential, EDistrict::Hospital, EDistrict::Police, EDistrict::Shops,
+		EDistrict::GasStation, EDistrict::Industrial, EDistrict::Construction, EDistrict::Park };
+	static const TCHAR* Notes[] = { TEXT("best loot, armory bench"), TEXT("towers, stairs to the roof"), TEXT("walk-in houses, crates inside"), TEXT("3 floors of medical boxes"),
+		TEXT("lockers: pistols, shotguns"), TEXT("food shelves, pharmacy, guns"), TEXT("fuel drums, bench"), TEXT("containers, warehouse"), TEXT("open frames, scaffolds"), TEXT("open ground") };
 	for (int32 i = 0; i < UE_ARRAY_COUNT(Order); ++i)
 	{
 		if (!Present.Contains((uint8)Order[i]))

@@ -8,6 +8,7 @@ Ein Unreal Engine 5 Survival-Shooter in C++:
 - **Menüs**: Hauptmenü (Solo, Server hosten, Server beitreten, Einstellungen) und Pausemenü. In den Einstellungen findest du Steuerung, Ton, Grafik (Qualitätsstufe, 3D-Auflösung, Sichtweite, Schatten, Effekte, Bildrate) und die HUD-Größe.
 - **Android**: Touch-Steuerung wie in Handy-Shootern. Links ein Lauf-Stick, rechts wischst du zum Umsehen. Dazu kommen Feuer-Cluster, Item-Leiste, Auto-Sprint und Zielhilfe.
 - **Survival wie DayZ**: Hunger, Durst, Ausdauer, Blutung, Infektion, Inventar, durchsuchbare Container. Beim Tod lässt du alles in einem Rucksack fallen.
+- **Jedes Gebäude ist begehbar**: Hochhäuser, Krankenhaus, Polizeiwache, Supermarkt, Waffenladen, Lagerhallen, Baracken und Schuppen sind aus den Bauteilen des Survival Game Kit V2 zusammengesetzt, mit Türen, Fenstern, Zimmern, Möbeln und einem Treppenhaus bis aufs Dach.
 - **Inventar, Karte und Minimap**: Ein Inventar-Bildschirm zum Ausrüsten, Benutzen und Ablegen, eine Stadtkarte mit Vierteln, Händlern und Abwurf und eine Minimap oben rechts, die sich mit dir dreht und Zombies in der Nähe zeigt.
 - **Horden wie in Days Gone**: Hunderte Freaker strömen aus 1 bis 3 Richtungen durch die Straßen. Sie reißen deine Barrikaden ein. Jede Nacht wird die Horde größer und zäher, neue Zombie-Arten kommen dazu. Jede dritte Nacht kommt ein Boss, abwechselnd der Behemoth und die Matriarchin. Manche Nächte bringen ein Event wie Blutmond, Nebel, Schwarm oder Giftnacht.
 - **Ein Lauf, der zählt**: Geld und XP für jeden Kill, Level-ups mit Perks, drei tägliche Aufträge, ein Händler, Waffen-Upgrades bis Mk IV, Granaten, Claymores, Geschütztürme, explosive Fässer und ein täglicher Versorgungsabwurf. Im Solo-Spiel ist der Tod endgültig, dein bester Lauf wird gespeichert.
@@ -111,14 +112,18 @@ Jeden Morgen bekommst du drei Aufträge, sie stehen links unter deinen Kills. Zu
 
 Bosse kommen jede dritte Nacht mit der zweiten Hälfte der Horde, abwechselnd Behemoth und Matriarchin. Ab Nacht 9 kommen beide zusammen. Jede Nacht haben Zombies 12 % mehr Gesundheit und 6 % mehr Schaden. Tagsüber streifen pro Spieler 14 Zombies in Gruppen von ein bis drei durch die Stadt, jede Nacht einer mehr (bis +6). Die Horde beginnt in der ersten Nacht mit 60 Zombies und wächst jede Nacht um 40 (höchstens 600, davon bis zu 240 gleichzeitig). Tagsüber bemerkt dich ein Zombie erst, wenn er dich sieht oder du ihm sehr nahe kommst. Geduckt fällst du weniger auf. Schüsse locken Zombies aus der Umgebung an, ein Schalldämpfer verringert das.
 
-**Die Stadt:** Ein 7×7-Block-Raster, jeder Block ist ein eigenes Viertel. In der **Mitte liegt eine Militärbasis** mit Sandsackring, Wachturm, Zelten, Containern und den besten Waffen (M4, R700). Dort ist der PvP-Hotspot. Drumherum stehen die Hochhäuser der Innenstadt mit einem Stadtpark. Weiter außen kommen:
+**Die Stadt:** Ein 7×7-Block-Raster, jeder Block ist ein eigenes Viertel. In der **Mitte liegt eine Militärbasis** mit Sandsackring, vier Baracken, einem dreistöckigen Wachturm mit Dach zum Schießen, Containern und den besten Waffen (M4, R700). Dort ist der PvP-Hotspot. Drumherum stehen die Hochhäuser der Innenstadt (3 bis 7 Etagen, Büros, Wohnungen, Läden, Praxen) mit einem Stadtpark. Weiter außen kommen:
 
-- **Wohnviertel** mit begehbaren Häusern (Erdgeschoss, Treppe, Obergeschoss oder Dachterrasse). In den Häusern liegen Kisten, im Garten stehen Auto, Hecke, Schuppen und Mülltonnen.
-- **Krankenhaus** mit Sanitätszelten, Krankenwagen und viel Medizin.
-- **Tankstelle** mit Zapfsäulen unter dem Dach, Shop, explosiven Fässern und einer Werkbank.
-- **Industriegebiet** an einem Stadtrand: offene Lagerhalle, Containerreihen mit Lücken, Paletten, Fässer.
-- **Baustellen** mit Rohbau, Kran, Gerüsten, Kabeltrommeln und Betonsperren.
-- **Parks** mit Bäumen, Wegen, Bänken und einem Denkmal.
+- **Wohnviertel** mit begehbaren Häusern (Erdgeschoss, Treppe, Obergeschoss oder Dachterrasse). In den Häusern liegen Kisten, im Garten stehen Auto, Hecke, Holzschuppen und Mülltonnen.
+- **Krankenhaus**: drei Etagen mit Stationen, Betten und Sanitätskisten, dazu Sanitätszelte und Krankenwagen.
+- **Polizeiwache**: zwei Etagen mit Büros und Spinden (Pistolen, Schrotflinten, Munition), eine Garage, Streifenwagen und ein Checkpoint davor.
+- **Einkaufsstraße**: Supermarkt mit Regalreihen voller Essen und Wasser, Apotheke, ein zweistöckiger Waffenladen mit Waffenständern und ein Parkplatz.
+- **Tankstelle** mit Zapfsäulen unter dem Dach, begehbarem Shop, explosiven Fässern und einer Werkbank.
+- **Industriegebiet** an einem Stadtrand: begehbare Lagerhalle (manchmal mit Büroetage), Containerreihen mit Lücken, Paletten, Fässer.
+- **Baustellen** mit einem Rohbau aus Betondecken, Stützen und Treppen, dazu Kran, Gerüste, Kabeltrommeln und Betonsperren.
+- **Parks** mit Bäumen, Wegen, Bänken, einem Denkmal und manchmal einem Kiosk.
+
+**Gebäude:** Alle Häuser sind aus den modularen Bauteilen des Survival Game Kit V2 gebaut (Stein, Holz, Metall; ein Feld ist 3,5 m breit, eine Etage 2,8 m hoch). Jede Etage hat Außenwände mit Fenstern, eine Innenwand mit Türen und Möbel je nach Gebäude (Betten, Sofas, Regale, Stühle, Truhen, Kühlboxen, Munitionskisten). Mehrstöckige Gebäude haben in einer Ecke ein Treppenhaus mit zwei Läufen pro Etage. Bei Hochhäusern führt es bis aufs Dach, dort gibt es eine Brüstung, Klimageräte und manchmal ein Versteck mit Militärkiste. Was in den Containern liegt, hängt vom Gebäude ab: Regale (Essen, Wasser) in Läden und Wohnungen, Spinde (Pistolen, Schrotflinten, Munition) bei der Polizei, Waffenständer (immer eine Waffe mit Munition) im Waffenladen und in der Militärbasis, Sanitätskisten in Krankenhaus und Apotheke. Tagsüber gewöhnen sich die Augen an dunkle Räume, nachts brauchst du die Taschenlampe.
 
 Auf den Straßen stehen Laternen (manche umgeknickt), Mülleimer, Stromkästen, Autowracks (auch umgekippte und Massenkarambolagen), Zebrastreifen rund um die Innenstadt und Straßensperren. Jede Sperre lässt eine Lücke, die Zufahrten zur Militärbasis sind Checkpoints mit Durchlass in der Mitte. Du startest an einer Kreuzung am Stadtrand und hast 20 Sekunden Ruhe, bevor herumstreifende Zombies in deiner Nähe auftauchen. Bei jedem Match entsteht eine neue Stadt (Seed). Mit dem Startparameter `-CitySeed=1234` baust du eine bestimmte Stadt nach.
 
@@ -210,11 +215,15 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 | `day6` (beliebige Zahl) | Setzt die Nacht, z. B. für Boss-Nächte |
 | `pitch10` (beliebige Zahl) | Neigt die Kamera um so viele Grad nach unten |
 | `eventblood`, `eventfog`, `eventswarm`, `eventtoxic` | Erzwingt das Event der nächsten Nacht |
-| `seemil`, `seedown`, `seeres`, `seeind`, `seecon`, `seepark`, `seehosp`, `seegas`, `seehouse`, `seemap` | Schwebt über dem ersten Block dieses Viertels (Militär, Innenstadt, Wohnviertel, Industrie, Baustelle, Park, Krankenhaus, Tankstelle), über dem ersten Haus oder hoch über der ganzen Stadt |
+| `seemil`, `seedown`, `seeres`, `seeind`, `seecon`, `seepark`, `seehosp`, `seegas`, `seepol`, `seeshop`, `seehouse`, `seemap` | Schwebt über dem ersten Block dieses Viertels (Militär, Innenstadt, Wohnviertel, Industrie, Baustelle, Park, Krankenhaus, Tankstelle, Polizei, Einkaufsstraße), über dem ersten Haus oder hoch über der ganzen Stadt |
 | `inhouse`, `seeloot` | Stellt dich ins erste Haus / zeigt die höchste Kiste darin |
+| `walk20`, `stairs20`, `roof20`, `look20` (beliebige Nummer) | Stellt dich ins Erdgeschoss des 20. begehbaren Gebäudes / vor die Tür seines Treppenhauses / auf sein Dach / schwebt draußen und schaut es an. Die Liste der Gebäude steht mit `-LogCmds="LogTemp Verbose"` im Log |
+| `turn90`, `tilt-20`, `fwd300`, `lift280`, `run25` | Nach dem Teleport: dreht die Kamera um 90°, neigt sie, versetzt dich 3 m nach vorne oder 2,8 m nach oben, läuft 2,5 s geradeaus (z. B. eine Treppe hoch) |
 | `kit`, `invscreen`, `mapscreen` | Viele Items aller Arten ins Inventar / öffnet das Inventar / öffnet die Karte |
 
 Beispiel: `-DHTest=sniper,scope,ads`, `-DHTest=ak,reddot,night,live` oder `-DHTest=lmg,deploy,night,eventblood,day6`.
+
+**Screenshot-Serien:** `-DHSeq="stairs20>treppe;roof20,turn180>dach"` führt die Specs nacheinander aus (je 7 s), speichert nach jeder ein Bild unter `Saved/Screenshots/<Name>.png` und beendet das Spiel. Mit `-RenderOffScreen` läuft das ohne Fenster, also ohne Maus und Fokus zu belegen.
 
 Ohne Controller testest du die Gamepad-Steuerung mit zwei Startparametern. `-gamepad` bleibt fest im Gamepad-Modus (HUD-Tasten, Fokusrahmen). Mit `-padkeys` (nur Development) spielt der Nummernblock Gamepad: 8/2/4/6 Steuerkreuz, 5 A, 0 B, 1 X, 3 Y, 7 LB, 9 RB, + RT, − LT, * Start, / View.
 
@@ -313,9 +322,11 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Weapons | `Mod Visuals`, `Weapon Skins`, `Craft Sound` | Modelle der Anbauteile (Mesh und Socket an der Waffe), Lackierungen 1–3 (ersetzen Material-Slot 0), Werkbank-Sound |
 | Zombies | `Zombie Attack Montage`, `Zombie Growls`, `Zombie Attack Sound`, `Horde Start Sound` | Angriffsanimation und Sounds |
 | Zombies | `Zombie Tint Parameter`, `Zombie Tints` | Farbe für menschliche Modelle, damit sie infiziert aussehen (Mannequin: `Paint Tint`) |
-| World | `Building Meshes`, `Car Meshes` | Hochhäuser der Innenstadt und Autowracks, sie werden automatisch auf die Grundstücke der Stadt skaliert |
+| World | `Building Meshes`, `Car Meshes` | Hochhaus-Modelle (ungenutzt, seit alle Gebäude begehbar sind) und Autowracks als einzelne Meshes (nur ohne `Car Blueprints`) |
 | World | `Prop Meshes` | Requisiten in Originalgröße pro Typ (Lagerhalle, Container, Kran, Gerüst, Laternenkopf, Mülleimer, Busch, Fässer …). Fehlt ein Eintrag, steht dort ein eingefärbter Quader |
-| World | `House Blueprints` | Begehbare Häuser: Blueprints aus Static-Mesh-Teilen, Box-Komponenten gelten als Treppenrampen. Die Stadt zeichnet die Teile instanziert, Türblätter lässt sie weg. Leer = Häuser als Quader |
+| World | `House Blueprints` | Begehbare Häuser: Blueprints aus Static-Mesh-Teilen, Box-Komponenten gelten als Treppenrampen. Die Stadt zeichnet die Teile instanziert, Türblätter lässt sie weg. Leer = Häuser aus den Bauteilen |
+| World | `Building Styles` | Bauteile der begehbaren Gebäude pro Stil (0 Stein, 1 Holz, 2 Metall, 3 Rohbau): Wand, Fensterrahmen, Türrahmen, Brüstung, Bodenplatte, je 350 cm breit und 280 cm hoch, Pivot in der Mitte. Fehlt ein Teil, steht dort ein eingefärbter Quader |
+| World | `Car Blueprints` | Autowracks aus Fahrzeug-Blueprints (Static-Mesh-Teile, auch von Eltern-Blueprints und überschriebenen Komponenten). Haben Vorrang vor `Car Meshes` |
 | World | `Container Meshes`, `Build Piece Meshes` | Modelle für Kisten, Müllcontainer usw. und für Barrikaden, Wände, Spikes und Sandsäcke |
 | World | `Workbench Mesh` | Modell der Werkbank (leer = Platzhalter-Tisch mit Schraubstock und Werkzeugwand) |
 | World | `Turret Gun Mesh`, `Turret Ammo Mesh`, `Turret Fire Sound`, `Deploy Sound`, `Explosive Barrel Mesh` | MG und Munitionskiste des Geschützturms, sein Schuss-Sound, Sound beim Aufstellen, Modell der explosiven Fässer |
@@ -331,17 +342,18 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Waffen | AssaultRifle, SMG, Shotgun, Pistol, Mk11 (Sniper) mit MetaSound-Schüssen und Magazin-Sounds | FPS Multiplayer Template 6 (`/Game/FPS`) |
 | Waffen | KA5c (KA-5C), KA5c_G203 (KA-5C GL), KA Val, SMG90 (SMG-90, mit eingebautem Red Dot), SMG11, Shot12 (Shot-12), Shot12_Folded (Shot-12 Slug), 1911 (M45A1) | FPS Weapon Pack Vol 2 (`/Game/FPSWeaponPackVol2/Weapons`) |
 | Granaten / Effekte | `SM_FragGrenade`, `NS_Grenade_Explosion`, Wurf-, Abprall- und Explosions-Sounds, `SC_PickUp_Cue` | FPS Multiplayer Template 6 |
-| Gebäude | Tower, Tower_01, Tower_03, Background_Building_01 (Innenstadt) | FPS Multiplayer Template 6 |
+| Gebäude | `SM_Wall_*`, `SM_WindowFrame_*`, `SM_DoorFrame_*`, `SM_ShortWall_*`, `SM_Floor_*` in Stein, Holz und Metall | Survival Game Kit V2 (`/Game/SurvivalGameKitV2/Meshes/Static/*BuildParts`) |
+| Möbel | Bett, Truhe, Kühlbox, Werkbank / Stuhl, Wandregal (zu Regalen gestapelt) / Klimagerät, Sonnenschirm / RPG-Kiste | Survival Game Kit V2 / FPS Multiplayer Template 6 / Procedural Building Generator / Ammo and Bullets Pack |
 | Häuser | `BP_Building_01` bis `_03` (begehbar, zwei Etagen) | FPS Multiplayer Template 6 (`/Game/FPS/Environment/Meshes/Building_0x`) |
 | Requisiten | Warehouse, Container_3, Jersey_Barrier_1, Crane, Scaffold_03, ConcreteMixer, CableRoll, PalletPile, Planks, WatterTank, Antenna, ElectircBox, TrashCan, Tyre, Bush, Lights_04, FlagStand, BigBox, Box, Barrel, PlasticBarrel, DestroyedBarrel, Couch, JerryCan, Missile | FPS Multiplayer Template 6 |
 | Container / Bauteile | LargeBox, Dumpster, Medkit, AmmoBox / Container (Metallwand), Jersey Barrier (Sandsäcke), Claymore | FPS Multiplayer Template 6 |
 | Geschützturm / Fässer | `SKM_MachineGun_03` auf einem Dreibein mit `SM_Ammo_Box`, `SM_ExplosiveBarrel`, Claymore-Sound | FPS Multiplayer Template 6 |
 | M249 LMG | MachineGun mit FPP-Set MG | FPS Multiplayer Template 6 (`/Game/FPS/Animations/FPP/MG`) |
 | Anbauteile / Lackierungen | RedDot, PrismScope, SniperScope, Suppressor, Laser / MI_Skin_01–03 | FPS Multiplayer Template 6 |
-| Autowracks | `SM_SportsCar`, `SM_Offroad_Body` (Karosserie ohne Räder) | UE-Fahrzeug-Template (`/Game/Vehicles`) |
+| Autowracks | `BP_BusinessSedan`, `BP_SUV`, `BP_BoxVan` (Karosserie, Räder, Scheiben) | Prop Vehicle Pack (`/Game/PropVehiclePack`) |
 | Platzhalter | Werkbank, Holzbarrikade, Stachelfalle, Rucksack, Kofferraum | Formen aus der Engine, es gibt keine passenden Assets |
 
-Die Stadt zeichnet Gebäude, Requisiten und Hausteile als instanzierte Meshes. Deren Materialien brauchen dafür das Usage-Flag *Instanced Static Meshes*, das `Scripts/SetupAssets.py` in Schritt 2 für alle Modelle in `/Game/FPS/Environment/Meshes` setzt (Engine-Materialien bleiben unangetastet).
+Die Stadt zeichnet Gebäude, Requisiten und Hausteile als instanzierte Meshes. Deren Materialien brauchen dafür das Usage-Flag *Instanced Static Meshes*, das `Scripts/SetupAssets.py` in Schritt 2 für alle Modelle in `/Game/FPS/Environment/Meshes`, den Bauteilen und Möbeln des Survival Game Kit V2, dem Prop Vehicle Pack und den übrigen genutzten Ordnern setzt (Engine-Materialien bleiben unangetastet).
 
 Die Vol-2-Waffen haben keine Sockets für Visier, Mündung und Anbauteile. `Scripts/SetupAssets.py` legt sie in Schritt 3 an (über `UDHEditorLibrary::SetMeshSocket`, das Werte im Mesh-Raum in den gedrehten Wurzelknochen `b_gun_Root` umrechnet). Die Modelle zeigen entlang +Y.
 
@@ -384,6 +396,10 @@ Die Werte für Waffen, Perks, Zombies und den Händler änderst du in `Source/De
 
 ## Nächste Schritte
 - Third-Person-Animationen mit Waffe für die anderen Spieler
-- Blut-Effekte und Trefferreaktionen bei Zombies
-- Betretbare Gebäude (Modular-Kit), Fahrzeuge, Crafting
+- Großer Zombie, der sich zerlegen lässt (Gliedmaßen abschießen)
+- Strom: Generatoren, Solarzellen, Batterien, Licht in den Gebäuden
+- Pflanzen anbauen (Beete, Samen, Ernte)
+- Basisbau und Crafting mit den Bauteilen des Survival Game Kit
+- Nahkampfwaffen, Molotows, Blend- und Rauchgranaten
+- NPCs (Banditen, Tiere), Wetter
 - Dedizierter Server und Matchmaking (EOS)

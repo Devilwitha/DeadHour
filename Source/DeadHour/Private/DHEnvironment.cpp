@@ -35,6 +35,8 @@ ADHEnvironment::ADHEnvironment()
 	Fog = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("Fog"));
 	Fog->SetupAttachment(RootComponent);
 	Fog->SetFogDensity(0.02f);
+	// no haze inside rooms: the fog starts a street's width away
+	Fog->SetStartDistance(1200.f);
 
 	PostProcess = CreateDefaultSubobject<UPostProcessComponent>(TEXT("PostProcess"));
 	PostProcess->SetupAttachment(RootComponent);
@@ -71,6 +73,8 @@ void ADHEnvironment::Tick(float DeltaSeconds)
 		Sun->SetIntensity(FMath::Lerp(0.6f, 6.f, SunUp));
 		Sun->SetLightColor(FLinearColor::LerpUsingHSV(FLinearColor(1.f, 0.55f, 0.3f), FLinearColor(1.f, 0.96f, 0.9f), SunUp));
 		SkyLight->SetIntensity(FMath::Lerp(0.3f, 1.f, SunUp));
+		// by day the eye adapts when you step into a building; nights stay dark
+		PostProcess->Settings.AutoExposureMinBrightness = FMath::Lerp(0.8f, 0.15f, SunUp);
 		Fog->SetFogDensity(0.02f);
 		Fog->SetFogInscatteringColor(FLinearColor(0.45f, 0.5f, 0.55f));
 	}
@@ -79,6 +83,7 @@ void ADHEnvironment::Tick(float DeltaSeconds)
 		Sun->SetIntensity(0.25f);
 		Sun->SetLightColor(FLinearColor(0.45f, 0.55f, 1.f));
 		SkyLight->SetIntensity(0.08f);
+		PostProcess->Settings.AutoExposureMinBrightness = 0.8f;
 		Fog->SetFogDensity(0.045f);
 		Fog->SetFogInscatteringColor(FLinearColor(0.02f, 0.03f, 0.05f));
 	}

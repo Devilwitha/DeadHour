@@ -139,6 +139,11 @@ protected:
 	FTimerHandle CheatTimer;
 	FString TestSpec;
 	void RunClientTest();
+	/** "-DHSeq": test specs run one after another, each followed by a screenshot. */
+	TArray<FString> SeqSteps;
+	int32 SeqIndex = 0;
+	FTimerHandle SeqTimer;
+	void RunSeqStep();
 	bool bShowTouch = false;
 	/** Touch controls on screen this frame (a gamepad hides them). */
 	bool bTouchShown = false;

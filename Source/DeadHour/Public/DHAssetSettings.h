@@ -68,6 +68,24 @@ struct FDHModVisual
 	UPROPERTY(EditAnywhere, Category = "Attachment") FTransform Offset;
 };
 
+/** Modular pieces of one building style (Survival Game Kit V2 build parts: 350 cm wide, 280 cm tall,
+ *  pivot in the middle). Walk-in buildings are put together from them; empty pieces become tinted boxes. */
+USTRUCT(BlueprintType)
+struct FDHBuildingStyle
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Building") TSoftObjectPtr<UStaticMesh> Wall;
+	/** Wall with a window opening. */
+	UPROPERTY(EditAnywhere, Category = "Building") TSoftObjectPtr<UStaticMesh> Window;
+	/** Wall with a doorway (no door leaf). */
+	UPROPERTY(EditAnywhere, Category = "Building") TSoftObjectPtr<UStaticMesh> Door;
+	/** Low wall: roof parapets and railings. */
+	UPROPERTY(EditAnywhere, Category = "Building") TSoftObjectPtr<UStaticMesh> ShortWall;
+	/** Floor tile of one cell (drawn only, the walkable slab is separate). */
+	UPROPERTY(EditAnywhere, Category = "Building") TSoftObjectPtr<UStaticMesh> Floor;
+};
+
 /**
  * Hook your own Fab / Marketplace assets into the game:
  * Editor > Project Settings > Game > Dead Hour Assets. Everything is optional,
@@ -166,6 +184,11 @@ public:
 	/** Enterable houses: Blueprints built from static meshes (plus box components as stair ramps).
 	 *  The city draws their parts instanced, so a whole street of houses costs a few draw calls. */
 	UPROPERTY(Config, EditAnywhere, Category = "World") TArray<TSoftClassPtr<AActor>> HouseBlueprints;
+	/** Walk-in buildings by style: 0 stone, 1 wood, 2 metal, 3 bare (construction sites). */
+	UPROPERTY(Config, EditAnywhere, Category = "World") TArray<FDHBuildingStyle> BuildingStyles;
+	/** Wrecks: vehicle Blueprints made of static meshes (frame, doors, hood...), drawn instanced like the houses.
+	 *  Their front points along +Y. They replace Car Meshes when set. */
+	UPROPERTY(Config, EditAnywhere, Category = "World") TArray<TSoftClassPtr<AActor>> CarBlueprints;
 	/** Weapon workbench model, fitted to a 200 x 90 cm table (empty = placeholder table). */
 	UPROPERTY(Config, EditAnywhere, Category = "World") TSoftObjectPtr<UStaticMesh> WorkbenchMesh;
 

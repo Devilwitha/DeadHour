@@ -32,6 +32,8 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/TouchInterface.h"
 #include "Engine/Texture2D.h"
+#include "UnrealClient.h"
+#include "HAL/PlatformMisc.h"
 
 void ADHPlayerController::BeginPlay()
 {
@@ -56,7 +58,7 @@ void ADHPlayerController::BeginPlay()
 			UpdateTouchInterface();
 		}
 		// Fresh start of the game: main menu over the city. Travel with ?nomenu (host / join / solo) skips it.
-		const bool bTesting = FParse::Param(FCommandLine::Get(), TEXT("DHBench")) || FCommandLine::Get() && FCString::Stristr(FCommandLine::Get(), TEXT("DHTest=")) || FParse::Param(FCommandLine::Get(), TEXT("nomenu"));
+		const bool bTesting = FParse::Param(FCommandLine::Get(), TEXT("DHBench")) || FCommandLine::Get() && (FCString::Stristr(FCommandLine::Get(), TEXT("DHTest=")) || FCString::Stristr(FCommandLine::Get(), TEXT("DHSeq="))) || FParse::Param(FCommandLine::Get(), TEXT("nomenu"));
 		if (GetNetMode() == NM_Standalone && !GetWorld()->URL.HasOption(TEXT("nomenu")) && !bTesting)
 		{
 			OpenMenu(EDHMenuPage::Main);
@@ -71,6 +73,14 @@ void ADHPlayerController::BeginPlay()
 		if (FParse::Value(FCommandLine::Get(), TEXT("DHTest="), TestSpec, false))
 		{
 			GetWorldTimerManager().SetTimer(CheatTimer, [this]() { DHTest(TestSpec); }, 3.f, false);
+		}
+		// "-DHSeq=stairs20>w_a;roof20,tilt30>w_b": each test spec in turn, then a screenshot of it in
+		// Saved/Screenshots/<name>.png, then quit (with -RenderOffScreen no window takes the focus)
+		FString Seq;
+		if (FParse::Value(FCommandLine::Get(), TEXT("DHSeq="), Seq, false))
+		{
+			Seq.ParseIntoArray(SeqSteps, TEXT(";"));
+			GetWorldTimerManager().SetTimer(SeqTimer, this, &ADHPlayerController::RunSeqStep, 6.f, false);
 		}
 #endif
 	}
@@ -767,7 +777,7 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 			const FString Name = P.RightChop(3);
 			const TMap<FString, EDistrict> Names = { { TEXT("mil"), EDistrict::Military }, { TEXT("down"), EDistrict::Downtown }, { TEXT("res"), EDistrict::Residential },
 				{ TEXT("ind"), EDistrict::Industrial }, { TEXT("con"), EDistrict::Construction }, { TEXT("park"), EDistrict::Park }, { TEXT("hosp"), EDistrict::Hospital },
-				{ TEXT("gas"), EDistrict::GasStation } };
+				{ TEXT("gas"), EDistrict::GasStation }, { TEXT("pol"), EDistrict::Police }, { TEXT("shop"), EDistrict::Shops } };
 			FVector Target(0.f);
 			float Height = 2400.f;
 			float Back = 3400.f;
@@ -824,6 +834,44 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 				UE_LOG(LogTemp, Log, TEXT("seeloot: %s at %s"), *Best->GetName(), *Best->GetActorLocation().ToString());
 			}
 		}
+		else if (P.StartsWith(TEXT("walk")) || P.StartsWith(TEXT("roof")) || P.StartsWith(TEXT("stairs")) || P.StartsWith(TEXT("look")))
+		{
+			// "walk3": inside walk-in building 3 (ground floor), "stairs3": in front of its stairwell door,
+			// "roof3": on its roof, "look3": hovering outside, looking at it
+			const int32 Prefix = P.StartsWith(TEXT("stairs")) ? 6 : 4;
+			const FString Digits = P.RightChop(Prefix);
+			FVector Center, Size;
+			float Yaw = 0.f;
+			if (Digits.IsEmpty() || !Digits.IsNumeric() || !City->FindWalkIn(FCString::Atoi(*Digits), Center, Yaw, Size))
+			{
+				continue;
+			}
+			const FRotator R(0.f, Yaw, 0.f);
+			const float M = ADHCityGenerator::Module;
+			const FVector Cell = Center + R.RotateVector(FVector(-Size.X * 0.5f + M * 1.5f, -Size.Y * 0.5f + M * 0.5f, 0.f));
+			if (P.StartsWith(TEXT("look")))
+			{
+				const FVector Eye = Center + R.RotateVector(FVector(-Size.X * 0.5f - 900.f, -Size.Y * 0.5f - 1300.f, 0.f)) + FVector(0.f, 0.f, Size.Z * 0.5f + 500.f);
+				Char->GetCharacterMovement()->SetMovementMode(MOVE_Flying);
+				Char->GetCharacterMovement()->StopMovementImmediately();
+				Char->TeleportTo(Eye, FRotator::ZeroRotator, false, true);
+				ClientSetRotation((Center + FVector(0.f, 0.f, Size.Z * 0.4f) - Eye).Rotation());
+				continue;
+			}
+			FVector Spot = Cell + FVector(0.f, 0.f, 110.f);
+			float Face = Yaw + 90.f;
+			if (P.StartsWith(TEXT("stairs")))
+			{
+				Spot = Center + R.RotateVector(FVector(-Size.X * 0.5f + M * 0.5f, Size.Y * 0.5f - 2.f * M - 150.f, 110.f));
+			}
+			else if (P.StartsWith(TEXT("roof")))
+			{
+				Spot.Z += Size.Z;
+			}
+			const bool bMoved = Char->TeleportTo(Spot, FRotator(0.f, Face, 0.f));
+			ClientSetRotation(FRotator(-5.f, Face, 0.f));
+			UE_LOG(LogTemp, Log, TEXT("DHTest %s: building at %s yaw %.0f size %s, to %s: %s"), *P, *Center.ToString(), Yaw, *Size.ToString(), *Spot.ToString(), bMoved ? TEXT("ok") : TEXT("blocked"));
+		}
 		else if (P == TEXT("inhouse"))
 		{
 			FVector Center;
@@ -833,6 +881,47 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 				Char->TeleportTo(Center + FVector(0.f, 0.f, 110.f), FRotator(0.f, Yaw, 0.f));
 				ClientSetRotation(FRotator(-8.f, Yaw, 0.f));
 			}
+		}
+	}
+	// "turn90", "tilt-20", "fwd300", "lift280": nudge the view or the position after the teleports above;
+	// "run25": walk forward for 2.5 seconds (stairs, doors)
+	for (const FString& P : Parts)
+	{
+		const FRotator View = GetControlRotation();
+		if (P.StartsWith(TEXT("turn")))
+		{
+			ClientSetRotation(FRotator(View.Pitch, View.Yaw + FCString::Atof(*P.RightChop(4)), 0.f));
+		}
+		else if (P.StartsWith(TEXT("tilt")))
+		{
+			ClientSetRotation(FRotator(-FCString::Atof(*P.RightChop(4)), View.Yaw, 0.f));
+		}
+		else if (P.StartsWith(TEXT("fwd")) || P.StartsWith(TEXT("lift")))
+		{
+			const bool bFwd = P.StartsWith(TEXT("fwd"));
+			const float Dist = FCString::Atof(*P.RightChop(bFwd ? 3 : 4));
+			const FVector Move = bFwd ? FRotator(0.f, View.Yaw, 0.f).Vector() * Dist : FVector(0.f, 0.f, Dist);
+			Char->TeleportTo(Char->GetActorLocation() + Move, Char->GetActorRotation());
+		}
+		else if (P.StartsWith(TEXT("run")))
+		{
+			TSharedRef<FTimerHandle> Handle = MakeShared<FTimerHandle>();
+			TSharedRef<float> Left = MakeShared<float>(FCString::Atof(*P.RightChop(3)) * 0.1f);
+			TWeakObjectPtr<ADHCharacter> WeakChar = Char;
+			GetWorldTimerManager().SetTimer(*Handle, FTimerDelegate::CreateWeakLambda(this, [this, Handle, Left, WeakChar]()
+			{
+				*Left -= 0.02f;
+				if (!WeakChar.IsValid() || *Left <= 0.f)
+				{
+					if (WeakChar.IsValid())
+					{
+						UE_LOG(LogTemp, Log, TEXT("DHTest run: ended at %s"), *WeakChar->GetActorLocation().ToString());
+					}
+					GetWorldTimerManager().ClearTimer(*Handle);
+					return;
+				}
+				WeakChar->AddMovementInput(FRotator(0.f, GetControlRotation().Yaw, 0.f).Vector(), 1.f);
+			}), 0.02f, true);
 		}
 	}
 	ADHHordeDirector* Director = ADHHordeDirector::Get(Char);
@@ -922,6 +1011,35 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 			It->Destroy();
 		}
 	}, 0.5f, true, 0.f);
+#endif
+}
+
+void ADHPlayerController::RunSeqStep()
+{
+#if !UE_BUILD_SHIPPING
+	if (SeqIndex >= SeqSteps.Num())
+	{
+		FPlatformMisc::RequestExit(false);
+		return;
+	}
+	FString Spec, Name;
+	if (!SeqSteps[SeqIndex].Split(TEXT(">"), &Spec, &Name))
+	{
+		Spec = SeqSteps[SeqIndex];
+		Name = FString::Printf(TEXT("seq%d"), SeqIndex);
+	}
+	++SeqIndex;
+	if (ACharacter* C = GetCharacter())
+	{
+		C->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	}
+	DHTest(Spec);
+	FTimerHandle Shot;
+	GetWorldTimerManager().SetTimer(Shot, [Name]()
+	{
+		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Screenshots") / (Name + TEXT(".png")), true, false);
+	}, 5.5f, false);
+	GetWorldTimerManager().SetTimer(SeqTimer, this, &ADHPlayerController::RunSeqStep, 7.f, false);
 #endif
 }
 

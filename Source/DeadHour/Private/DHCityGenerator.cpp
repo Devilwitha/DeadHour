@@ -13,6 +13,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Engine/CollisionProfile.h"
+#include "Engine/InheritableComponentHandler.h"
 #include "Engine/SCS_Node.h"
 #include "Engine/SimpleConstructionScript.h"
 #include "Engine/World.h"
@@ -61,6 +62,18 @@ namespace
 		case EDHProp::Couch:           return FVector(82.f, 272.f, 115.f);
 		case EDHProp::JerryCan:        return FVector(20.f, 36.f, 48.f);
 		case EDHProp::Missile:         return FVector(208.f, 50.f, 50.f);
+		case EDHProp::Shelf:           return FVector(45.f, 200.f, 185.f);
+		case EDHProp::Chair:           return FVector(82.f, 80.f, 115.f);
+		case EDHProp::Bed:             return FVector(113.f, 213.f, 107.f);
+		case EDHProp::Chest:           return FVector(88.f, 132.f, 92.f);
+		case EDHProp::Cooler:          return FVector(86.f, 53.f, 47.f);
+		case EDHProp::AmmoCrate:       return FVector(42.f, 72.f, 22.f);
+		case EDHProp::AirConditioner:  return FVector(138.f, 80.f, 75.f);
+		case EDHProp::Parasol:         return FVector(270.f, 270.f, 333.f);
+		case EDHProp::Searchlight:     return FVector(290.f, 290.f, 779.f);
+		case EDHProp::StreetLight:     return FVector(60.f, 200.f, 700.f);
+		case EDHProp::Sign:            return FVector(272.f, 48.f, 90.f);
+		case EDHProp::Workbench:       return FVector(68.f, 178.f, 126.f);
 		}
 		return FVector(100.f);
 	}
@@ -74,6 +87,9 @@ namespace
 		case EDHContainer::CarTrunk:
 		case EDHContainer::Medical:  return 25.f;
 		case EDHContainer::Military: return 27.5f;
+		case EDHContainer::Shelf:    return 80.f;
+		case EDHContainer::Locker:   return 90.f;
+		case EDHContainer::GunRack:  return 65.f;
 		default:                     return 30.f;
 		}
 	}
@@ -126,6 +142,13 @@ ADHCityGenerator::ADHCityGenerator()
 	RampISM       = MakeISM(TEXT("HouseRamps"), true);
 	RampISM->SetHiddenInGame(true);
 	RampISM->SetCastShadow(false);
+	// walk-in buildings: walkable slabs under the floor tiles and the stair ramps (hidden), steps, landings
+	SlabISM       = MakeISM(TEXT("WalkInSlabs"), true);
+	SlabISM->SetHiddenInGame(true);
+	SlabISM->SetCastShadow(false);
+	StepISM       = MakeISM(TEXT("WalkInSteps"), false);
+	StepISM->SetCastShadow(true);
+	FloorISM      = MakeISM(TEXT("WalkInFloors"), true);
 }
 
 UInstancedStaticMeshComponent* ADHCityGenerator::MakeISM(const TCHAR* Name, bool bCollision)
@@ -210,6 +233,18 @@ void ADHCityGenerator::AddMapShape(const FVector& Center, const FVector2D& Size,
 	MapShapes.Add({ FVector2D(Center.X, Center.Y), Size * 0.5f, Yaw, Kind });
 }
 
+bool ADHCityGenerator::FindWalkIn(int32 Index, FVector& OutCenter, float& OutYaw, FVector& OutSize) const
+{
+	if (!WalkIns.IsValidIndex(Index))
+	{
+		return false;
+	}
+	OutCenter = WalkIns[Index].Xform.GetLocation();
+	OutYaw = WalkIns[Index].Xform.Rotator().Yaw;
+	OutSize = WalkIns[Index].Size;
+	return true;
+}
+
 bool ADHCityGenerator::FindHouse(FVector& OutCenter, float& OutYaw) const
 {
 	if (HouseSpots.Num() == 0)
@@ -280,6 +315,23 @@ void ADHCityGenerator::AddProp(EDHProp Prop, const FVector& Location, float Yaw,
 	if (UStaticMesh* const* Model = PropModels.Find(Prop))
 	{
 		const FBox Bounds = (*Model)->GetBoundingBox();
+		if (Prop == EDHProp::Shelf && Bounds.GetSize().Z < 60.f)
+		{
+			// a wall board: stack four of them between two uprights
+			const FVector Size = PropSize(Prop) * Scale;
+			const FVector BoardScale(Size.X / FMath::Max(1.f, Bounds.GetSize().X), Scale, Scale);
+			const FVector Top(Bounds.GetCenter().X, Bounds.GetCenter().Y, Bounds.Max.Z);
+			for (const float H : { 40.f, 85.f, 130.f, 175.f })
+			{
+				GetCustomISM(*Model)->AddInstance(FTransform(FQuat::Identity, -Top * BoardScale, BoardScale) * FTransform(Rot, Location + Rot.RotateVector(FVector(0.f, 0.f, H * Scale))), true);
+			}
+			const float HalfLen = Bounds.GetSize().Y * Scale * 0.5f + 2.f;
+			for (const float Side : { -1.f, 1.f })
+			{
+				PropISM->AddInstance(FTransform(Rot, Location + Rot.RotateVector(FVector(0.f, Side * HalfLen, Size.Z * 0.5f)), FVector(Size.X, 4.f, Size.Z) / 100.f), true);
+			}
+			return;
+		}
 		// flags and cranes stand on their pivot (the pole / the mast), everything else on its bounds' center
 		const bool bPivot = Prop == EDHProp::Flag || Prop == EDHProp::Crane;
 		const FVector Anchor = bPivot ? FVector(0.f, 0.f, Bounds.Min.Z) : FVector(Bounds.GetCenter().X, Bounds.GetCenter().Y, Bounds.Min.Z);
@@ -305,6 +357,20 @@ void ADHCityGenerator::AddCar(const FVector& Center, float Yaw, float Tilt, bool
 {
 	const FVector Bottom = Center - FVector(0.f, 0.f, 70.f);
 	const FRotator Rot(0.f, Yaw, bFlip ? 180.f : Tilt);
+	if (CarKits.Num() > 0)
+	{
+		// vehicle Blueprints point along +Y: turn them onto +X, bottom on the street
+		const FKit& Kit = CarKits[Rng.RandRange(0, CarKits.Num() - 1)];
+		const FVector Mid = Kit.Bounds.GetCenter();
+		const float Height = Kit.Bounds.GetSize().Z;
+		const FTransform Place = FTransform(FVector(-Mid.X, -Mid.Y, -Kit.Bounds.Min.Z)) * FTransform(FRotator(0.f, -90.f, 0.f))
+			* FTransform(Rot, Bottom + FVector(0.f, 0.f, bFlip ? Height : 0.f));
+		for (const FKitPart& Part : Kit.Parts)
+		{
+			GetCustomISM(Part.Mesh, Part.Template)->AddInstance(Part.Xform * Place, true);
+		}
+		return;
+	}
 	if (CarModels.Num() > 0)
 	{
 		UStaticMesh* Model = CarModels[Rng.RandRange(0, CarModels.Num() - 1)];
@@ -384,76 +450,98 @@ void ADHCityGenerator::AddBoxBuilding(const FVector& BottomCenter, const FVector
 // Enterable houses
 // ---------------------------------------------------------------------------------------------------
 
+void ADHCityGenerator::GatherBlueprintParts(UClass* InClass, bool bSkipDoorLeaves, FKit& Kit)
+{
+	UBlueprintGeneratedClass* Class = Cast<UBlueprintGeneratedClass>(InClass);
+	if (!Class)
+	{
+		return;
+	}
+	// a child Blueprint can swap the meshes of its parent's components: use the most derived template
+	auto Resolve = [Class](const USCS_Node* Node) -> const UActorComponent*
+	{
+		for (UClass* C = Class; C; C = C->GetSuperClass())
+		{
+			const UBlueprintGeneratedClass* G = Cast<UBlueprintGeneratedClass>(C);
+			if (G && G->InheritableComponentHandler)
+			{
+				if (const UActorComponent* Over = G->InheritableComponentHandler->GetOverridenComponentTemplate(FComponentKey(Node)))
+				{
+					return Over;
+				}
+			}
+		}
+		return Node->ComponentTemplate;
+	};
+	TFunction<void(const USCS_Node*, const FTransform&, bool)> Gather = [&](const USCS_Node* Node, const FTransform& Parent, bool bRoot)
+	{
+		const USceneComponent* Scene = Cast<USceneComponent>(Resolve(Node));
+		// the root's own transform is replaced by the actor's
+		const FTransform Xform = (Scene && !bRoot) ? Scene->GetRelativeTransform() * Parent : Parent;
+		if (const UStaticMeshComponent* SMC = Cast<UStaticMeshComponent>(Scene))
+		{
+			UStaticMesh* Mesh = SMC->GetStaticMesh();
+			if (Mesh && SMC->IsVisible())
+			{
+				const FBox Box = Mesh->GetBoundingBox().TransformBy(Xform);
+				const FVector S = Box.GetSize();
+				// door leaves are left out so the doorways stay open
+				const bool bDoor = bSkipDoorLeaves && S.Z > 220.f && S.Z < 300.f && FMath::Max(S.X, S.Y) > 120.f && FMath::Max(S.X, S.Y) < 190.f && FMath::Min(S.X, S.Y) < 50.f;
+				if (!bDoor)
+				{
+					Kit.Parts.Add({ Mesh, Xform, SMC });
+					Kit.Bounds += Box;
+					if (S.Z < 60.f && S.X > 300.f && S.Y > 300.f && Box.Max.Z < 520.f && SMC->GetCollisionEnabled() != ECollisionEnabled::NoCollision)
+					{
+						Kit.Floors.Add(Box);
+					}
+				}
+			}
+		}
+		else if (const UBoxComponent* Box = Cast<UBoxComponent>(Scene))
+		{
+			if (Box->GetCollisionEnabled() != ECollisionEnabled::NoCollision)
+			{
+				const FVector Extent = Box->GetUnscaledBoxExtent();
+				Kit.Ramps.Add(FTransform(FQuat::Identity, FVector::ZeroVector, Extent / 50.f) * Xform);
+				Kit.RampTemplate = Box;
+			}
+		}
+		for (const USCS_Node* Child : Node->GetChildNodes())
+		{
+			Gather(Child, Xform, false);
+		}
+	};
+	// parent Blueprints first
+	TArray<const UBlueprintGeneratedClass*> Chain;
+	for (UClass* C = Class; C; C = C->GetSuperClass())
+	{
+		if (const UBlueprintGeneratedClass* G = Cast<UBlueprintGeneratedClass>(C))
+		{
+			Chain.Insert(G, 0);
+		}
+	}
+	for (const UBlueprintGeneratedClass* G : Chain)
+	{
+		if (G->SimpleConstructionScript)
+		{
+			for (const USCS_Node* Root : G->SimpleConstructionScript->GetRootNodes())
+			{
+				Gather(Root, FTransform::Identity, true);
+			}
+		}
+	}
+}
+
 void ADHCityGenerator::LoadKits()
 {
 	Kits.Reset();
 	KitClasses.Reset();
 	for (const TSoftClassPtr<AActor>& Ptr : UDHAssetSettings::Get()->HouseBlueprints)
 	{
-		UBlueprintGeneratedClass* Class = Cast<UBlueprintGeneratedClass>(DHAssets::LoadClass(Ptr));
-		if (!Class)
-		{
-			continue;
-		}
+		UClass* Class = DHAssets::LoadClass(Ptr);
 		FKit Kit;
-		TFunction<void(const USCS_Node*, const FTransform&, bool)> Gather = [&](const USCS_Node* Node, const FTransform& Parent, bool bRoot)
-		{
-			const USceneComponent* Scene = Cast<USceneComponent>(Node->ComponentTemplate);
-			// the root's own transform is replaced by the actor's
-			const FTransform Xform = (Scene && !bRoot) ? Scene->GetRelativeTransform() * Parent : Parent;
-			if (const UStaticMeshComponent* SMC = Cast<UStaticMeshComponent>(Scene))
-			{
-				UStaticMesh* Mesh = SMC->GetStaticMesh();
-				if (Mesh && SMC->IsVisible())
-				{
-					const FBox Box = Mesh->GetBoundingBox().TransformBy(Xform);
-					const FVector S = Box.GetSize();
-					// door leaves are left out so the doorways stay open
-					const bool bDoor = S.Z > 220.f && S.Z < 300.f && FMath::Max(S.X, S.Y) > 120.f && FMath::Max(S.X, S.Y) < 190.f && FMath::Min(S.X, S.Y) < 50.f;
-					if (!bDoor)
-					{
-						Kit.Parts.Add({ Mesh, Xform, SMC });
-						Kit.Bounds += Box;
-						if (S.Z < 60.f && S.X > 300.f && S.Y > 300.f && Box.Max.Z < 520.f && SMC->GetCollisionEnabled() != ECollisionEnabled::NoCollision)
-						{
-							Kit.Floors.Add(Box);
-						}
-					}
-				}
-			}
-			else if (const UBoxComponent* Box = Cast<UBoxComponent>(Scene))
-			{
-				if (Box->GetCollisionEnabled() != ECollisionEnabled::NoCollision)
-				{
-					const FVector Extent = Box->GetUnscaledBoxExtent();
-					Kit.Ramps.Add(FTransform(FQuat::Identity, FVector::ZeroVector, Extent / 50.f) * Xform);
-					Kit.RampTemplate = Box;
-				}
-			}
-			for (const USCS_Node* Child : Node->GetChildNodes())
-			{
-				Gather(Child, Xform, false);
-			}
-		};
-		// parent Blueprints first
-		TArray<const UBlueprintGeneratedClass*> Chain;
-		for (UClass* C = Class; C; C = C->GetSuperClass())
-		{
-			if (const UBlueprintGeneratedClass* G = Cast<UBlueprintGeneratedClass>(C))
-			{
-				Chain.Insert(G, 0);
-			}
-		}
-		for (const UBlueprintGeneratedClass* G : Chain)
-		{
-			if (G->SimpleConstructionScript)
-			{
-				for (const USCS_Node* Root : G->SimpleConstructionScript->GetRootNodes())
-				{
-					Gather(Root, FTransform::Identity, true);
-				}
-			}
-		}
+		GatherBlueprintParts(Class, true, Kit);
 		if (Kit.Parts.Num() == 0 || !Kit.Bounds.IsValid)
 		{
 			continue;
@@ -466,6 +554,21 @@ void ADHCityGenerator::LoadKits()
 			Kit.Bounds.GetSize().X, Kit.Bounds.GetSize().Y, Kit.Bounds.GetSize().Z);
 		KitClasses.Add(Class);
 		Kits.Add(MoveTemp(Kit));
+	}
+	CarKits.Reset();
+	for (const TSoftClassPtr<AActor>& Ptr : UDHAssetSettings::Get()->CarBlueprints)
+	{
+		UClass* Class = DHAssets::LoadClass(Ptr);
+		FKit Kit;
+		GatherBlueprintParts(Class, false, Kit);
+		if (Kit.Parts.Num() == 0 || !Kit.Bounds.IsValid)
+		{
+			continue;
+		}
+		Kit.Floors.Reset();
+		UE_LOG(LogTemp, Log, TEXT("City: car %s, %d parts, %.0f x %.0f x %.0f"), *Class->GetName(), Kit.Parts.Num(), Kit.Bounds.GetSize().X, Kit.Bounds.GetSize().Y, Kit.Bounds.GetSize().Z);
+		KitClasses.Add(Class);
+		CarKits.Add(MoveTemp(Kit));
 	}
 }
 
@@ -497,6 +600,499 @@ void ADHCityGenerator::AddKit(const FKit& Kit, const FVector& BottomCenter, floa
 	HouseSpots.Add(FTransform(FRotator(0.f, Yaw, 0.f), BottomCenter));
 	const FVector Size = Kit.Bounds.GetSize();
 	AddMapShape(BottomCenter, FVector2D(Size.X, Size.Y), Yaw, MapHouse);
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Walk-in buildings
+// ---------------------------------------------------------------------------------------------------
+
+UInstancedStaticMeshComponent* ADHCityGenerator::GetVisualISM(UStaticMesh* Mesh)
+{
+	if (UInstancedStaticMeshComponent** Found = VisualISMLookup.Find(Mesh))
+	{
+		return *Found;
+	}
+	UInstancedStaticMeshComponent* ISM = NewObject<UInstancedStaticMeshComponent>(this);
+	ISM->SetMobility(EComponentMobility::Movable);
+	ISM->SetStaticMesh(Mesh);
+	ISM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	ISM->SetupAttachment(RootComponent);
+	ISM->RegisterComponent();
+	CustomISMs.Add(ISM);
+	VisualISMLookup.Add(Mesh, ISM);
+	return ISM;
+}
+
+UInstancedStaticMeshComponent* ADHCityGenerator::StyleISM(EStyle Style) const
+{
+	switch (Style)
+	{
+	case EStyle::Stone: return BuildingISM_C;
+	case EStyle::Wood:  return BuildingISM_A;
+	case EStyle::Metal: return BuildingISM_B;
+	default:            return ConcreteISM;
+	}
+}
+
+void ADHCityGenerator::AddPiece(EStyle Style, EPiece Piece, const FVector& Bottom, float Yaw)
+{
+	const FRotator R(0.f, Yaw, 0.f);
+	UStaticMesh* Mesh = Styles.IsValidIndex((int32)Style) ? Styles[(int32)Style].Pieces[(int32)Piece] : nullptr;
+	if (Mesh)
+	{
+		// kit pieces have their pivot in the middle: stand them on their bottom
+		const FBox Box = Mesh->GetBoundingBox();
+		const FVector Anchor(Box.GetCenter().X, Box.GetCenter().Y, Box.Min.Z);
+		GetCustomISM(Mesh)->AddInstance(FTransform(R, Bottom - R.RotateVector(Anchor)), true);
+		return;
+	}
+	UInstancedStaticMeshComponent* ISM = StyleISM(Style);
+	auto Part = [&](float Ya, float Yb, float Za, float Zb)
+	{
+		ISM->AddInstance(FTransform(R, Bottom + R.RotateVector(FVector(0.f, (Ya + Yb) * 0.5f, (Za + Zb) * 0.5f)), FVector(24.f, Yb - Ya, Zb - Za) / 100.f), true);
+	};
+	const float E = Module * 0.5f;
+	switch (Piece)
+	{
+	case EPiece::Wall:      Part(-E, E, 0.f, Storey); break;
+	case EPiece::ShortWall: Part(-E, E, 0.f, 110.f); break;
+	case EPiece::Window:
+		Part(-E, E, 0.f, 90.f);
+		Part(-E, E, 220.f, Storey);
+		Part(-E, -80.f, 90.f, 220.f);
+		Part(80.f, E, 90.f, 220.f);
+		break;
+	case EPiece::Door:
+		Part(-E, -75.f, 0.f, 230.f);
+		Part(75.f, E, 0.f, 230.f);
+		Part(-E, E, 230.f, Storey);
+		break;
+	}
+}
+
+void ADHCityGenerator::AddWalkIn(const FWalkIn& InB)
+{
+	FWalkIn B = InB;
+	B.NX = FMath::Clamp(B.NX, 1, 12);
+	B.NY = FMath::Clamp(B.NY, 1, 12);
+	B.Storeys = FMath::Clamp(B.Storeys, 1, 10);
+	if (B.NX < 2 || B.NY < 3)
+	{
+		// too small for a stairwell
+		B.Storeys = 1;
+		B.bRoofAccess = false;
+	}
+	const int32 S = B.Storeys;
+	// highest level the stairs reach: the roof or the top storey
+	const int32 Top = B.bRoofAccess ? S : S - 1;
+	const bool bStairs = Top >= 1;
+	const float M = Module;
+	const float HS = Storey;
+	const float X0 = -B.NX * M * 0.5f, X1 = -X0;
+	const float Y0 = -B.NY * M * 0.5f, Y1 = -Y0;
+	// stairwell: column 0, the last two rows. Low landing CA..CA+120, flight one up the -X lane to the
+	// mid landing at the +Y wall, flight two back down the +X lane to the next floor
+	const float CA = Y1 - 2.f * M;
+	const float LaneA = X0 + M * 0.25f;
+	const float LaneB = X0 + M * 0.75f;
+	const float Run = 460.f, Rise = HS * 0.5f, StairW = 150.f;
+	const FRotator R(0.f, B.Yaw, 0.f);
+	const FVector G = B.Center;
+	auto W = [&](float X, float Y, float Z) { return G + R.RotateVector(FVector(X, Y, Z)); };
+	auto Box = [&](UInstancedStaticMeshComponent* ISM, float Ax, float Bx, float Ay, float By, float Az, float Bz)
+	{
+		ISM->AddInstance(FTransform(R, W((Ax + Bx) * 0.5f, (Ay + By) * 0.5f, (Az + Bz) * 0.5f), FVector(Bx - Ax, By - Ay, Bz - Az) / 100.f), true);
+	};
+	auto IsWell = [&](int32 ix, int32 iy) { return bStairs && ix == 0 && iy >= B.NY - 2; };
+	UStaticMesh* Tile = (!B.bShell && Styles.IsValidIndex((int32)B.Style)) ? Styles[(int32)B.Style].Floor : nullptr;
+	UInstancedStaticMeshComponent* Trim = StyleISM(B.Style);
+
+	auto AddTile = [&](int32 ix, int32 iy, float TopZ)
+	{
+		const FBox TB = Tile->GetBoundingBox();
+		const FVector Anchor(TB.GetCenter().X, TB.GetCenter().Y, TB.Max.Z);
+		GetVisualISM(Tile)->AddInstance(FTransform(R, W(X0 + (ix + 0.5f) * M, Y0 + (iy + 0.5f) * M, TopZ) - R.RotateVector(Anchor)), true);
+	};
+	// floor of level L (1..S): a walkable slab with the stairwell cut out, kit tiles on top
+	auto Floor = [&](int32 L, bool bHole)
+	{
+		const float Z = L * HS;
+		UInstancedStaticMeshComponent* SlabTarget = Tile ? SlabISM : ConcreteISM;
+		if (bHole)
+		{
+			Box(SlabTarget, X0 + M, X1, Y0, Y1, Z - 30.f, Z);
+			if (CA > Y0 + 1.f)
+			{
+				Box(SlabTarget, X0, X0 + M, Y0, CA, Z - 30.f, Z);
+			}
+			Box(FloorISM, X0, X0 + M, CA, CA + 120.f, Z - 30.f, Z);
+		}
+		else
+		{
+			Box(SlabTarget, X0, X1, Y0, Y1, Z - 30.f, Z);
+		}
+		if (Tile)
+		{
+			for (int32 ix = 0; ix < B.NX; ++ix)
+			{
+				for (int32 iy = 0; iy < B.NY; ++iy)
+				{
+					if (!bHole || !IsWell(ix, iy))
+					{
+						AddTile(ix, iy, Z);
+					}
+				}
+			}
+		}
+	};
+	// one flight of 8 steps (drawn) over a hidden ramp (walked on)
+	auto Flight = [&](float LaneX, float Z, bool bTowardsPlusY)
+	{
+		for (int32 k = 0; k < 8; ++k)
+		{
+			const float StepTop = Z + (k + 1) * Rise / 8.f;
+			const float A = k * Run / 8.f, Bk = (k + 1) * Run / 8.f;
+			const float Ya = bTowardsPlusY ? CA + 120.f + A : CA + 120.f + Run - Bk;
+			const float Yb = bTowardsPlusY ? CA + 120.f + Bk : CA + 120.f + Run - A;
+			Box(StepISM, LaneX - StairW * 0.5f, LaneX + StairW * 0.5f, Ya, Yb, StepTop - 42.5f, StepTop);
+		}
+		const FRotator RampRot(FMath::RadiansToDegrees(FMath::Atan2(Rise, Run)), B.Yaw + (bTowardsPlusY ? 90.f : -90.f), 0.f);
+		const float Len = FMath::Sqrt(Run * Run + Rise * Rise);
+		// half a step higher than the step corners so feet stay on the treads
+		const FVector Mid = W(LaneX, CA + 120.f + Run * 0.5f, Z + Rise * 0.5f + Rise / 16.f) + RampRot.RotateVector(FVector(0.f, 0.f, -10.f));
+		SlabISM->AddInstance(FTransform(RampRot, Mid, FVector(Len, StairW, 20.f) / 100.f), true);
+	};
+	// walls around the stairwell; on the roof they make the bulkhead
+	auto Core = [&](int32 L)
+	{
+		const float Z = L * HS;
+		AddPiece(B.Style, EPiece::Door, W(X0 + M * 0.5f, CA, Z), B.Yaw - 90.f);
+		AddPiece(B.Style, L == 0 ? EPiece::Wall : EPiece::Door, W(X0 + M, CA + M * 0.5f, Z), B.Yaw);
+		AddPiece(B.Style, EPiece::Wall, W(X0 + M, CA + M * 1.5f, Z), B.Yaw);
+	};
+	// position and yaw of exterior piece i on a side (0 -X, 1 +X, 2 -Y, 3 +Y); pieces face outward with +X
+	auto Edge = [&](int32 Side, int32 i, float& X, float& Y, float& PieceYaw)
+	{
+		const float T = (i + 0.5f) * M;
+		switch (Side)
+		{
+		case 0:  X = X0; Y = Y0 + T; PieceYaw = B.Yaw + 180.f; break;
+		case 1:  X = X1; Y = Y0 + T; PieceYaw = B.Yaw; break;
+		case 2:  X = X0 + T; Y = Y0; PieceYaw = B.Yaw - 90.f; break;
+		default: X = X0 + T; Y = Y1; PieceYaw = B.Yaw + 90.f; break;
+		}
+	};
+	auto EdgeCell = [&](int32 Side, int32 i, int32& ix, int32& iy)
+	{
+		ix = Side == 0 ? 0 : (Side == 1 ? B.NX - 1 : i);
+		iy = Side == 2 ? 0 : (Side == 3 ? B.NY - 1 : i);
+	};
+
+	// ---- ground floor tiles, upper floors, roof ----
+	if (Tile)
+	{
+		for (int32 ix = 0; ix < B.NX; ++ix)
+		{
+			for (int32 iy = 0; iy < B.NY; ++iy)
+			{
+				AddTile(ix, iy, 2.f);
+			}
+		}
+	}
+	for (int32 L = 1; L <= S; ++L)
+	{
+		Floor(L, bStairs && L <= Top);
+	}
+
+	// ---- stairs ----
+	if (bStairs)
+	{
+		for (int32 L = 0; L < Top; ++L)
+		{
+			const float Z = L * HS;
+			Flight(LaneA, Z, true);
+			Box(FloorISM, X0, X0 + M, CA + 120.f + Run, Y1, Z + Rise - 25.f, Z + Rise);
+			Flight(LaneB, Z + Rise, false);
+		}
+		// wall between the two lanes, a railing above the last flight
+		Box(FloorISM, X0 + M * 0.5f - 8.f, X0 + M * 0.5f + 8.f, CA + 120.f, CA + 120.f + Run, 0.f, Top * HS + 100.f);
+		Box(FloorISM, X0, X0 + M * 0.5f, CA + 116.f, CA + 124.f, Top * HS, Top * HS + 100.f);
+		if (!B.bShell)
+		{
+			for (int32 L = 0; L <= Top; ++L)
+			{
+				Core(L);
+			}
+		}
+	}
+
+	// ---- outer walls, one piece per cell edge ----
+	struct FSpot { int32 L; int32 Cell; FVector2D Pos; FVector2D In; float Yaw; };
+	TArray<FSpot> Spots;
+	if (!B.bShell)
+	{
+		int32 Doors[4];
+		bool bAnyDoor = false;
+		for (int32 Side = 0; Side < 4; ++Side)
+		{
+			Doors[Side] = INDEX_NONE;
+			if (!(B.DoorSides & (1 << Side)))
+			{
+				continue;
+			}
+			const int32 N = Side < 2 ? B.NY : B.NX;
+			const int32 Lo = (bStairs && Side == 3) ? 1 : 0;
+			const int32 Hi = (bStairs && Side == 0) ? B.NY - 3 : N - 1;
+			if (Hi >= Lo)
+			{
+				Doors[Side] = (Lo + Hi + (Rng.RandBool() ? 1 : 0)) / 2;
+				bAnyDoor = true;
+			}
+		}
+		if (!bAnyDoor)
+		{
+			Doors[1] = B.NY / 2;
+		}
+		const bool bShopFront = B.Use == EUse::Food || B.Use == EUse::Medical || B.Use == EUse::Weapons;
+		for (int32 L = 0; L < S; ++L)
+		{
+			for (int32 Side = 0; Side < 4; ++Side)
+			{
+				const int32 N = Side < 2 ? B.NY : B.NX;
+				for (int32 i = 0; i < N; ++i)
+				{
+					float X, Y, PieceYaw;
+					Edge(Side, i, X, Y, PieceYaw);
+					EPiece Piece = EPiece::Wall;
+					if (L == 0 && i == Doors[Side])
+					{
+						Piece = EPiece::Door;
+					}
+					else if (L == 0 && bShopFront && Side == 2)
+					{
+						Piece = EPiece::Window;
+					}
+					else if (Rng.FRand() < B.WindowChance)
+					{
+						Piece = EPiece::Window;
+					}
+					AddPiece(B.Style, Piece, W(X, Y, L * HS), PieceYaw);
+					int32 ix, iy;
+					EdgeCell(Side, i, ix, iy);
+					// against plain walls, away from the stairwell and its doors
+					const bool bByCoreDoor = bStairs && ((ix == 0 && iy == B.NY - 3) || (ix == 1 && iy == B.NY - 2));
+					if (Piece == EPiece::Wall && !IsWell(ix, iy) && !bByCoreDoor)
+					{
+						const FVector2D Out = Side == 0 ? FVector2D(-1.f, 0.f) : Side == 1 ? FVector2D(1.f, 0.f) : Side == 2 ? FVector2D(0.f, -1.f) : FVector2D(0.f, 1.f);
+						Spots.Add({ L, iy * B.NX + ix, FVector2D(X, Y), -Out, PieceYaw });
+					}
+				}
+			}
+		}
+		// roof: parapet (not on huts and sheds), and the bulkhead over the stairs
+		const bool bParapet = S >= 2 || B.bRoofAccess || B.NX * B.NY >= 6;
+		for (int32 Side = 0; Side < 4 && bParapet; ++Side)
+		{
+			const int32 N = Side < 2 ? B.NY : B.NX;
+			for (int32 i = 0; i < N; ++i)
+			{
+				float X, Y, PieceYaw;
+				Edge(Side, i, X, Y, PieceYaw);
+				int32 ix, iy;
+				EdgeCell(Side, i, ix, iy);
+				const bool bBulkhead = B.bRoofAccess && IsWell(ix, iy) && (Side == 0 || Side == 3);
+				AddPiece(B.Style, bBulkhead ? EPiece::Wall : EPiece::ShortWall, W(X, Y, S * HS), PieceYaw);
+			}
+		}
+		if (B.bRoofAccess)
+		{
+			Box(FloorISM, X0 - 14.f, X0 + M + 14.f, CA - 14.f, Y1 + 14.f, (S + 1) * HS, (S + 1) * HS + 25.f);
+		}
+		// air conditioners on bigger roofs
+		if (bParapet && B.NX >= 3)
+		{
+			const int32 NumAC = Rng.RandRange(0, 2);
+			for (int32 n = 0; n < NumAC; ++n)
+			{
+				const int32 ix = Rng.RandRange(1, B.NX - 1);
+				const int32 iy = Rng.RandRange(0, B.NY - 2);
+				AddProp(EDHProp::AirConditioner, W(X0 + (ix + 0.5f) * M, Y0 + (iy + 0.5f) * M, S * HS), B.Yaw + 90.f * Rng.RandRange(0, 3));
+			}
+		}
+		// corner posts close the gaps where two walls meet
+		for (int32 c = 0; c < 4; ++c)
+		{
+			const float X = c % 2 ? X1 : X0;
+			const float Y = c / 2 ? Y1 : Y0;
+			Box(Trim, X - 15.f, X + 15.f, Y - 15.f, Y + 15.f, 0.f, S * HS + (bParapet ? 112.f : 0.f));
+		}
+		// one inner wall per storey splits it into rooms (shops stay open)
+		if (B.Use != EUse::Food && B.Use != EUse::Weapons && (B.NX >= 3 || B.NY >= 4))
+		{
+			for (int32 L = 0; L < S; ++L)
+			{
+				const float Z = L * HS;
+				const bool bAlongY = B.NX >= (bStairs ? 3 : 2) && (B.NY < 4 || Rng.RandBool());
+				if (bAlongY)
+				{
+					const int32 K = Rng.RandRange(bStairs ? 2 : 1, B.NX - 1);
+					const int32 DoorRow = Rng.RandRange(0, B.NY - 1);
+					for (int32 j = 0; j < B.NY; ++j)
+					{
+						AddPiece(B.Style, (j == DoorRow || Rng.FRand() < 0.25f) ? EPiece::Door : EPiece::Wall, W(X0 + K * M, Y0 + (j + 0.5f) * M, Z), B.Yaw);
+					}
+				}
+				else if (B.NY >= 2)
+				{
+					const int32 J = Rng.RandRange(1, B.NY - 1);
+					const bool bSkip0 = bStairs && J >= B.NY - 2;
+					const int32 DoorCol = Rng.RandRange(bSkip0 ? 1 : 0, B.NX - 1);
+					for (int32 i = bSkip0 ? 1 : 0; i < B.NX; ++i)
+					{
+						AddPiece(B.Style, (i == DoorCol || Rng.FRand() < 0.25f) ? EPiece::Door : EPiece::Wall, W(X0 + (i + 0.5f) * M, Y0 + J * M, Z), B.Yaw + 90.f);
+					}
+				}
+			}
+		}
+	}
+	else
+	{
+		// unfinished: pillars on every other grid corner
+		for (int32 ix = 0; ix <= B.NX; ix += 2)
+		{
+			for (int32 iy = 0; iy <= B.NY; iy += 2)
+			{
+				Box(ConcreteISM, X0 + ix * M - 22.f, X0 + ix * M + 22.f, Y0 + iy * M - 22.f, Y0 + iy * M + 22.f, 0.f, S * HS);
+			}
+		}
+		if (B.NX % 2)
+		{
+			for (int32 iy = 0; iy <= B.NY; iy += 2)
+			{
+				Box(ConcreteISM, X1 - 22.f, X1 + 22.f, Y0 + iy * M - 22.f, Y0 + iy * M + 22.f, 0.f, S * HS);
+			}
+		}
+	}
+
+	// ---- furniture and loot against the walls, by use ----
+	TSet<int32> Used;
+	if (B.Use == EUse::Food && B.NX >= 4 && B.NY >= 3)
+	{
+		// store aisles on the ground floor
+		for (int32 ix = bStairs ? 2 : 1; ix <= B.NX - 2; ix += 2)
+		{
+			for (int32 iy = 1; iy <= B.NY - 2; ++iy)
+			{
+				if (IsWell(ix, iy))
+				{
+					continue;
+				}
+				Used.Add(iy * B.NX + ix);
+				const FVector P = W(X0 + (ix + 0.5f) * M, Y0 + (iy + 0.5f) * M, 2.f);
+				if (Rng.FRand() < 0.65f)
+				{
+					AddLoot(P, B.Yaw, EDHContainer::Shelf);
+				}
+				else
+				{
+					AddProp(EDHProp::Shelf, P, B.Yaw);
+				}
+			}
+		}
+	}
+	auto PickProp = [&]() -> EDHProp
+	{
+		const float K = Rng.FRand();
+		switch (B.Use)
+		{
+		case EUse::Home:     return K < 0.3f ? EDHProp::Bed : K < 0.5f ? EDHProp::Couch : K < 0.7f ? EDHProp::Shelf : K < 0.85f ? EDHProp::Chair : EDHProp::Chest;
+		case EUse::Office:   return K < 0.45f ? EDHProp::Chair : K < 0.8f ? EDHProp::Shelf : EDHProp::Box;
+		case EUse::Medical:  return K < 0.5f ? EDHProp::Bed : K < 0.8f ? EDHProp::Shelf : EDHProp::Chair;
+		case EUse::Food:     return K < 0.75f ? EDHProp::Shelf : EDHProp::Cooler;
+		case EUse::Police:   return K < 0.35f ? EDHProp::Chair : K < 0.65f ? EDHProp::Shelf : EDHProp::AmmoCrate;
+		case EUse::Weapons:  return K < 0.4f ? EDHProp::AmmoCrate : K < 0.75f ? EDHProp::Shelf : EDHProp::Workbench;
+		case EUse::Military: return K < 0.4f ? EDHProp::Bed : K < 0.75f ? EDHProp::AmmoCrate : EDHProp::Chest;
+		default:             return K < 0.3f ? EDHProp::Box : K < 0.5f ? EDHProp::PalletPile : K < 0.75f ? EDHProp::Shelf : EDHProp::Chair;
+		}
+	};
+	// containers that stand against a wall
+	auto WallLoot = [&](int32 L) -> EDHContainer
+	{
+		switch (B.Use)
+		{
+		case EUse::Food:     return EDHContainer::Shelf;
+		case EUse::Medical:  return EDHContainer::Medical;
+		case EUse::Police:   return EDHContainer::Locker;
+		case EUse::Weapons:  return EDHContainer::GunRack;
+		case EUse::Military: return L == 0 ? EDHContainer::GunRack : EDHContainer::Military;
+		default:             return EDHContainer::Crate;
+		}
+	};
+	const int32 Cells = B.NX * B.NY;
+	for (int32 L = 0; L < S; ++L)
+	{
+		TArray<int32> Order;
+		for (int32 n = 0; n < Spots.Num(); ++n)
+		{
+			if (Spots[n].L == L)
+			{
+				Order.Add(n);
+			}
+		}
+		for (int32 n = Order.Num() - 1; n > 0; --n)
+		{
+			Order.Swap(n, Rng.RandRange(0, n));
+		}
+		const float FloorZ = L == 0 ? 2.f : L * HS;
+		const bool bWallLoot = B.Use == EUse::Food || B.Use == EUse::Medical || B.Use == EUse::Police || B.Use == EUse::Weapons || B.Use == EUse::Military;
+		int32 NumLoot = bWallLoot ? (B.Use == EUse::Weapons ? 3 : 2) : 0;
+		int32 NumProps = FMath::Max(1, Cells / 4);
+		for (int32 n : Order)
+		{
+			const FSpot& Sp = Spots[n];
+			const int32 CellKey = L * 1000 + Sp.Cell;
+			if (Used.Contains(CellKey) || (NumLoot <= 0 && NumProps <= 0))
+			{
+				continue;
+			}
+			Used.Add(CellKey);
+			const FVector Wall = W(Sp.Pos.X, Sp.Pos.Y, FloorZ);
+			const FVector In = R.RotateVector(FVector(Sp.In.X, Sp.In.Y, 0.f));
+			if (NumLoot > 0)
+			{
+				--NumLoot;
+				const EDHContainer Kind = WallLoot(L);
+				const float Depth = Kind == EDHContainer::Shelf ? 50.f : Kind == EDHContainer::Locker ? 50.f : Kind == EDHContainer::GunRack ? 40.f : 70.f;
+				AddLoot(Wall + In * (Depth * 0.5f + 20.f), Sp.Yaw, Kind);
+				continue;
+			}
+			--NumProps;
+			const EDHProp Prop = PickProp();
+			AddProp(Prop, Wall + In * (PropSize(Prop).X * 0.5f + 16.f), Sp.Yaw);
+		}
+		// loot is scattered over the free floor once physics knows the building
+		if (bStairs)
+		{
+			InteriorFloors.Add({ FTransform(R, W((X0 + M + X1) * 0.5f, 0.f, FloorZ)), FVector2D((X1 - X0 - M) * 0.5f, Y1), B.LootPerStorey, (uint8)B.Use });
+			if (B.NY >= 4 && Rng.FRand() < 0.5f)
+			{
+				InteriorFloors.Add({ FTransform(R, W(X0 + M * 0.5f, (Y0 + CA) * 0.5f, FloorZ)), FVector2D(M * 0.5f, (CA - Y0) * 0.5f), 1, (uint8)B.Use });
+			}
+		}
+		else
+		{
+			InteriorFloors.Add({ FTransform(R, W(0.f, 0.f, FloorZ)), FVector2D(X1, Y1), B.LootPerStorey, (uint8)B.Use });
+		}
+	}
+	// a cache on some high roofs
+	if (B.bRoofAccess && S >= 3 && Rng.FRand() < 0.4f)
+	{
+		AddLoot(W((X0 + M + X1) * 0.5f, Y0 + M * 0.5f, S * HS), B.Yaw, Rng.FRand() < 0.5f ? EDHContainer::Military : EDHContainer::Crate);
+	}
+
+	const FVector Size(B.NX * M, B.NY * M, S * HS);
+	AddMapShape(G, FVector2D(Size.X, Size.Y), B.Yaw, B.MapKind);
+	WalkIns.Add({ FTransform(R, G), Size });
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -551,7 +1147,13 @@ void ADHCityGenerator::AssignDistricts()
 	TArray<int32> None;
 	Set(Take(Ring1, None), EDistrict::Park);           // a city park next to downtown
 	Set(Take(Ring2, Outer), EDistrict::Hospital);
+	Set(Take(Ring2, Outer), EDistrict::Police);
+	Set(Take(Ring2, Outer), EDistrict::Shops);
 	Set(Take(Outer, Ring2), EDistrict::GasStation);
+	if (Rng.FRand() < 0.6f)
+	{
+		Set(Take(Outer, Ring2), EDistrict::Shops);
+	}
 	// one edge of the city is the industrial zone
 	const int32 Side = Rng.RandRange(0, 3);
 	for (int32 i = Outer.Num() - 1; i >= 0; --i)
@@ -595,26 +1197,39 @@ void ADHCityGenerator::BuildMilitary(const FVector& C)
 			AddProp(EDHProp::JerseyBarrier, C + Dir * (R + 330.f) + Right * (s * 520.f), Yaw);
 		}
 	}
+	// four barracks with their gear inside
 	for (int32 t = 0; t < 4; ++t)
 	{
 		const FVector Off((t % 2 ? 1.f : -1.f) * 800.f, (t / 2 ? 1.f : -1.f) * 800.f, 0.f);
-		AddBox(MilitaryISM, C + Off + FVector(0, 0, 170.f), FVector(500.f, 350.f, 300.f), 0.f);
-		AddBox(MilitaryISM, C + Off + FVector(0, 0, 330.f), FVector(540.f, 390.f, 20.f), 0.f); // tent roof overhang
-		AddLoot(C + Off + FVector(0.f, 320.f, 20.f), 0.f, EDHContainer::Military);
-		AddProp(EDHProp::PlasticBarrel, C + Off + FVector(t % 2 ? 300.f : -300.f, -240.f, 20.f), Rng.FRandRange(0.f, 360.f));
+		FWalkIn Barracks;
+		Barracks.Center = C + Off + FVector(0.f, 0.f, 20.f);
+		Barracks.Yaw = t % 2 ? 180.f : 0.f;
+		Barracks.NX = 2;
+		Barracks.NY = 2;
+		Barracks.Style = EStyle::Metal;
+		Barracks.Use = EUse::Military;
+		Barracks.MapKind = MapMilitary;
+		Barracks.WindowChance = 0.3f;
+		Barracks.LootPerStorey = 1;
+		AddWalkIn(Barracks);
+		AddProp(EDHProp::PlasticBarrel, C + Off + FVector(t % 2 ? 420.f : -420.f, -240.f, 20.f), Rng.FRandRange(0.f, 360.f));
 	}
-	// watchtower: pillar, platform with railing, roof on posts
-	AddBox(MilitaryISM, C + FVector(0, 0, 400.f), FVector(250.f, 250.f, 800.f));
-	AddBox(MetalISM, C + FVector(0, 0, 815.f), FVector(420.f, 420.f, 30.f));
-	for (int32 k = 0; k < 4; ++k)
-	{
-		const FVector D = FRotator(0.f, k * 90.f, 0.f).Vector();
-		AddBox(MetalISM, C + D * 200.f + FVector(0, 0, 880.f), FVector(20.f, 420.f, 100.f), k * 90.f);
-		AddBox(MetalISM, C + FRotator(0.f, k * 90.f + 45.f, 0.f).Vector() * 270.f + FVector(0, 0, 960.f), FVector(14.f, 14.f, 260.f));
-	}
-	AddBox(MilitaryISM, C + FVector(0, 0, 1100.f), FVector(460.f, 460.f, 24.f));
-	AddLoot(C + FVector(300.f, 0.f, 20.f), 0.f, EDHContainer::Military);
-	AddLoot(C + FVector(-300.f, 0.f, 20.f), 0.f, EDHContainer::Medical);
+	// watchtower: three storeys and a roof to shoot from
+	FWalkIn Tower;
+	Tower.Center = C + FVector(0.f, 0.f, 20.f);
+	Tower.Yaw = 90.f * Rng.RandRange(0, 3);
+	Tower.NX = 2;
+	Tower.NY = 3;
+	Tower.Storeys = 3;
+	Tower.Style = EStyle::Metal;
+	Tower.Use = EUse::Military;
+	Tower.MapKind = MapMilitary;
+	Tower.WindowChance = 0.7f;
+	Tower.bRoofAccess = true;
+	Tower.LootPerStorey = 1;
+	AddWalkIn(Tower);
+	AddLoot(C + FVector(650.f, 0.f, 20.f), 0.f, EDHContainer::Military);
+	AddLoot(C + FVector(-650.f, 0.f, 20.f), 0.f, EDHContainer::Medical);
 	// armory workbench next to the watchtower
 	WorkbenchSpots.Add(FTransform(FRotator::ZeroRotator, C + FVector(0.f, -650.f, 20.f)));
 	// barracks containers with crates at their doors
@@ -624,10 +1239,10 @@ void ADHCityGenerator::BuildMilitary(const FVector& C)
 		AddLoot(C + FVector(s * 1030.f, 120.f, 20.f), 90.f, EDHContainer::Military);
 	}
 	// flag, antenna, water tank, ammunition and pallets
-	AddProp(EDHProp::FlagStand, C + FVector(450.f, -300.f, 20.f), 0.f);
-	AddBox(MetalISM, C + FVector(450.f, -300.f, 380.f), FVector(10.f, 10.f, 700.f));
-	AddBox(MilitaryISM, C + FVector(450.f, -255.f, 640.f), FVector(4.f, 90.f, 120.f));
-	AddProp(EDHProp::Antenna, C + FVector(-450.f, -300.f, 20.f), 0.f);
+	AddProp(EDHProp::FlagStand, C + FVector(450.f, -1350.f, 20.f), 0.f);
+	AddBox(MetalISM, C + FVector(450.f, -1350.f, 380.f), FVector(10.f, 10.f, 700.f));
+	AddBox(MilitaryISM, C + FVector(450.f, -1305.f, 640.f), FVector(4.f, 90.f, 120.f));
+	AddProp(EDHProp::Antenna, C + FVector(-450.f, -1350.f, 20.f), 0.f);
 	AddProp(EDHProp::WaterTank, C + FVector(-1350.f, 1350.f, 20.f), 0.f);
 	AddProp(EDHProp::BigBox, C + FVector(1350.f, 1300.f, 20.f), 0.f);
 	AddProp(EDHProp::BigBox, C + FVector(1350.f, 1440.f, 20.f), 0.f);
@@ -663,33 +1278,26 @@ void ADHCityGenerator::BuildDowntown(float MinX, float MinY, float DistFromCente
 				AddLoot(LotCenter, Rng.FRandRange(0.f, 360.f), EDHContainer::Crate);
 				continue;
 			}
-			// tower: taller towards the center, alley margin to the next lot
-			const float Margin = Rng.FRandRange(220.f, 380.f);
-			const FVector Size(LotSize - Margin * 2.f, LotSize - Margin * 2.f, Rng.FRandRange(1400.f, 2400.f) + (1.f - DistFromCenter) * Rng.FRandRange(0.f, 3500.f));
-			UInstancedStaticMeshComponent* Target = Roll < 0.45f ? BuildingISM_A : (Roll < 0.75f ? BuildingISM_B : BuildingISM_C);
-			const int32 NumLoot = Rng.RandRange(1, 2);
-			if (BuildingModels.Num() > 0)
-			{
-				UStaticMesh* Model = BuildingModels[Rng.RandRange(0, BuildingModels.Num() - 1)];
-				AddFitted(Model, LotCenter, Size, Rng.RandRange(0, 3) * 90.f);
-				for (int32 n = 0; n < NumLoot; ++n)
-				{
-					const int32 Side = Rng.RandRange(0, 3);
-					const FVector Dir = FRotator(0.f, Side * 90.f, 0.f).Vector();
-					const FVector Right = FRotator(0.f, Side * 90.f + 90.f, 0.f).Vector();
-					const float K = Rng.FRand();
-					AddLoot(LotCenter + Dir * (Size.X * 0.5f + 90.f) + Right * Rng.FRandRange(-Size.X * 0.35f, Size.X * 0.35f), Side * 90.f,
-						K < 0.12f ? EDHContainer::Medical : (K < 0.35f ? EDHContainer::Dumpster : EDHContainer::Crate));
-				}
-			}
-			else
-			{
-				AddBoxBuilding(LotCenter, Size, 0.f, Target, NumLoot);
-			}
-			// collapsed corner / rubble pile on some buildings
+			// walk-in tower: taller towards the center, an alley to the next lot, stairs up to the roof
+			FWalkIn T;
+			T.Center = LotCenter;
+			T.Yaw = 90.f * Rng.RandRange(0, 3);
+			T.NX = Rng.RandRange(4, 5);
+			T.NY = Rng.RandRange(4, 5);
+			T.Storeys = Rng.RandRange(3, 4) + FMath::RoundToInt((1.f - DistFromCenter) * Rng.FRandRange(0.f, 3.f));
+			T.Style = Roll < 0.55f ? EStyle::Stone : (Roll < 0.85f ? EStyle::Metal : EStyle::Wood);
+			const float U = Rng.FRand();
+			T.Use = U < 0.5f ? EUse::Office : (U < 0.78f ? EUse::Home : (U < 0.9f ? EUse::Food : EUse::Medical));
+			T.MapKind = MapBuilding;
+			T.WindowChance = 0.65f;
+			T.bRoofAccess = true;
+			T.LootPerStorey = 2;
+			AddWalkIn(T);
+			// rubble pile beside some buildings
 			if (Rng.FRand() < 0.25f)
 			{
-				AddBox(DebrisISM, LotCenter + FVector(Size.X * 0.5f + 120.f, Rng.FRandRange(-300.f, 300.f), 40.f), FVector(240.f, 400.f, 120.f), Rng.FRandRange(0.f, 40.f));
+				const float Edge = FMath::Max(T.NX, T.NY) * Module * 0.5f;
+				AddBox(DebrisISM, LotCenter + FVector(Edge + 120.f, Rng.FRandRange(-300.f, 300.f), 20.f), FVector(160.f, 400.f, 100.f), Rng.FRandRange(0.f, 40.f));
 			}
 		}
 	}
@@ -722,9 +1330,18 @@ void ADHCityGenerator::BuildResidential(const FVector& C)
 		}
 		else
 		{
-			const FVector Size(Rng.FRandRange(1400.f, 1700.f), Rng.FRandRange(1100.f, 1500.f), Rng.FRandRange(600.f, 1100.f));
-			HouseLen = Size.X;
-			AddBoxBuilding(Local(C, Yaw, End * (HalfB - Inset - Size.X * 0.5f), SY), Size, Yaw, Rng.RandBool() ? BuildingISM_A : BuildingISM_C, Rng.RandRange(1, 2));
+			FWalkIn House;
+			House.NX = 4;
+			House.NY = Rng.RandRange(3, 4);
+			HouseLen = House.NX * Module;
+			House.Center = Local(C, Yaw, End * (HalfB - Inset - HouseLen * 0.5f), SY);
+			House.Yaw = Yaw;
+			House.Storeys = Rng.RandRange(1, 2);
+			House.Style = Rng.RandBool() ? EStyle::Wood : EStyle::Stone;
+			House.Use = EUse::Home;
+			House.MapKind = MapHouse;
+			House.LootPerStorey = 2;
+			AddWalkIn(House);
 		}
 
 		// the yard
@@ -757,9 +1374,17 @@ void ADHCityGenerator::BuildResidential(const FVector& C)
 		// far end: a shed or junk
 		if (Rng.FRand() < 0.4f)
 		{
-			const FVector Shed = Local(C, Yaw, YardX(-0.75f), SY - Outward * 300.f);
-			AddBox(BuildingISM_A, Shed + FVector(0.f, 0.f, 130.f), FVector(300.f, 260.f, 260.f), Yaw);
-			AddLoot(Shed + FRotator(0.f, Yaw, 0.f).RotateVector(FVector(0.f, Outward * 210.f, 0.f)), Yaw, EDHContainer::Crate);
+			FWalkIn Shed;
+			Shed.Center = Local(C, Yaw, YardX(-0.75f), SY - Outward * 300.f);
+			Shed.Yaw = Yaw;
+			Shed.NX = 1;
+			Shed.NY = 1;
+			Shed.Style = EStyle::Wood;
+			Shed.MapKind = MapHouse;
+			Shed.WindowChance = 0.2f;
+			Shed.DoorSides = Outward > 0.f ? 8 : 4;
+			Shed.LootPerStorey = 1;
+			AddWalkIn(Shed);
 		}
 		else
 		{
@@ -792,15 +1417,20 @@ void ADHCityGenerator::BuildIndustrial(const FVector& C)
 {
 	const float Yaw = 90.f * Rng.RandRange(0, 3);
 	auto P = [&](float X, float Y, float Z = 20.f) { return Local(C, Yaw, X, Y, Z); };
-	// warehouse at the back
-	if (UStaticMesh* const* WH = PropModels.Find(EDHProp::Warehouse))
-	{
-		AddFitted(*WH, P(-550.f, 900.f), FVector(2500.f, 1450.f, 0.f), Yaw);
-	}
-	else
-	{
-		AddBoxBuilding(P(-550.f, 900.f), FVector(2500.f, 1400.f, 900.f), Yaw, BuildingISM_B, 0);
-	}
+	// walk-in warehouse at the back, an office floor over part of it and stairs to the roof
+	FWalkIn Hall;
+	Hall.Center = P(-550.f, 900.f);
+	Hall.Yaw = Yaw;
+	Hall.NX = 7;
+	Hall.NY = 4;
+	Hall.Storeys = Rng.RandRange(1, 2);
+	Hall.Style = EStyle::Metal;
+	Hall.Use = EUse::General;
+	Hall.MapKind = MapIndustrial;
+	Hall.WindowChance = 0.3f;
+	Hall.bRoofAccess = true;
+	Hall.LootPerStorey = 3;
+	AddWalkIn(Hall);
 	AddLoot(P(-1250.f, 60.f), Yaw, EDHContainer::Crate);
 	AddLoot(P(200.f, 60.f), Yaw, Rng.FRand() < 0.15f ? EDHContainer::Military : EDHContainer::Crate);
 	AddLoot(P(1500.f, 1650.f), Yaw + 90.f, EDHContainer::Dumpster);
@@ -848,30 +1478,23 @@ void ADHCityGenerator::BuildConstruction(const FVector& C)
 	auto P = [&](float X, float Y, float Z = 20.f) { return Local(C, Yaw, X, Y, Z); };
 	// unfinished concrete frame: slabs on pillars, the top storey only half poured
 	const FVector Frame(-700.f, 500.f, 0.f);
-	const FVector2D FrameSize(1800.f, 1500.f);
-	const int32 Storeys = Rng.RandRange(2, 4);
-	AddBox(ConcreteISM, P(Frame.X, Frame.Y, 35.f), FVector(FrameSize.X, FrameSize.Y, 30.f), Yaw);
-	AddMapShape(P(Frame.X, Frame.Y), FrameSize, Yaw, MapFrame);
-	for (int32 f = 1; f <= Storeys; ++f)
+	const FVector2D FrameSize(1750.f, 1400.f);
+	FWalkIn Shell;
+	Shell.Center = P(Frame.X, Frame.Y);
+	Shell.Yaw = Yaw;
+	Shell.NX = 5;
+	Shell.NY = 4;
+	Shell.Storeys = Rng.RandRange(2, 4);
+	Shell.Style = EStyle::Bare;
+	Shell.MapKind = MapFrame;
+	Shell.bShell = true;
+	Shell.bRoofAccess = true;
+	Shell.LootPerStorey = 1;
+	AddWalkIn(Shell);
+	// rebar sticking out of the top
+	for (int32 r = 0; r < 4; ++r)
 	{
-		const bool bTop = f == Storeys;
-		const float W = bTop ? FrameSize.X * 0.5f : FrameSize.X;
-		AddBox(ConcreteISM, P(Frame.X - (FrameSize.X - W) * 0.5f, Frame.Y, 20.f + f * 380.f), FVector(W, FrameSize.Y, 30.f), Yaw);
-	}
-	for (int32 ix = 0; ix < 3; ++ix)
-	{
-		for (int32 iy = 0; iy < 3; ++iy)
-		{
-			const float X = Frame.X + (ix - 1) * (FrameSize.X * 0.5f - 40.f);
-			const float Y = Frame.Y + (iy - 1) * (FrameSize.Y * 0.5f - 40.f);
-			const float H = (ix == 2 ? Storeys - 1 : Storeys) * 380.f;
-			AddBox(ConcreteISM, P(X, Y, 20.f + H * 0.5f), FVector(50.f, 50.f, H), Yaw);
-			if (ix == 2 && Rng.FRand() < 0.6f)
-			{
-				// rebar sticking out of the unfinished pillars
-				AddBox(MetalISM, P(X, Y, 20.f + H + 60.f), FVector(8.f, 8.f, 120.f), Yaw);
-			}
-		}
+		AddBox(MetalISM, P(Frame.X + Rng.FRandRange(-800.f, 800.f), Frame.Y + Rng.FRandRange(-650.f, 650.f), 20.f + Shell.Storeys * Storey + 60.f), FVector(8.f, 8.f, 120.f), Yaw);
 	}
 	// scaffolding along the front, two levels
 	for (int32 i = 0; i < 5; ++i)
@@ -918,7 +1541,6 @@ void ADHCityGenerator::BuildConstruction(const FVector& C)
 		}
 	}
 	AddLoot(P(-1300.f, -500.f), Yaw, EDHContainer::Crate);
-	AddLoot(P(Frame.X, Frame.Y, 50.f), Yaw, EDHContainer::Crate);
 	AddLoot(P(900.f, 150.f), Yaw, EDHContainer::Crate);
 	AddLoot(P(-1650.f, -1650.f), Yaw, EDHContainer::Dumpster);
 	if (Rng.FRand() < 0.5f)
@@ -942,10 +1564,19 @@ void ADHCityGenerator::BuildPark(const FVector& C)
 		{
 			// kiosk towards the outer corner of this lawn, its counter facing the park center
 			const FVector Kiosk(Quad.X + (k % 2 ? 1.f : -1.f) * Lawn * 0.25f, Quad.Y + (k / 2 ? 1.f : -1.f) * Lawn * 0.25f, 24.f);
-			AddBox(BuildingISM_C, Kiosk + FVector(0.f, 0.f, 140.f), FVector(300.f, 300.f, 280.f));
-			AddBox(RedISM, Kiosk + FVector(0.f, 0.f, 290.f), FVector(360.f, 360.f, 20.f));
 			const FVector ToCenter = FVector(C.X - Kiosk.X, C.Y - Kiosk.Y, 0.f).GetSafeNormal();
-			AddLoot(Kiosk + ToCenter * 260.f, ToCenter.Rotation().Yaw, Rng.FRand() < 0.4f ? EDHContainer::Medical : EDHContainer::Crate);
+			FWalkIn Hut;
+			Hut.Center = Kiosk;
+			Hut.Yaw = FMath::RoundToFloat(ToCenter.Rotation().Yaw / 90.f) * 90.f;
+			Hut.NX = 1;
+			Hut.NY = 1;
+			Hut.Style = EStyle::Wood;
+			Hut.Use = Rng.FRand() < 0.4f ? EUse::Medical : EUse::Food;
+			Hut.WindowChance = 0.6f;
+			Hut.DoorSides = 2;   // +X faces the park center
+			Hut.LootPerStorey = 1;
+			AddWalkIn(Hut);
+			AddBox(RedISM, Kiosk + FVector(0.f, 0.f, Storey + 14.f), FVector(420.f, 420.f, 20.f));
 			Trees.Add(Kiosk);   // keeps the trees clear of it
 		}
 		const int32 NumTrees = Rng.RandRange(3, 4);
@@ -989,16 +1620,29 @@ void ADHCityGenerator::BuildHospital(const FVector& C)
 {
 	const float Yaw = 90.f * Rng.RandRange(0, 3);
 	auto P = [&](float X, float Y, float Z = 20.f) { return Local(C, Yaw, X, Y, Z); };
-	AddBoxBuilding(P(0.f, 650.f), FVector(3200.f, 1700.f, 1500.f), Yaw, HospitalISM, 0);
+	// three storeys of wards, the front (-Y) with the entrance, stairs up to the roof
+	FWalkIn Wards;
+	Wards.Center = P(0.f, 650.f);
+	Wards.Yaw = Yaw;
+	Wards.NX = 9;
+	Wards.NY = 5;
+	Wards.Storeys = 3;
+	Wards.Style = EStyle::Stone;
+	Wards.Use = EUse::Medical;
+	Wards.MapKind = MapHospital;
+	Wards.WindowChance = 0.6f;
+	Wards.bRoofAccess = true;
+	Wards.LootPerStorey = 3;
+	Wards.DoorSides = 4 | 1 | 2;
+	AddWalkIn(Wards);
+	const float Front = 650.f - 2.5f * Module;
 	// red cross on the front, entrance canopy
-	AddBox(RedISM, P(0.f, -206.f, 1150.f), FVector(320.f, 10.f, 100.f), Yaw);
-	AddBox(RedISM, P(0.f, -206.f, 1150.f), FVector(100.f, 10.f, 320.f), Yaw);
-	AddBox(ConcreteISM, P(0.f, -420.f, 400.f), FVector(1000.f, 440.f, 30.f), Yaw);
-	AddBox(MetalISM, P(-450.f, -600.f, 210.f), FVector(30.f, 30.f, 380.f), Yaw);
-	AddBox(MetalISM, P(450.f, -600.f, 210.f), FVector(30.f, 30.f, 380.f), Yaw);
-	AddLoot(P(-300.f, -380.f), Yaw, EDHContainer::Medical);
-	AddLoot(P(300.f, -380.f), Yaw, EDHContainer::Medical);
-	AddLoot(P(1200.f, -400.f), Yaw, EDHContainer::Medical);
+	AddBox(RedISM, P(0.f, Front - 20.f, 20.f + Storey * 2.5f), FVector(320.f, 10.f, 100.f), Yaw);
+	AddBox(RedISM, P(0.f, Front - 20.f, 20.f + Storey * 2.5f), FVector(100.f, 10.f, 320.f), Yaw);
+	AddBox(ConcreteISM, P(0.f, Front - 220.f, 20.f + Storey + 15.f), FVector(1000.f, 440.f, 30.f), Yaw);
+	AddBox(MetalISM, P(-450.f, Front - 400.f, 20.f + Storey * 0.5f), FVector(30.f, 30.f, Storey), Yaw);
+	AddBox(MetalISM, P(450.f, Front - 400.f, 20.f + Storey * 0.5f), FVector(30.f, 30.f, Storey), Yaw);
+	AddLoot(P(1200.f, Front - 200.f), Yaw, EDHContainer::Medical);
 	// ambulances
 	AddCar(P(-1150.f, -850.f, 90.f), Yaw + 90.f + Rng.FRandRange(-15.f, 15.f));
 	AddCar(P(1300.f, -700.f, 90.f), Yaw + Rng.FRandRange(-30.f, 30.f), 0.f, Rng.FRand() < 0.3f);
@@ -1038,12 +1682,18 @@ void ADHCityGenerator::BuildGasStation(const FVector& C)
 			AddCar(P(X + 250.f, -1150.f + Rng.FRandRange(-60.f, 60.f), 90.f), Yaw + 90.f + Rng.FRandRange(-6.f, 6.f));
 		}
 	}
-	// the shop with an awning
-	AddBox(BuildingISM_C, P(0.f, 1000.f, 245.f), FVector(1600.f, 900.f, 450.f), Yaw);
-	AddBox(WindowISM, P(0.f, 548.f, 220.f), FVector(1300.f, 4.f, 200.f), Yaw);
-	AddBox(RedISM, P(0.f, 450.f, 390.f), FVector(1600.f, 200.f, 20.f), Yaw);
-	AddLoot(P(-500.f, 420.f), Yaw, EDHContainer::Crate);
-	AddLoot(P(500.f, 420.f), Yaw, Rng.FRand() < 0.35f ? EDHContainer::Medical : EDHContainer::Crate);
+	// the shop with an awning, the door towards the pumps
+	FWalkIn Shop;
+	Shop.Center = P(0.f, 1000.f);
+	Shop.Yaw = Yaw;
+	Shop.NX = 4;
+	Shop.NY = 3;
+	Shop.Style = EStyle::Metal;
+	Shop.Use = EUse::Food;
+	Shop.DoorSides = 4;
+	Shop.LootPerStorey = 2;
+	AddWalkIn(Shop);
+	AddBox(RedISM, P(0.f, 1000.f - 1.5f * Module - 90.f, 20.f + Storey + 10.f), FVector(1500.f, 200.f, 20.f), Yaw);
 	AddLoot(P(1300.f, 1650.f), Yaw, EDHContainer::Dumpster);
 	// price sign at the corner
 	AddBox(MetalISM, P(1750.f, -1800.f, 470.f), FVector(40.f, 40.f, 900.f), Yaw);
@@ -1061,6 +1711,131 @@ void ADHCityGenerator::BuildGasStation(const FVector& C)
 	if (Rng.RandBool())
 	{
 		AddCar(P(-950.f, 1450.f, 90.f), Yaw + 90.f + Rng.FRandRange(-8.f, 8.f), 0.f, Rng.FRand() < 0.25f);
+	}
+}
+
+void ADHCityGenerator::BuildPolice(const FVector& C)
+{
+	const float Yaw = 90.f * Rng.RandRange(0, 3);
+	auto P = [&](float X, float Y, float Z = 20.f) { return Local(C, Yaw, X, Y, Z); };
+	// the station: two storeys of offices and lockers, the roof reachable
+	FWalkIn Station;
+	Station.Center = P(0.f, 600.f);
+	Station.Yaw = Yaw;
+	Station.NX = 6;
+	Station.NY = 4;
+	Station.Storeys = 2;
+	Station.Style = EStyle::Stone;
+	Station.Use = EUse::Police;
+	Station.WindowChance = 0.5f;
+	Station.bRoofAccess = true;
+	Station.LootPerStorey = 2;
+	Station.DoorSides = 4 | 8;
+	AddWalkIn(Station);
+	// garage for the patrol cars
+	FWalkIn Garage;
+	Garage.Center = P(-1400.f, -1200.f);
+	Garage.Yaw = Yaw;
+	Garage.NX = 3;
+	Garage.NY = 3;
+	Garage.Style = EStyle::Metal;
+	Garage.Use = EUse::Police;
+	Garage.WindowChance = 0.2f;
+	Garage.DoorSides = 2 | 8;
+	Garage.LootPerStorey = 1;
+	AddWalkIn(Garage);
+	// blue stripe over the entrance
+	AddBox(MetalISM, P(0.f, 600.f - 2.f * Module - 20.f, 20.f + Storey - 30.f), FVector(1200.f, 12.f, 50.f), Yaw);
+	// parking in front, some cars left in a hurry
+	for (int32 n = 0; n < 5; ++n)
+	{
+		if (Rng.FRand() < 0.7f)
+		{
+			AddCar(P(-400.f + n * 450.f, -1150.f + Rng.FRandRange(-40.f, 40.f), 90.f), Yaw + 90.f + Rng.FRandRange(-10.f, 10.f), 0.f, Rng.FRand() < 0.1f);
+		}
+	}
+	// a checkpoint across the front, open in the middle
+	for (int32 s = -1; s <= 1; s += 2)
+	{
+		for (int32 n = 0; n < 3; ++n)
+		{
+			AddProp(EDHProp::JerseyBarrier, P(s * (350.f + n * 250.f), -1800.f), Yaw + 90.f + Rng.FRandRange(-5.f, 5.f));
+		}
+		AddBox(MilitaryISM, P(s * 300.f, -400.f, 75.f), FVector(300.f, 110.f, 110.f), Yaw);
+	}
+	AddLoot(P(1700.f, 1700.f), Yaw, EDHContainer::Dumpster);
+	AddLoot(P(-150.f, -700.f), Yaw, EDHContainer::Crate);
+	if (Rng.FRand() < 0.35f)
+	{
+		WorkbenchSpots.Add(FTransform(FRotator(0.f, Yaw, 0.f), P(1600.f, -500.f)));
+	}
+}
+
+void ADHCityGenerator::BuildShops(const FVector& C)
+{
+	const float Yaw = 90.f * Rng.RandRange(0, 3);
+	auto P = [&](float X, float Y, float Z = 20.f) { return Local(C, Yaw, X, Y, Z); };
+	// supermarket at the back, the pharmacy beside it, both open towards the car park
+	FWalkIn Market;
+	Market.Center = P(-900.f, 1100.f);
+	Market.Yaw = Yaw;
+	Market.NX = 6;
+	Market.NY = 4;
+	Market.Style = EStyle::Metal;
+	Market.Use = EUse::Food;
+	Market.WindowChance = 0.25f;
+	Market.DoorSides = 4 | 1;
+	Market.LootPerStorey = 2;
+	AddWalkIn(Market);
+	AddBox(RedISM, P(-900.f, 1100.f - 2.f * Module - 80.f, 20.f + Storey + 10.f), FVector(2100.f, 180.f, 20.f), Yaw);
+	FWalkIn Pharmacy;
+	Pharmacy.Center = P(1000.f, 1300.f);
+	Pharmacy.Yaw = Yaw;
+	Pharmacy.NX = 3;
+	Pharmacy.NY = 3;
+	Pharmacy.Style = EStyle::Stone;
+	Pharmacy.Use = EUse::Medical;
+	Pharmacy.DoorSides = 4;
+	Pharmacy.LootPerStorey = 2;
+	AddWalkIn(Pharmacy);
+	AddBox(RedISM, P(1000.f, 1300.f - 1.5f * Module - 20.f, 20.f + Storey * 0.85f), FVector(60.f, 10.f, 180.f), Yaw);
+	AddBox(RedISM, P(1000.f, 1300.f - 1.5f * Module - 20.f, 20.f + Storey * 0.85f), FVector(180.f, 10.f, 60.f), Yaw);
+	// gun store at the front corner, two storeys, its door on the car park
+	FWalkIn Guns;
+	Guns.Center = P(1300.f, -1100.f);
+	Guns.Yaw = Yaw;
+	Guns.NX = 3;
+	Guns.NY = 3;
+	Guns.Storeys = 2;
+	Guns.Style = EStyle::Stone;
+	Guns.Use = EUse::Weapons;
+	Guns.WindowChance = 0.35f;
+	Guns.bRoofAccess = Rng.RandBool();
+	Guns.DoorSides = 1 | 8;
+	Guns.LootPerStorey = 1;
+	AddWalkIn(Guns);
+	AddBox(RedISM, P(1300.f - 1.5f * Module - 20.f, -1100.f, 20.f + Storey * 0.8f), FVector(10.f, 600.f, 70.f), Yaw);
+	// car park: painted bays, wrecks, trolleys of junk
+	for (int32 n = 0; n < 8; ++n)
+	{
+		const float X = -1800.f + n * 300.f;
+		AddBox(LineISM, P(X, -700.f, 21.f), FVector(12.f, 500.f, 1.f), Yaw);
+		AddBox(LineISM, P(X, -1400.f, 21.f), FVector(12.f, 500.f, 1.f), Yaw);
+		if (n < 7 && Rng.FRand() < 0.45f)
+		{
+			AddCar(P(X + 150.f, (Rng.RandBool() ? -700.f : -1400.f) + Rng.FRandRange(-30.f, 30.f), 90.f), Yaw + 90.f + Rng.FRandRange(-8.f, 8.f) + (Rng.RandBool() ? 180.f : 0.f));
+		}
+	}
+	for (int32 n = 0; n < 3; ++n)
+	{
+		AddProp(Rng.RandBool() ? EDHProp::Box : EDHProp::TrashCan, P(Rng.FRandRange(-1700.f, 300.f), Rng.FRandRange(-1900.f, -1700.f)), Rng.FRandRange(0.f, 360.f));
+	}
+	AddProp(EDHProp::Parasol, P(200.f, 150.f), 0.f);
+	AddLoot(P(-1900.f, 1950.f), Yaw, EDHContainer::Dumpster);
+	AddLoot(P(1900.f, 300.f), Yaw, EDHContainer::Dumpster);
+	if (Rng.FRand() < 0.5f)
+	{
+		WorkbenchSpots.Add(FTransform(FRotator(0.f, Yaw, 0.f), P(-200.f, 300.f)));
 	}
 }
 
@@ -1297,7 +2072,7 @@ void ADHCityGenerator::BuildGeometry()
 
 	UStaticMesh* Cube = DHAssets::Mesh(EDHShape::Cube);
 	for (UInstancedStaticMeshComponent* ISM : { GroundISM, RoadISM, PatchISM, LineISM, CrosswalkISM, SidewalkISM, GrassISM, BuildingISM_A, BuildingISM_B, BuildingISM_C, HospitalISM,
-		WindowISM, CarISM, DebrisISM, ConcreteISM, MilitaryISM, MetalISM, RedISM, LightISM, PropISM, RampISM })
+		WindowISM, CarISM, DebrisISM, ConcreteISM, MilitaryISM, MetalISM, RedISM, LightISM, PropISM, RampISM, SlabISM, StepISM, FloorISM })
 	{
 		ISM->SetStaticMesh(Cube);
 	}
@@ -1325,6 +2100,8 @@ void ADHCityGenerator::BuildGeometry()
 	DHAssets::Tint(TrunkISM,      FLinearColor(0.20f, 0.13f, 0.07f));
 	DHAssets::Tint(CrownISM,      FLinearColor(0.09f, 0.17f, 0.05f));
 	DHAssets::Tint(PropISM,       FLinearColor(0.35f, 0.31f, 0.26f));
+	DHAssets::Tint(StepISM,       FLinearColor(0.42f, 0.41f, 0.38f));
+	DHAssets::Tint(FloorISM,      FLinearColor(0.33f, 0.32f, 0.30f));
 
 	// Custom models from Project Settings > Dead Hour Assets (optional)
 	const UDHAssetSettings* Settings = UDHAssetSettings::Get();
@@ -1343,6 +2120,18 @@ void ADHCityGenerator::BuildGeometry()
 	{
 		if (UStaticMesh* Loaded = DHAssets::Load(Pair.Value)) PropModels.Add(Pair.Key, Loaded);
 	}
+	// wall, window, door, parapet and floor pieces of each building style (boxes where one is missing)
+	Styles.Reset();
+	Styles.SetNum(4);
+	for (int32 s = 0; s < FMath::Min(4, Settings->BuildingStyles.Num()); ++s)
+	{
+		const FDHBuildingStyle& St = Settings->BuildingStyles[s];
+		Styles[s].Pieces[(int32)EPiece::Wall] = DHAssets::Load(St.Wall);
+		Styles[s].Pieces[(int32)EPiece::Window] = DHAssets::Load(St.Window);
+		Styles[s].Pieces[(int32)EPiece::Door] = DHAssets::Load(St.Door);
+		Styles[s].Pieces[(int32)EPiece::ShortWall] = DHAssets::Load(St.ShortWall);
+		Styles[s].Floor = DHAssets::Load(St.Floor);
+	}
 	LoadKits();
 
 	Rng.Initialize(Seed);
@@ -1352,6 +2141,7 @@ void ADHCityGenerator::BuildGeometry()
 	BarrelSpots.Reset();
 	InteriorFloors.Reset();
 	HouseSpots.Reset();
+	WalkIns.Reset();
 	ClearSpots.Reset();
 	MapShapes.Reset();
 
@@ -1385,11 +2175,18 @@ void ADHCityGenerator::BuildGeometry()
 			case EDistrict::Park:         BuildPark(BlockCenter); break;
 			case EDistrict::Hospital:     BuildHospital(BlockCenter); break;
 			case EDistrict::GasStation:   BuildGasStation(BlockCenter); break;
+			case EDistrict::Police:       BuildPolice(BlockCenter); break;
+			case EDistrict::Shops:        BuildShops(BlockCenter); break;
 			}
 			BuildStreetFurniture(BlockCenter, District);
 		}
 	}
 	BuildStreets();
+	for (int32 i = 0; i < WalkIns.Num(); ++i)
+	{
+		UE_LOG(LogTemp, Verbose, TEXT("City: walk-in %d at %s, %.0f x %.0f x %.0f"), i, *WalkIns[i].Xform.GetLocation().ToString(), WalkIns[i].Size.X, WalkIns[i].Size.Y, WalkIns[i].Size.Z);
+	}
+	UE_LOG(LogTemp, Log, TEXT("City: %d walk-in buildings, %d custom meshes"), WalkIns.Num(), CustomISMs.Num());
 }
 
 void ADHCityGenerator::SpawnGameplayActors()
@@ -1468,11 +2265,22 @@ void ADHCityGenerator::SpawnInteriorLoot()
 			}
 			Placed.Add(Hit.ImpactPoint);
 			const float K = R.FRand();
-			const EDHContainer Kind = K < 0.22f ? EDHContainer::Medical : (K < 0.3f ? EDHContainer::Military : EDHContainer::Crate);
+			EDHContainer Kind = EDHContainer::Crate;
+			switch ((EUse)Floor.Use)
+			{
+			case EUse::Office:   Kind = K < 0.2f ? EDHContainer::Medical : EDHContainer::Crate; break;
+			case EUse::Home:     Kind = K < 0.25f ? EDHContainer::Medical : (K < 0.4f ? EDHContainer::Shelf : EDHContainer::Crate); break;
+			case EUse::Medical:  Kind = K < 0.7f ? EDHContainer::Medical : EDHContainer::Crate; break;
+			case EUse::Food:     Kind = K < 0.6f ? EDHContainer::Shelf : EDHContainer::Crate; break;
+			case EUse::Police:   Kind = K < 0.3f ? EDHContainer::Locker : (K < 0.45f ? EDHContainer::Medical : (K < 0.55f ? EDHContainer::Military : EDHContainer::Crate)); break;
+			case EUse::Weapons:  Kind = K < 0.35f ? EDHContainer::GunRack : (K < 0.5f ? EDHContainer::Military : EDHContainer::Crate); break;
+			case EUse::Military: Kind = K < 0.55f ? EDHContainer::Military : (K < 0.7f ? EDHContainer::Medical : EDHContainer::Crate); break;
+			default:             Kind = K < 0.22f ? EDHContainer::Medical : (K < 0.3f ? EDHContainer::Military : EDHContainer::Crate); break;
+			}
 			const float Yaw = Floor.Xform.Rotator().Yaw + 90.f * R.RandRange(0, 3);
 			ADHLootContainer::SpawnContainer(World, Kind, FTransform(FRotator(0.f, Yaw, 0.f), Hit.ImpactPoint + FVector(0.f, 0.f, LootHalfHeight(Kind) + 1.f)));
 			++Spawned;
 		}
 	}
-	UE_LOG(LogTemp, Log, TEXT("City: %d houses, %d floors, %d containers inside"), HouseSpots.Num(), InteriorFloors.Num(), Spawned);
+	UE_LOG(LogTemp, Log, TEXT("City: %d houses, %d walk-in buildings, %d floors, %d containers inside"), HouseSpots.Num(), WalkIns.Num(), InteriorFloors.Num(), Spawned);
 }
