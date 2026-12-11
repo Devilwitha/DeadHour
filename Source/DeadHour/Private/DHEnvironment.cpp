@@ -383,13 +383,12 @@ void ADHEnvironment::TickWeather(float DeltaSeconds, const ADHGameState* GS, con
 	{
 		Dome->SetWorldLocation(CameraLocation);
 		const float T = GS->TimeOfDay;
-		const float NightAmount = T >= 19.f || T < 5.f ? 1.f : T >= 18.f ? T - 18.f : T < 6.f ? 6.f - T : 0.f;
+		const float NightAmount = T >= 19.5f || T < 4.5f ? 1.f : T >= 18.f ? (T - 18.f) / 1.5f : T < 6.f ? (6.f - T) / 1.5f : 0.f;
 		const float Clear = 1.f - FMath::Clamp(GS->Cloud * 1.2f, 0.f, 1.f);
 		DomeMID->SetScalarParameterValue(TEXT("StarsMult"), NightAmount * Clear);
-		const bool bMoonUp = !(T >= 6.f && T < 18.f);
 		const FVector MoonDir = -Sun->GetForwardVector();
 		DomeMID->SetVectorParameterValue(TEXT("MoonVector"), FLinearColor(MoonDir.X, MoonDir.Y, MoonDir.Z, 0.f));
-		DomeMID->SetScalarParameterValue(TEXT("MoonOpacity"), bMoonUp ? FMath::Clamp(1.f - GS->Cloud * 1.1f, 0.f, 1.f) : 0.f);
+		DomeMID->SetScalarParameterValue(TEXT("MoonOpacity"), MoonFade * FMath::Clamp(1.f - GS->Cloud * 1.1f, 0.f, 1.f));
 		DomeMID->SetScalarParameterValue(TEXT("DirectionalLightIntensity"), Sun->Intensity);
 	}
 
@@ -419,35 +418,45 @@ void ADHEnvironment::Tick(float DeltaSeconds)
 			CameraLocation = PC->PlayerCameraManager->GetCameraLocation();
 		}
 	}
-	const bool bDay = T >= 6.f && T < 18.f;
+	// Twilight: after sunset the light lingers until 19:30, and it returns from 04:30, so day and night blend
+	// into each other instead of switching at 18:00 and 06:00.
+	const float Night = (T >= 6.f && T < 18.f) ? 0.f
+		: (T >= 18.f && T < 19.5f) ? FMath::SmoothStep(18.f, 19.5f, T)
+		: (T >= 4.5f && T < 6.f) ? 1.f - FMath::SmoothStep(4.5f, 6.f, T)
+		: 1.f;
+	const bool bDay = Night < 0.5f;
+	// the directional light is the sun from 04:30 to 19:30 (resting at the horizon while it is down), else the moon
+	const bool bSunLight = T >= 4.5f && T < 19.5f;
 
 	// Day: sun from horizon (6h) over zenith (12h) to horizon (18h). Night: a dim blue moon on the same arc.
-	const float Arc = bDay ? (T - 6.f) / 12.f : FMath::Fmod(T + 6.f, 24.f) / 12.f;
+	const float Arc = bSunLight ? FMath::Clamp((T - 6.f) / 12.f, 0.f, 1.f) : FMath::Fmod(T + 6.f, 24.f) / 12.f;
 	const float Pitch = -FMath::Sin(Arc * PI) * 75.f - 2.f;
 	const float Yaw = FMath::Lerp(-90.f, 90.f, Arc);
 	Sun->SetWorldRotation(FRotator(Pitch, Yaw, 0.f));
 
 	// Smooth intensity around dusk/dawn
-	const float SunUp = FMath::Clamp(FMath::Sin(Arc * PI) * 3.f, 0.f, 1.f);
-	if (bDay)
+	const float SunUp = bSunLight ? FMath::Clamp(FMath::Sin(Arc * PI) * 3.f, 0.f, 1.f) : 0.f;
+	if (bSunLight)
 	{
-		Sun->SetIntensity(FMath::Lerp(0.6f, 6.f, SunUp));
+		// the sun's warm glow fades out with the twilight
+		Sun->SetIntensity(FMath::Lerp(0.6f, 6.f, SunUp) * (1.f - Night));
 		Sun->SetLightColor(FLinearColor::LerpUsingHSV(FLinearColor(1.f, 0.55f, 0.3f), FLinearColor(1.f, 0.96f, 0.9f), SunUp));
-		SkyLight->SetIntensity(FMath::Lerp(0.3f, 1.f, SunUp));
-		// by day the eye adapts when you step into a building; nights stay dark
-		PostProcess->Settings.AutoExposureMinBrightness = FMath::Lerp(0.8f, 0.15f, SunUp);
-		Fog->SetFogDensity(0.02f);
-		Fog->SetFogInscatteringColor(FLinearColor(0.45f, 0.5f, 0.55f));
 	}
 	else
 	{
-		Sun->SetIntensity(0.25f);
+		// the moon rises out of nothing an hour after the twilight and sets an hour before it
+		MoonFade = T >= 12.f ? FMath::Clamp(T - 19.5f, 0.f, 1.f) : FMath::Clamp(4.5f - T, 0.f, 1.f);
+		Sun->SetIntensity(0.25f * MoonFade);
 		Sun->SetLightColor(FLinearColor(0.45f, 0.55f, 1.f));
-		SkyLight->SetIntensity(0.08f);
-		PostProcess->Settings.AutoExposureMinBrightness = 0.8f;
-		Fog->SetFogDensity(0.045f);
-		Fog->SetFogInscatteringColor(FLinearColor(0.02f, 0.03f, 0.05f));
 	}
+	if (bSunLight) MoonFade = 0.f;
+	SkyLight->SetIntensity(FMath::Lerp(FMath::Lerp(0.3f, 1.f, SunUp), 0.08f, Night));
+	// by day the eye adapts when you step into a building; nights stay dark
+	PostProcess->Settings.AutoExposureMinBrightness = FMath::Lerp(FMath::Lerp(0.8f, 0.15f, SunUp), 0.8f, Night);
+	Fog->SetFogDensity(FMath::Lerp(0.02f, 0.045f, Night));
+	// the air goes from day blue over a dusky violet to night
+	const FLinearColor DayAir(0.45f, 0.5f, 0.55f), DuskAir(0.22f, 0.16f, 0.18f), NightAir(0.02f, 0.03f, 0.05f);
+	Fog->SetFogInscatteringColor(Night < 0.5f ? FMath::Lerp(DayAir, DuskAir, Night * 2.f) : FMath::Lerp(DuskAir, NightAir, Night * 2.f - 1.f));
 
 	// weather: clouds dim the sun and grey the sky, rain and mist thicken the air
 	if (GS)
@@ -460,10 +469,10 @@ void ADHEnvironment::Tick(float DeltaSeconds)
 		if (bDay)
 		{
 			Sun->SetLightColor(FMath::Lerp(Sun->GetLightColor(), FLinearColor(0.75f, 0.8f, 0.88f), Overcast * 0.6f));
-			// rain clouds make a dark grey day, mist a pale one
+			// rain clouds make a dark grey day, mist a pale one (fading into the twilight's air)
 			FLinearColor Air = FMath::Lerp(FLinearColor(0.45f, 0.5f, 0.55f), FLinearColor(0.2f, 0.22f, 0.24f), Overcast);
 			Air = FMath::Lerp(Air, FLinearColor(0.36f, 0.38f, 0.4f), GS->Mist);
-			Fog->SetFogInscatteringColor(Air);
+			Fog->SetFogInscatteringColor(FMath::Lerp(Air, Fog->FogInscatteringLuminance, Night * 2.f));
 			// outside, the eye does not brighten a dark sky all the way up again (inside it still adapts)
 			PostProcess->Settings.AutoExposureMinBrightness = FMath::Max(PostProcess->Settings.AutoExposureMinBrightness, 0.55f * Overcast * (1.f - Indoor));
 			PostProcess->Settings.AutoExposureMinBrightness *= 1.f - 0.6f * Overcast * Indoor;

@@ -74,5 +74,7 @@ private:
 	float SkyRecaptureTimer = 0.f;
 	/** Night event look (fog, blood moon, toxic), faded in and out. */
 	float EventBlend = 0.f;
+	/** How far the moon has risen (0 while the sun lights the world). */
+	float MoonFade = 0.f;
 	EDHNightEvent ShownEvent = EDHNightEvent::None;
 };

@@ -164,7 +164,7 @@ Alle paar Minuten würfelt der Server neues Wetter, und es zieht innerhalb etwa 
 | **Sturm** | Starkregen, schräg im Wind, ziehende Nebelschwaden, Blitz und Donner (je näher der Einschlag, desto kürzer die Pause bis zum Knall). Windräder laufen auf Hochtouren |
 | **Nebel** | Vor allem morgens. Dichte Luft, du siehst die Zombies erst spät, sie dich aber auch |
 
-Unter Dächern regnet es nicht: Eine Tiefenaufnahme von oben zeigt den Regen-Materialien, wo etwas über den Tropfen ist. Auf dem Handy entfällt diese Aufnahme, dort hört der Regen unter einem Dach um dich herum auf. Drinnen klingen Regen und Wind gedämpft. Oben im HUD steht das aktuelle Wetter. Nachts zeigt der Himmel Sterne und den Mond, Wolken verdecken sie. Regen, Wolken, Sternenhimmel, Donner, Wind und Regengeräusch stammen aus EasySky V2.
+Unter Dächern regnet es nicht: Eine Tiefenaufnahme von oben zeigt den Regen-Materialien, wo etwas über den Tropfen ist. Auf dem Handy entfällt diese Aufnahme, dort hört der Regen unter einem Dach um dich herum auf. Drinnen klingen Regen und Wind gedämpft. Oben im HUD steht das aktuelle Wetter. Nach Sonnenuntergang hält sich das Licht bis 19:30 in einer Dämmerung, ab 04:30 kehrt es zurück. Nachts zeigt der Himmel Sterne und den Mond, der eine Stunde nach der Dämmerung aufgeht. Wolken verdecken beide. Regen, Wolken, Sternenhimmel, Donner, Wind und Regengeräusch stammen aus EasySky V2.
 
 ## Nacht-Events
 
