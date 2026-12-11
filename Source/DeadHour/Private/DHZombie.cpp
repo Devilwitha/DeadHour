@@ -17,6 +17,7 @@
 #include "DHSurvivalComponent.h"
 #include "DHThrowables.h"
 #include "DHAssetSettings.h"
+#include "DHEffects.h"
 
 #include "Animation/AnimMontage.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -1358,6 +1359,7 @@ void ADHZombie::OnRep_Dead()
 	{
 		return;
 	}
+	DHFX::Corpse(GetMesh(), IsBoss() ? 150.f : 75.f);
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	GetCharacterMovement()->DisableMovement();
 	if (BurnFX)
@@ -1830,11 +1832,6 @@ void ADHZombie::ShowSevered()
 		TMap<FName, UMaterialInterface*> Mats;
 		Mats.Add(Art->GoreZombieSkinSlot, SkinMat);
 		Mats.Add(Art->GoreZombieClothesSlot, ClothesMat);
-		UNiagaraSystem* Blood = DHAssets::Load(Art->GoreFX);
-		if (!Blood)
-		{
-			Blood = DHAssets::Load(Art->FleshImpactFX);
-		}
 		const FVector Push = SeverPush.IsZero() ? FVector(0.f, 0.f, 300.f) : FVector(SeverPush);
 		// throw the pieces first, from the pose the body has right now; each cut flies as one piece
 		for (int32 i = 0; i < (int32)EDHLimb::Num; ++i)
@@ -1854,11 +1851,11 @@ void ADHZombie::ShowSevered()
 			}
 			ADHGib::Spawn(GetMesh(), Pieces, GLimbs[i].Bone, GLimbs[i].Tip ? FName(GLimbs[i].Tip) : NAME_None, GLimbs[i].Radius, Mats,
 				Push + FMath::VRand() * 120.f);
-			if (Blood)
-			{
-				UNiagaraFunctionLibrary::SpawnSystemAttached(Blood, GetMesh(), GLimbs[i].Bone, FVector::ZeroVector, FRotator::ZeroRotator,
-					FVector(1.6f), EAttachLocation::SnapToTarget, true, ENCPoolMethod::None);
-			}
+			// the stump bleeds: a burst that follows it, tearing flesh and a splash on the ground
+			const FVector Stump = GetMesh()->GetBoneLocation(GLimbs[i].Bone);
+			DHFX::BloodBurstAttached(GetMesh(), GLimbs[i].Bone, 1.6f);
+			DHFX::PlayRandom(this, Art->GibSounds, Stump, 1800.f, 0.8f);
+			DHFX::BloodPool(this, Stump, 40.f);
 		}
 	}
 	ShownSevered = Severed;

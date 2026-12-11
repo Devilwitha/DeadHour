@@ -449,6 +449,27 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "NPC") FDHNPCVisual Deer;
 	UPROPERTY(Config, EditAnywhere, Category = "NPC") FDHNPCVisual Bandit;
 
+	// ---------- Blood and effects ----------
+	/** Blood spraying out of a hit body (a Cascade system; used instead of Flesh Impact FX when set). */
+	UPROPERTY(Config, EditAnywhere, Category = "Blood") TSoftObjectPtr<UParticleSystem> BloodHitFX;
+	/** Splatter put on the wall or floor behind a body hit, and drops below it (deferred decals, one picked at random). */
+	UPROPERTY(Config, EditAnywhere, Category = "Blood") TArray<TSoftObjectPtr<UMaterialInterface>> BloodSplatDecals;
+	/** Pools spreading under the dead and where a limb comes off. */
+	UPROPERTY(Config, EditAnywhere, Category = "Blood") TArray<TSoftObjectPtr<UMaterialInterface>> BloodPoolDecals;
+	/** Soot left on the ground by an explosion. */
+	UPROPERTY(Config, EditAnywhere, Category = "Blood") TSoftObjectPtr<UMaterialInterface> ScorchDecal;
+	/** A bullet going into a body, and the extra crack of a headshot (played for the shooter). */
+	UPROPERTY(Config, EditAnywhere, Category = "Blood") TSoftObjectPtr<USoundBase> FleshHitSound;
+	UPROPERTY(Config, EditAnywhere, Category = "Blood") TSoftObjectPtr<USoundBase> HeadshotSound;
+	/** A body hitting the ground, and flesh tearing when a limb comes off (one picked at random). */
+	UPROPERTY(Config, EditAnywhere, Category = "Blood") TArray<TSoftObjectPtr<USoundBase>> BodyFallSounds;
+	UPROPERTY(Config, EditAnywhere, Category = "Blood") TArray<TSoftObjectPtr<USoundBase>> GibSounds;
+	/** Survivors' steps (one picked at random per step). */
+	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TArray<TSoftObjectPtr<USoundBase>> FootstepSounds;
+	/** Spent cases landing after a shot, and shotgun shells. */
+	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TSoftObjectPtr<USoundBase> ShellSound;
+	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TSoftObjectPtr<USoundBase> ShotgunShellSound;
+
 	// ---------- helpers ----------
 	const FDHWeaponVisual* FindWeapon(EDHWeaponId Id) const;
 };

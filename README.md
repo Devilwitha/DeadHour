@@ -4,7 +4,7 @@
 
 Ein Unreal Engine 5 Survival-Shooter in C++:
 - **Gunplay wie CoD**: schnelles ADS, Hipfire-Bloom, Rückstoß mit teilweiser Erholung, Sprint-Out-Delay, Slide, Hitmarker (weiß / gelb = Kopf / rot = Kill), Headshot-Multiplikator, kurze Time-to-Kill.
-- **Zielen über Kimme und Korn**: First-Person-Arme mit Animationen für Sprint, Schuss, Nachladen und Ziehen. Aus der Hüfte liegt die Waffe waagerecht rechts unten wie in den meisten Shootern. Beim ADS liegt die Visierlinie der Waffe (oder der Optik) genau auf der Bildmitte. Red Dot und Prism zeigen ihren Leuchtpunkt, das Sniper-Scope ein Zielfernrohr mit Atem anhalten. Dazu Mündungsfeuer, Hülsenauswurf und Einschläge (Niagara).
+- **Zielen über Kimme und Korn**: First-Person-Arme mit Animationen für Sprint, Schuss, Nachladen und Ziehen. Aus der Hüfte liegt die Waffe waagerecht rechts unten wie in den meisten Shootern. Beim ADS liegt die Visierlinie der Waffe (oder der Optik) genau auf der Bildmitte. Red Dot und Prism zeigen ihren Leuchtpunkt, das Sniper-Scope ein Zielfernrohr mit Atem anhalten. Dazu Mündungsfeuer, Hülsenauswurf mit Klirren, Einschläge, Blutspritzer an Wänden und Blutlachen unter den Toten.
 - **Menüs**: Hauptmenü (Solo, Server hosten, Server beitreten, Einstellungen) und Pausemenü. In den Einstellungen findest du Steuerung, Ton, Grafik (Qualitätsstufe, 3D-Auflösung, Sichtweite, Schatten, Effekte, Bildrate) und die HUD-Größe.
 - **Android**: Touch-Steuerung wie in Handy-Shootern. Links ein Lauf-Stick, rechts wischst du zum Umsehen. Dazu kommen Feuer-Cluster, Item-Leiste, Auto-Sprint und Zielhilfe.
 - **Survival wie DayZ**: Hunger, Durst, Ausdauer, Blutung, Infektion, Inventar, durchsuchbare Container. Beim Tod lässt du alles in einem Rucksack fallen.
@@ -233,6 +233,12 @@ Auf den Straßen stehen Laternen (manche umgeknickt), Mülleimer, Stromkästen, 
 
 Zombies, die keinen Spieler sehen, greifen Hirsche, Banditen und Plünderer in ihrer Nähe an. Ein roter Pfeil um das Fadenkreuz zeigt, aus welcher Richtung du getroffen wurdest. Getötete Tiere, Banditen und Plünderer fallen als Ragdoll um.
 
+## Blut und Geräusche
+
+Ein Treffer in einen Körper spritzt Blut statt Funken. Hinter dem Getroffenen landet ein Spritzer auf der Wand oder dem Boden, oft tropft auch etwas vor seine Füße. Wer stirbt, schlägt hörbar auf, kurz darauf breitet sich unter ihm eine Blutlache aus (unter Bossen eine doppelt so große). Reißt ein Körperteil ab, schießt Blut aus dem Stumpf, es schmatzt, und darunter bleibt eine kleine Lache. Nahkampftreffer und der Geschützturm hinterlassen ebenfalls Blut. Splittergranaten schwärzen den Boden, ein explodierter Bloater hinterlässt eine Lache. Spritzer, Lachen und Brandflecken verblassen nach 45 bis 120 Sekunden. Auf dem Handy liegen höchstens 28 davon gleichzeitig, am PC 80, die ältesten verschwinden zuerst.
+
+Schritte hörst du bei dir und bei allen anderen Spielern: im Sprint laut und in schneller Folge, beim Gehen leiser, geduckt fast gar nicht. Nach jedem Schuss fallen Hülsen klirrend zu Boden, bei Schrotflinten die Patrone nach dem Repetieren. Ein Kopfschuss klingt für den Schützen mit einem eigenen Treffergeräusch.
+
 ## Steuerung
 
 | Aktion | PC | Gamepad |
@@ -443,6 +449,9 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Weapons | `Weapons` → `FP Hip Offset`, `FP Hip Rotation` | Feinkorrektur der Hüfthaltung für eine Waffe (wird zu den globalen Werten addiert) |
 | Weapons | `Weapons` → `Muzzle Flash FX`, `Shell Eject FX` (+ Sockets) | Niagara-Effekte für Mündungsfeuer und Hülsenauswurf |
 | Weapons | `Impact FX`, `Flesh Impact FX`, `Impact Sound` | Einschläge in Wände und in Körper |
+| Blood | `Blood Hit FX`, `Blood Splat Decals`, `Blood Pool Decals`, `Scorch Decal` | Blutspritzer bei Körpertreffern (Cascade, hat Vorrang vor `Flesh Impact FX`), Spritzer an Wand und Boden, Lachen unter Leichen und Stümpfen, Brandfleck nach Granaten |
+| Blood | `Flesh Hit Sound`, `Headshot Sound`, `Body Fall Sounds`, `Gib Sounds` | Treffer in Fleisch, Kopfschuss (nur für den Schützen), Aufprall einer Leiche, abgerissene Körperteile. Aus Listen wird zufällig gewählt |
+| Sounds | `Footstep Sounds`, `Shell Sound`, `Shotgun Shell Sound` | Schritte (zufällig aus der Liste), fallende Hülsen und Schrotpatronen |
 | UI | `Menu Music`, `Menu Click Sound` | Musik im Hauptmenü und Klick-Sound der Buttons |
 | Weapons | `Weapons` → Eintrag pro Waffe (Rifle, SMG, …) | Static oder Skeletal Mesh, Position in der Hand, `Muzzle Socket`, Schuss- und Nachlade-Sound |
 | Weapons | `Weapons` → `Gun Fire Anim` | Animation auf dem Skelett der Waffe bei jedem Schuss (Verschluss, Pumpe) |
@@ -514,6 +523,9 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Farm | Kleines und großes Beet, Sprinkler, je vier Stufen für Mais, Tomaten, Kartoffeln, Beeren | Player Farming System (`/Game/PlayerFarmingSystem`) |
 | Feuer | `M_DH_Fire` (zwei verschobene Lagen von `T_Fire_Tiled_D`, additiv) | angelegt von `Scripts/SetupAssets.py` in `/Game/DeadHour/FX` |
 | Stadtoberflächen | `M_DH_Surface` mit `MI_DH_Ground`, `Park`, `Asphalt`, `Patch`, `Sidewalk`, `Concrete`, `Brick`, `Plaster`, `Hospital`, `Facade`, `Military`, `PaintRed`, `Floor` aus Gras-, Erd-, Beton-, Putz-, Ziegel-, Fliesen- und Gehwegplatten-Texturen | Brushify, Procedural Building Generator, Prop Vehicle Pack; angelegt von `Scripts/SetupAssets.py` (Schritt 11) in `/Game/DeadHour/Surfaces`, die Texturen auf 1024 begrenzt |
+| Blut | `P_DH_BloodHit` (aus `P_blood_splash_02`), `M_DH_Decal` mit `MI_DH_BloodSplat`, `BloodSpray`, `BloodPool`, `Scorch` aus `T_DIS_Blood01`/`03` und `T_ExplosionDecal` | FPS Multiplayer Template 6, EnGore Dismemberment System; angelegt von `Scripts/SetupAssets.py` (Schritt 12) in `/Game/DeadHour/FX`. Das EnGore-Plugin bleibt aus, das Skript kopiert die zwei Blut-Masken aus dem installierten Plugin (Fab → *Install to Engine*), alle Masken auf 1024 begrenzt |
+| Blut-Sounds | `SC_BodyImpact_05`, `SC_HeadShot_Hit`, `SW_FoleyBody_Fall01`–`04`, `SW_FoleyFlesh_Gib01`–`06` | FPS Multiplayer Template 6 |
+| Schritte und Hülsen | `SW_Footstep_Generic01`–`12`, `SC_AK_Bullet_Case_01`, `SC_Shotgun_Bullet_Shell` | FPS Multiplayer Template 6 |
 | Stadt-Deko | Ladenschilder, Stoff-Vordächer, Kabel, Lüftungen, Fallrohr, Müll, Bretterwand, Dachgestell, Wellblechhütten (`SM_Slums_*`), Espe | Procedural Building Generator, von `Scripts/SetupAssets.py` nach `/Game/DeadHour/City` kopiert |
 | Umland | Berge `S_Arctic_01`–`04`, Felsen `S_Cliff_Large_02`, Büsche `S_GenericBush_*` / Wachturm `SM_Tower`, Skyline `SM_Background_Building_01`, `SM_BackgroungBuilding_03`/`04` / Lagerfeuer, Pappkartons, kleine Felsen | Brushify (nach `/Game/DeadHour/City` kopiert, die Texturen auf 1024 begrenzt) / FPS Multiplayer Template 6 / Survival Game Kit V2 |
 | Kisten-Modelle | `SM_LargeBox`, `SM_Box`, `SM_Chest_Closed`/`Open`, `SM_Cooler`, `SM_AmmoBox`, `SM_RPGBox_01`, `SM_Ammo_Box`, `SM_GrenadeBox1_01`, `SM_MegaBackpack_01`, `SM_G4Backpack_01`, `SM_TreasureBags02` | Survival Game Kit V2, FPS Multiplayer Template 6, Ammo and Bullets Pack (Granatenkiste nach `/Game/DeadHour/City` kopiert) |
@@ -521,6 +533,8 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Platzhalter | Holzbarrikade, Stachelfalle, Rucksack, Kofferraum, Regentonne (Fass), Elektrozaun | Formen aus der Engine, es gibt keine passenden Assets |
 
 Boden, Straßen, Gehwege, Parks und die Wände der Kastenhäuser tragen die Oberflächen aus `/Game/DeadHour/Surfaces`. Das Material projiziert seine Texturen in Weltkoordinaten (von oben auf Böden, von der Seite auf Wände), deshalb behalten auch gestreckte Würfel die echte Texturgröße. Eine zweite Textur wird über ein großes Rauschen eingemischt, eine Makro-Variation bricht sichtbare Wiederholungen. Welcher Stadtteil welche Oberfläche bekommt, steht unter `CitySurfaces` in `Config/DefaultGame.ini` (Teile ohne Eintrag behalten ihre einfarbige Tönung). `MaterialSwaps` tauscht das graue Prototyp-Gitter des FPS-Templates an Häusern, Türmen und der Skyline gegen Beton und Putz, die weißen Fassadenflächen der Skyline gegen Glas. Die Werte der Oberflächen (Kachelgröße, Mischung, Farbe, Rauheit) stehen in Schritt 11 von `Scripts/SetupAssets.py`. Ein erneuter Lauf übernimmt geänderte Werte in die bestehenden Instanzen.
+
+Blutspritzer, Lachen und Brandflecken sind Decals mit einem gemeinsamen Material `M_DH_Decal`. Es schneidet die Form aus einer Graustufen-Maske (`Cutoff`, `Sharpness`) und färbt sie (`Color`, `Roughness`, `Specular`). Die Werte pro Decal stehen in Schritt 12 von `Scripts/SetupAssets.py`, auch hier übernimmt ein erneuter Lauf Änderungen. Der Blutspritzer des Templates läuft in einer Schleife, das Spiel stoppt ihn nach einer Viertelsekunde (am Stumpf nach 1,2 Sekunden).
 
 Die Stadt zeichnet Gebäude, Requisiten und Hausteile als instanzierte Meshes. Deren Materialien brauchen dafür das Usage-Flag *Instanced Static Meshes*, das `Scripts/SetupAssets.py` in Schritt 2 für alle Modelle in `/Game/FPS/Environment/Meshes`, den Bauteilen und Möbeln des Survival Game Kit V2, dem Prop Vehicle Pack und den übrigen genutzten Ordnern setzt (Engine-Materialien bleiben unangetastet).
 
@@ -547,6 +561,7 @@ Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committ
 | `DHBarrel` | Explosive Fässer in der Stadt |
 | `DHZombie` | Zehn Zombie-Arten mit Spezialfähigkeiten, Steering-KI ohne Navmesh, zerstört Barrikaden, Loot-Drops, Zerlegen (Trefferzonen pro Körperteil, Umbau auf Rumpf und Teile) |
 | `DHNPC` | Hirsche, Hirschbullen, Banditen und Plünderer: Steering-KI ohne Navmesh, eigene Anim-Instanz (mischt Gangarten, Seitwärts-Laufen und Aktionen ohne Anim-Blueprint), Ragdoll, Beute |
+| `DHEffects` | Blut (Spritzer, Decals, Lachen unter Leichen), Brandflecken, zufällige Sounds aus Listen, Decal-Budget pro Plattform |
 | `DHGib` | Abgerissene Körperteile: eingefrorene Pose, eine Physik-Box, höchstens 24 gleichzeitig |
 | `DHHordeDirector` | Umherstreifende Zombies am Tag, die Mitternachtshorde mit Boss-Nächten und Nacht-Events, Lärm-System (Schüsse locken an), Hirschherden und Banditengruppen |
 | `DHPlayerState` | Geld, XP, Level, Perks, tägliche Aufträge, Punkte und Statistiken |

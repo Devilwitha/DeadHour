@@ -594,4 +594,121 @@ if all(exists(p) for p in SURF_TEX.values()):
 else:
     log("surface textures missing: " + ", ".join(p for p in SURF_TEX.values() if not exists(p)))
 
+# 12) Blood: the FPS template's blood spray (Cascade) copied into /Game/DeadHour/FX, and one deferred decal material for
+#     splatter, pools and explosion soot. The splat masks come from the EnGore plugin; its module is Win64-only, so the
+#     two textures are copied from the installed plugin like the EasySky files (section 7). The FPS soot texture is
+#     copied as a mask so all decals share one sampler. Every texture is capped at 1024.
+FX = "/Game/DeadHour/FX/"
+BLOOD = FX + "Blood/"
+if not exists(FX + "P_DH_BloodHit") and exists("/Game/FPS/Effects/WeaponEffects/BloodImpact/P_blood_splash_02"):
+    unreal.EditorAssetLibrary.duplicate_asset("/Game/FPS/Effects/WeaponEffects/BloodImpact/P_blood_splash_02", FX + "P_DH_BloodHit")
+    unreal.EditorAssetLibrary.save_asset(FX + "P_DH_BloodHit", False)
+    log("copied the blood spray")
+engore = glob.glob(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.engine_plugins_dir()), "Marketplace", "EnGore*", "Content",
+                                "EnGoreDismembermentSystem", "Gore", "Mats"))
+blood_copied = []
+for name in ("T_DIS_Blood01", "T_DIS_Blood03"):
+    dst = os.path.join(project_content, "DeadHour", "FX", "Blood", name + ".uasset")
+    if engore and not os.path.exists(dst) and os.path.exists(os.path.join(engore[0], name + ".uasset")):
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        for ext in (".uasset", ".uexp", ".ubulk"):
+            if os.path.exists(os.path.join(engore[0], name + ext)):
+                shutil.copyfile(os.path.join(engore[0], name + ext), dst[:-7] + ext)
+        blood_copied.append(name)
+if blood_copied:
+    unreal.AssetRegistryHelpers.get_asset_registry().scan_paths_synchronous([BLOOD[:-1]], True)
+    log("copied EnGore blood masks: " + ", ".join(blood_copied))
+if not exists(BLOOD + "T_DH_Scorch") and exists("/Game/FPS/Effects/Textures/Decals/T_ExplosionDecal"):
+    unreal.EditorAssetLibrary.duplicate_asset("/Game/FPS/Effects/Textures/Decals/T_ExplosionDecal", BLOOD + "T_DH_Scorch")
+for name in ("T_DIS_Blood01", "T_DIS_Blood03", "T_DH_Scorch"):
+    t = unreal.load_asset(BLOOD + name) if exists(BLOOD + name) else None
+    if not t:
+        continue
+    changed = False
+    if t.get_editor_property("max_texture_size") != 1024:
+        t.set_editor_property("max_texture_size", 1024); changed = True
+    if t.get_editor_property("compression_settings") != unreal.TextureCompressionSettings.TC_MASKS:
+        t.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+        t.set_editor_property("srgb", False); changed = True
+    if changed or name in blood_copied:
+        unreal.EditorAssetLibrary.save_loaded_asset(t, False)
+        log("prepared " + name)
+
+DECAL_MAT = FX + "M_DH_Decal"
+if exists(BLOOD + "T_DIS_Blood01") and not exists(DECAL_MAT):
+    mel = unreal.MaterialEditingLibrary
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_DH_Decal", FX[:-1], unreal.Material, unreal.MaterialFactoryNew())
+    mat.set_editor_property("material_domain", unreal.MaterialDomain.MD_DEFERRED_DECAL)
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+
+    def dnode(cls, x, y):
+        return mel.create_material_expression(mat, cls, x, y)
+
+    def dscalar(name, value, x, y):
+        s = dnode(unreal.MaterialExpressionScalarParameter, x, y)
+        s.set_editor_property("parameter_name", name)
+        s.set_editor_property("default_value", value)
+        return s
+
+    def dop(cls, a, b, x, y, const_b=None):
+        o = dnode(cls, x, y)
+        mel.connect_material_expressions(a, "", o, "A")
+        if b is not None:
+            mel.connect_material_expressions(b, "", o, "B")
+        elif const_b is not None:
+            o.set_editor_property("const_b", const_b)
+        return o
+
+    tex = dnode(unreal.MaterialExpressionTextureSampleParameter2D, -900, 0)
+    tex.set_editor_property("parameter_name", "Mask")
+    tex.set_editor_property("texture", unreal.load_asset(BLOOD + "T_DIS_Blood01"))
+    tex.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    # the mask's red channel, cut off and sharpened into a hard wet edge, faded by the decal's lifetime
+    edge = dnode(unreal.MaterialExpressionSaturate, -400, 100)
+    mel.connect_material_expressions(dop(unreal.MaterialExpressionMultiply, dop(unreal.MaterialExpressionSubtract, tex, dscalar("Cutoff", 0.2, -900, 250), -650, 100),
+                                         dscalar("Sharpness", 4.0, -900, 350), -500, 100), "", edge, "")
+    life = dnode(unreal.MaterialExpressionDecalLifetimeOpacity, -400, 300)
+    opacity = dop(unreal.MaterialExpressionMultiply, dop(unreal.MaterialExpressionMultiply, edge, dscalar("Opacity", 1.0, -400, 220), -250, 150), life, -120, 200)
+    mel.connect_material_property(opacity, "", unreal.MaterialProperty.MP_OPACITY)
+    color = dnode(unreal.MaterialExpressionVectorParameter, -650, -250)
+    color.set_editor_property("parameter_name", "Color")
+    color.set_editor_property("default_value", unreal.LinearColor(0.16, 0.006, 0.004, 1.0))
+    # thick blood in the middle is darker than the thin edge
+    darken = dnode(unreal.MaterialExpressionLinearInterpolate, -400, -150)
+    one = dnode(unreal.MaterialExpressionConstant, -650, -100); one.set_editor_property("r", 1.0)
+    mel.connect_material_expressions(one, "", darken, "A")
+    mel.connect_material_expressions(dscalar("Thick", 0.55, -650, -30), "", darken, "B")
+    mel.connect_material_expressions(tex, "", darken, "Alpha")
+    mel.connect_material_property(dop(unreal.MaterialExpressionMultiply, color, darken, -200, -200), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(dscalar("Roughness", 0.2, -200, 0), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mel.connect_material_property(dscalar("Specular", 0.5, -200, 60), "", unreal.MaterialProperty.MP_SPECULAR)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_asset(DECAL_MAT)
+    log("created " + DECAL_MAT)
+
+# name: (mask, cutoff, sharpness, opacity, color, thick, roughness)
+DECALS = {
+    "BloodSplat": ("T_DIS_Blood01", 0.3, 5.0, 0.95, (0.085, 0.004, 0.003), 0.55, 0.2),
+    "BloodSpray": ("T_DIS_Blood03", 0.2, 6.0, 0.95, (0.1, 0.005, 0.004), 0.6, 0.25),
+    "BloodPool":  ("T_DIS_Blood01", 0.04, 8.0, 0.98, (0.055, 0.002, 0.002), 0.5, 0.1),
+    "Scorch":     ("T_DH_Scorch", 0.08, 2.0, 0.85, (0.015, 0.013, 0.012), 0.6, 0.95),
+}
+if exists(DECAL_MAT):
+    mel = unreal.MaterialEditingLibrary
+    parent = unreal.load_asset(DECAL_MAT)
+    for name, (mask, cut, sharp, opa, col, thick, rough) in DECALS.items():
+        path = FX + "MI_DH_" + name
+        if not exists(BLOOD + mask):
+            continue
+        mi = unreal.load_asset(path) if exists(path) else unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            "MI_DH_" + name, FX[:-1], unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        mel.set_material_instance_parent(mi, parent)
+        mel.set_material_instance_texture_parameter_value(mi, "Mask", unreal.load_asset(BLOOD + mask))
+        for pname, value in (("Cutoff", cut), ("Sharpness", sharp), ("Opacity", opa), ("Thick", thick), ("Roughness", rough)):
+            mel.set_material_instance_scalar_parameter_value(mi, pname, value)
+        mel.set_material_instance_vector_parameter_value(mi, "Color", unreal.LinearColor(col[0], col[1], col[2], 1.0))
+        mel.update_material_instance(mi)
+        unreal.EditorAssetLibrary.save_asset(path)
+        log("decal " + path)
+
 log("done")

@@ -340,7 +340,7 @@ protected:
 	UFUNCTION(Server, Reliable) void ServerInstallMod(uint8 WeaponSlot, EDHModSlot Slot, uint8 Value);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastCraftFX();
 	UFUNCTION(Server, Reliable) void ServerThrowGrenade(FVector_NetQuantize Start, FVector_NetQuantizeNormal Dir, EDHItem Item);
-	UFUNCTION(NetMulticast, Unreliable) void MulticastMeleeHit(FVector_NetQuantize At);
+	UFUNCTION(NetMulticast, Unreliable) void MulticastMeleeHit(FVector_NetQuantize At, FVector_NetQuantizeNormal Dir, bool bFlesh);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastThrowFX();
 	UFUNCTION(Server, Reliable) void ServerFireLauncher(FVector_NetQuantize Start, FVector_NetQuantizeNormal Dir);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastLauncherFX(FVector_NetQuantize Muzzle);
@@ -381,6 +381,8 @@ private:
 	FVector2D LookDelta = FVector2D::ZeroVector;
 	FVector2D Sway = FVector2D::ZeroVector;
 	float BobTime = 0.f;
+	/** Distance walked since the last footstep sound. */
+	float StrideLeft = 0.f;
 	bool bSliding = false;
 	float SlideEndTime = 0.f;
 

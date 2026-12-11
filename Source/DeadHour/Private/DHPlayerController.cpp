@@ -383,6 +383,13 @@ void ADHPlayerController::ClientHitMarker_Implementation(bool bKill, bool bHead)
 	{
 		UGameplayStatics::PlaySound2D(this, Sound);
 	}
+	if (bHead)
+	{
+		if (USoundBase* Crack = DHAssets::Load(Art->HeadshotSound))
+		{
+			UGameplayStatics::PlaySound2D(this, Crack, 0.8f);
+		}
+	}
 }
 
 void ADHPlayerController::ClientDamaged_Implementation(float Amount, FVector_NetQuantize From)

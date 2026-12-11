@@ -1,6 +1,7 @@
 #include "DHNPC.h"
 
 #include "DHAssetSettings.h"
+#include "DHEffects.h"
 #include "DHCharacter.h"
 #include "DHDamageTypes.h"
 #include "DHGameState.h"
@@ -627,6 +628,7 @@ void ADHNPC::OnRep_Dead()
 	if (bDead)
 	{
 		GoRagdoll(LastPush);
+		DHFX::Corpse(GetMesh(), 70.f);
 	}
 }
 

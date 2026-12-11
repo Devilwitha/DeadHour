@@ -3,6 +3,7 @@
 #include "DHZombie.h"
 #include "DHCharacter.h"
 #include "DHAssetSettings.h"
+#include "DHEffects.h"
 #include "DHExplosion.h"
 #include "DHGameState.h"
 #include "DHHordeDirector.h"
@@ -535,7 +536,11 @@ void ADHBuildable::MulticastTurretShot_Implementation(FVector_NetQuantize End, b
 	{
 		Tracer->Init(Start, End);
 	}
-	if (UNiagaraSystem* Impact = DHAssets::Load(bFlesh ? Art->FleshImpactFX : Art->ImpactFX))
+	if (bFlesh)
+	{
+		DHFX::BloodHit(this, End, (End - Start).GetSafeNormal());
+	}
+	else if (UNiagaraSystem* Impact = DHAssets::Load(Art->ImpactFX))
 	{
 		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Impact, End, (Start - End).Rotation(), FVector(1.f), true);
 	}

@@ -1,6 +1,7 @@
 #include "DHExplosion.h"
 
 #include "DHAssetSettings.h"
+#include "DHEffects.h"
 #include "DHBarrel.h"
 #include "DHBuildable.h"
 #include "DHDamageTypes.h"
@@ -80,6 +81,14 @@ void ADHExplosion::BeginPlay()
 		}
 	}
 	DHAssets::PlaySound3D(this, DHAssets::Load(Art->ExplosionSound), GetActorLocation(), 6000.f, Kind == EDHBlast::Slam ? 0.7f : 1.f);
+	if (Kind == EDHBlast::Frag)
+	{
+		DHFX::Scorch(this, GetActorLocation(), FMath::Clamp(Radius * 0.35f, 90.f, 260.f));
+	}
+	else if (Kind == EDHBlast::Bile)
+	{
+		DHFX::BloodPool(this, GetActorLocation(), FMath::Clamp(Radius * 0.3f, 80.f, 200.f)); // what was inside the bloater
+	}
 
 	// shake whoever stands close
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)

@@ -13,6 +13,7 @@
 #include "DHHordeDirector.h"
 #include "DHTracer.h"
 #include "DHAssetSettings.h"
+#include "DHEffects.h"
 #include "DHWorkbench.h"
 #include "DHHUD.h"
 #include "DHFPAnimInstance.h"
@@ -719,6 +720,27 @@ void ADHCharacter::Tick(float DeltaSeconds)
 
 	TickSlide();
 
+	// footsteps (all machines but a dedicated server): one per stride, longer and louder when running, soft when crouched
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		const float Speed = GetVelocity().Size2D();
+		if (GetCharacterMovement()->IsMovingOnGround() && Speed > 60.f)
+		{
+			StrideLeft -= Speed * DeltaSeconds;
+			if (StrideLeft <= 0.f)
+			{
+				StrideLeft = bSprinting ? 230.f : bIsCrouched ? 120.f : 175.f;
+				const float Volume = bSprinting ? 0.75f : bIsCrouched ? 0.18f : 0.42f;
+				DHFX::PlayRandom(this, UDHAssetSettings::Get()->FootstepSounds, GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight()),
+					bSprinting ? 1600.f : 900.f, Volume);
+			}
+		}
+		else
+		{
+			StrideLeft = FMath::Min(StrideLeft, 40.f); // the first step comes right away
+		}
+	}
+
 	// muzzle flash decay (all machines)
 	if (MuzzleFlashTimer > 0.f)
 	{
@@ -1057,7 +1079,12 @@ void ADHCharacter::MulticastFireFX_Implementation(FVector_NetQuantize Start, FVe
 	SpawnTracer(Start, End);
 	if (FVector::Dist(Start, End) < CurrentWeapon().Range * 0.97f)
 	{
-		SpawnImpactFX(End, (Start - End).GetSafeNormal(), false);
+		// the server sends only where the shot ended: look what is there, so others see blood on bodies too
+		const FVector Dir = (End - Start).GetSafeNormal();
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(DHRemoteImpact), false, this);
+		const AActor* HitActor = GetWorld()->LineTraceSingleByChannel(Hit, End - Dir * 30.f, End + Dir * 30.f, ECC_Visibility, Params) ? Hit.GetActor() : nullptr;
+		SpawnImpactFX(End, -Dir, HitActor && (HitActor->IsA<ADHZombie>() || HitActor->IsA<ADHCharacter>() || HitActor->IsA<ADHNPC>()));
 	}
 	PlayWeaponSound(false);
 }
@@ -1105,16 +1132,18 @@ void ADHCharacter::SpawnImpactFX(const FVector& Location, const FVector& Normal,
 	{
 		return;
 	}
+	if (bFlesh)
+	{
+		// blood sprays on along the shot, from the shooter through the body
+		DHFX::BloodHit(this, Location, (Location - GetActorLocation()).GetSafeNormal());
+		return;
+	}
 	const UDHAssetSettings* Art = UDHAssetSettings::Get();
-	UNiagaraSystem* FX = DHAssets::Load(bFlesh ? Art->FleshImpactFX : Art->ImpactFX);
-	if (FX)
+	if (UNiagaraSystem* FX = DHAssets::Load(Art->ImpactFX))
 	{
 		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, FX, Location, Normal.Rotation(), FVector(1.f), true);
 	}
-	if (!bFlesh)
-	{
-		DHAssets::PlaySound3D(this, DHAssets::Load(Art->ImpactSound), Location, 1500.f, 0.5f);
-	}
+	DHAssets::PlaySound3D(this, DHAssets::Load(Art->ImpactSound), Location, 1500.f, 0.5f);
 }
 
 void ADHCharacter::SpawnTracer(const FVector& Start, const FVector& End) const
@@ -1248,7 +1277,7 @@ void ADHCharacter::ServerMelee_Implementation(FVector_NetQuantize Start, FVector
 			UE_LOG(LogTemp, Log, TEXT("DHTest melee: %s hit %s (%s) for %.0f%s"), Def.Name, *Target->GetName(), *GetNameSafe(Hit.GetComponent()), Def.Damage * (bIsHead ? Def.HeadMultiplier : 1.f) * Fist, IsActorDead(Target) ? TEXT(", killed") : TEXT(""));
 			LastMeleeCut = 1.f;
 			LastMeleeStagger = 0.25f;
-			MulticastMeleeHit(Hit.ImpactPoint);
+			MulticastMeleeHit(Hit.ImpactPoint, Dir, Target->IsA<ADHCharacter>() || Target->IsA<ADHZombie>() || Target->IsA<ADHNPC>());
 			if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
 			{
 				if (Target->IsA<ADHCharacter>() || Target->IsA<ADHZombie>() || Target->IsA<ADHNPC>())
@@ -1260,11 +1289,15 @@ void ADHCharacter::ServerMelee_Implementation(FVector_NetQuantize Start, FVector
 	}
 }
 
-void ADHCharacter::MulticastMeleeHit_Implementation(FVector_NetQuantize At)
+void ADHCharacter::MulticastMeleeHit_Implementation(FVector_NetQuantize At, FVector_NetQuantizeNormal Dir, bool bFlesh)
 {
 	if (GetNetMode() != NM_DedicatedServer)
 	{
 		DHAssets::PlaySound3D(this, DHAssets::Load(UDHAssetSettings::Get()->MeleeHitSound), At, 1500.f, 1.f);
+		if (bFlesh)
+		{
+			DHFX::BloodHit(this, At, Dir, 0.8f, false);
+		}
 	}
 }
 
@@ -1528,6 +1561,25 @@ void ADHCharacter::PlayWeaponSound(bool bReload) const
 		USoundBase* Sound = DHAssets::Load(bReload ? V->ReloadSound : V->FireSound);
 		const bool bSuppressed = !bReload && DHData::IsSuppressed(GetActiveWeaponId(), GetInstalledMods());
 		DHAssets::PlaySound3D(this, Sound, GetActorLocation(), bReload ? 1500.f : CurrentWeapon().NoiseRadius, bSuppressed ? 0.45f : 1.f);
+	}
+	// the spent case lands a moment later (a shotgun's shell when it is pumped out)
+	const EDHWeaponId Id = CurrentWeapon().Id;
+	const bool bShell = Id == EDHWeaponId::Shotgun || Id == EDHWeaponId::Slug || Id == EDHWeaponId::M1982;
+	if (!bReload && GetNetMode() != NM_DedicatedServer)
+	{
+		const UDHAssetSettings* Art = UDHAssetSettings::Get();
+		if (USoundBase* Case = DHAssets::Load(bShell && !Art->ShotgunShellSound.IsNull() ? Art->ShotgunShellSound : Art->ShellSound))
+		{
+			TWeakObjectPtr<const ADHCharacter> Weak(this);
+			FTimerHandle Handle;
+			GetWorld()->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda([Weak, Case]()
+			{
+				if (const ADHCharacter* Self = Weak.Get())
+				{
+					DHAssets::PlaySound3D(Self, Case, Self->GetActorLocation() - FVector(0.f, 0.f, 80.f), 900.f, 0.35f);
+				}
+			}), bShell ? 0.7f : FMath::FRandRange(0.35f, 0.5f), false);
+		}
 	}
 }
 
