@@ -228,6 +228,12 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Player") FTransform PlayerMeshTransform = FTransform(FRotator(0.f, -90.f, 0.f), FVector(0.f, 0.f, -92.f));
 	/** Bone the weapon is attached to for other players. */
 	UPROPERTY(Config, EditAnywhere, Category = "Player") FName HandSocket = TEXT("hand_r");
+	/** Other players hold their gun with the bandit's rifle animations (idle, aim, jog four ways, fire, reload)
+	 *  instead of Player Anim Class. Needs a body on the bandit's skeleton; the gun at Hand Socket is turned so its
+	 *  barrel runs like the bandit rifle's. */
+	UPROPERTY(Config, EditAnywhere, Category = "Player") bool bPlayerRifleAnims = false;
+	/** Clothes colours of the survivors (the body material's "Tint"), one per player by player id. */
+	UPROPERTY(Config, EditAnywhere, Category = "Player") TArray<FLinearColor> PlayerTints;
 	/** Bone the head hitbox follows (headshots). */
 	UPROPERTY(Config, EditAnywhere, Category = "Player") FName HeadBone = TEXT("head");
 	/** First person arms (FPS template: SKM_Manny_Simple). Weapons with an FPAnimPrefix are held by them. */

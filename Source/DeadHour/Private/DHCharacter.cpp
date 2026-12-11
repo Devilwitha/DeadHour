@@ -18,6 +18,9 @@
 #include "DHHUD.h"
 #include "DHFPAnimInstance.h"
 #include "Animation/AnimSequence.h"
+#include "AnimationRuntime.h"
+#include "Engine/SkeletalMeshSocket.h"
+#include "Engine/StaticMeshSocket.h"
 #include "DHTrader.h"
 #include "DHProjectile.h"
 #include "DHPlayerState.h"
@@ -741,6 +744,34 @@ void ADHCharacter::Tick(float DeltaSeconds)
 		}
 	}
 
+	// rifle body: gait and stance from the replicated movement, reload when it starts
+	if (UDHNPCAnimInstance* Anim = bRifleBody ? RifleAnim() : nullptr)
+	{
+		// clothes colour by player id, so everyone sees the same colour on the same survivor
+		const TArray<FLinearColor>& Tints = UDHAssetSettings::Get()->PlayerTints;
+		const int32 TintId = GetPlayerState() ? GetPlayerState()->GetPlayerId() : (int32)(GetUniqueID() % 97u);
+		if (Tints.Num() > 0 && TintId != BodyTintId)
+		{
+			BodyTintId = TintId;
+			for (int32 Slot = 0; Slot < GetMesh()->GetNumMaterials(); ++Slot)
+			{
+				if (UMaterialInstanceDynamic* MID = GetMesh()->CreateDynamicMaterialInstance(Slot))
+				{
+					MID->SetVectorParameterValue(TEXT("Tint"), Tints[TintId % Tints.Num()]);
+				}
+			}
+		}
+		const FVector Vel = GetVelocity();
+		Anim->Speed = Vel.Size2D();
+		Anim->Direction = Anim->Speed > 10.f ? FRotator::NormalizeAxis(Vel.Rotation().Yaw - GetActorRotation().Yaw) : 0.f;
+		Anim->bCombat = bAiming && !bSprinting;
+		if (bReloading && !bBodyReloading && !IsLocallyControlled())
+		{
+			Anim->PlayAction(DHAssets::Load(UDHAssetSettings::Get()->Bandit.Reload), 1.f, 0.15f, 0.25f);
+		}
+		bBodyReloading = bReloading;
+	}
+
 	// muzzle flash decay (all machines)
 	if (MuzzleFlashTimer > 0.f)
 	{
@@ -1077,6 +1108,10 @@ void ADHCharacter::MulticastFireFX_Implementation(FVector_NetQuantize Start, FVe
 	MuzzleFlashTimer = 0.04f;
 	SpawnFireFX(false);
 	SpawnTracer(Start, End);
+	if (UDHNPCAnimInstance* Anim = bRifleBody ? RifleAnim() : nullptr)
+	{
+		Anim->PlayAction(DHAssets::Load(UDHAssetSettings::Get()->Bandit.Attack), 1.f, 0.03f, 0.08f);
+	}
 	if (FVector::Dist(Start, End) < CurrentWeapon().Range * 0.97f)
 	{
 		// the server sends only where the shot ended: look what is there, so others see blood on bodies too
@@ -1514,7 +1549,17 @@ void ADHCharacter::ApplyCharacterArt()
 	}
 	GetMesh()->SetSkeletalMeshAsset(Body);
 	GetMesh()->SetRelativeTransform(Art->PlayerMeshTransform);
-	if (UClass* Anim = DHAssets::LoadClass(Art->PlayerAnimClass))
+	bRifleBody = Art->bPlayerRifleAnims && !Art->Bandit.Run.IsNull() && !Art->Bandit.Idle.IsNull();
+	if (bRifleBody)
+	{
+		// what others see: a survivor carrying the gun like the bandits do
+		GetMesh()->SetAnimInstanceClass(UDHNPCAnimInstance::StaticClass());
+		if (UDHNPCAnimInstance* Anim = RifleAnim())
+		{
+			Anim->SetAnims(Art->Bandit);
+		}
+	}
+	else if (UClass* Anim = DHAssets::LoadClass(Art->PlayerAnimClass))
 	{
 		GetMesh()->SetAnimInstanceClass(Anim);
 	}
@@ -1623,6 +1668,69 @@ namespace
 	}
 }
 
+UDHNPCAnimInstance* ADHCharacter::RifleAnim() const
+{
+	return Cast<UDHNPCAnimInstance>(GetMesh()->GetAnimInstance());
+}
+
+namespace
+{
+	/** Where the muzzle of a gun model sits in its own space (socket, or the far end of its longest side). */
+	FVector MuzzleOf(const UStaticMesh* SM, const USkeletalMesh* SK, FName Socket)
+	{
+		if (SK)
+		{
+			if (const USkeletalMeshSocket* S = SK->FindSocket(Socket))
+			{
+				const int32 Bone = SK->GetRefSkeleton().FindBoneIndex(S->BoneName);
+				if (Bone != INDEX_NONE)
+				{
+					return (S->GetSocketLocalTransform() * FAnimationRuntime::GetComponentSpaceTransformRefPose(SK->GetRefSkeleton(), Bone)).GetLocation();
+				}
+			}
+		}
+		if (SM)
+		{
+			if (const UStaticMeshSocket* S = SM->FindSocket(Socket))
+			{
+				return S->RelativeLocation;
+			}
+		}
+		const FBox B = SK ? SK->GetBounds().GetBox() : SM ? SM->GetBoundingBox() : FBox(FVector(-1.f), FVector(1.f));
+		const FVector Size = B.GetSize();
+		const int32 Axis = Size.X >= Size.Y && Size.X >= Size.Z ? 0 : (Size.Y >= Size.Z ? 1 : 2);
+		FVector Out = FVector::ZeroVector;
+		// the barrel is the longer part ahead of the grip (the origin)
+		Out[Axis] = FMath::Abs(B.Max[Axis]) >= FMath::Abs(B.Min[Axis]) ? B.Max[Axis] : B.Min[Axis];
+		return Out;
+	}
+
+	/** The axis (+-X, +-Y, +-Z) a direction mostly runs along. */
+	FVector MainAxis(const FVector& V)
+	{
+		const FVector A = V.GetAbs();
+		const int32 Axis = A.X >= A.Y && A.X >= A.Z ? 0 : (A.Y >= A.Z ? 1 : 2);
+		FVector Out = FVector::ZeroVector;
+		Out[Axis] = V[Axis] >= 0.f ? 1.f : -1.f;
+		return Out;
+	}
+}
+
+FTransform ADHCharacter::RifleGrip(const UStaticMesh* SM, const USkeletalMesh* SK, FName MuzzleSocket) const
+{
+	// the hand socket was fitted to the bandit's rifle: turn this gun's barrel to run where that one's does
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	const USkeletalMesh* Ref = DHAssets::Load(Art->Bandit.Gun);
+	const FVector Target = Ref ? MainAxis(MuzzleOf(nullptr, Ref, TEXT("muzzle"))) : FVector(0.f, 1.f, 0.f);
+	const FVector Barrel = MainAxis(MuzzleOf(SM, SK, MuzzleSocket));
+	FQuat Turn = FQuat::FindBetweenNormals(Barrel, Target);
+	if ((Barrel + Target).IsNearlyZero())
+	{
+		Turn = FQuat(FVector::UpVector, PI); // straight back: turn round the vertical, keep it upright
+	}
+	return FTransform(Turn);
+}
+
 void ADHCharacter::ApplyWeaponVisuals()
 {
 	const FDHWeaponDef& W = CurrentWeapon();
@@ -1679,8 +1787,9 @@ void ADHCharacter::ApplyWeaponVisuals()
 		const FTransform FPXform = bArmsMode ? FTransform(Visual->FPGripRotation, Visual->FPGripOffset) : Visual->FirstPersonTransform;
 		FPWeaponStatic->SetRelativeTransform(FPXform);
 		FPWeaponSkeletal->SetRelativeTransform(FPXform);
-		TPWeaponStatic->SetRelativeTransform(Visual->ThirdPersonTransform);
-		TPWeaponSkeletal->SetRelativeTransform(Visual->ThirdPersonTransform);
+		const FTransform TPXform = bRifleBody ? RifleGrip(SM, SK, Visual->MuzzleSocket) : Visual->ThirdPersonTransform;
+		TPWeaponStatic->SetRelativeTransform(TPXform);
+		TPWeaponSkeletal->SetRelativeTransform(TPXform);
 	}
 
 	const bool bPrimitiveGun = bHasWeapon && !bHasCustomWeapon;

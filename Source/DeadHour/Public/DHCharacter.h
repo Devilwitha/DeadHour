@@ -214,6 +214,8 @@ public:
 
 	void GiveStarterKit();
 	void OnRep_Weapons_Public() { OnRep_Weapons(); }
+	/** Tests: what others see of a shot from this survivor. */
+	void TestFireFX(const FVector& From, const FVector& To) { MulticastFireFX(From, To); }
 	/** Server: picking up a weapon from loot. */
 	void ReceiveWeapon(EDHWeaponId Id);
 	/** Server: called by survival component / damage when health hits zero. */
@@ -383,6 +385,14 @@ private:
 	float BobTime = 0.f;
 	/** Distance walked since the last footstep sound. */
 	float StrideLeft = 0.f;
+	/** The body plays the bandit's rifle animations (UDHNPCAnimInstance), see bPlayerRifleAnims. */
+	bool bRifleBody = false;
+	bool bBodyReloading = false;
+	/** Player id the body colour was picked by (-1 = not yet: picked when the player state arrives). */
+	int32 BodyTintId = -1;
+	class UDHNPCAnimInstance* RifleAnim() const;
+	/** Rifle body: the gun's transform at the hand socket, its barrel turned like the bandit rifle's. */
+	FTransform RifleGrip(const UStaticMesh* SM, const USkeletalMesh* SK, FName MuzzleSocket) const;
 	bool bSliding = false;
 	float SlideEndTime = 0.f;
 

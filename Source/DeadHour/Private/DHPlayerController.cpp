@@ -1401,6 +1401,47 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 			}
 		}, 1.5f, false);
 	}
+	// "mates": other survivors 4 m ahead facing you, one per weapon family (third-person body and gun);
+	// "mateads": the same, aiming; "matefire": aiming and shooting
+	const bool bMateFire = Parts.Contains(TEXT("matefire"));
+	if ((Parts.Contains(TEXT("mates")) || Parts.Contains(TEXT("mateads")) || bMateFire) && Director)
+	{
+		const EDHWeaponId Kinds[] = { EDHWeaponId::Rifle, EDHWeaponId::Pistol, EDHWeaponId::AK, EDHWeaponId::M4A4, EDHWeaponId::Shotgun, EDHWeaponId::P90 };
+		for (int32 i = 0; i < UE_ARRAY_COUNT(Kinds); ++i)
+		{
+			FVector Ground;
+			if (!Director->FindGround(Char->GetActorLocation() + Fwd * 420.f + Right * (i - 2.5f) * 110.f, Ground))
+			{
+				continue;
+			}
+			FActorSpawnParameters SP;
+			SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+			// "mates" stand side on (to check the guns), the others face you
+			const float Face = Parts.Contains(TEXT("mates")) ? Right.Rotation().Yaw : (-Fwd).Rotation().Yaw;
+			ADHCharacter* Mate = GetWorld()->SpawnActor<ADHCharacter>(Char->GetClass(), Ground + FVector(0.f, 0.f, 96.f), FRotator(0.f, Face, 0.f), SP);
+			if (!Mate)
+			{
+				continue;
+			}
+			Mate->Slots[0] = Kinds[i];
+			Mate->ActiveSlot = 0;
+			Mate->OnRep_Weapons_Public();
+			Mate->bAiming = !Parts.Contains(TEXT("mates"));
+			if (bMateFire)
+			{
+				TWeakObjectPtr<ADHCharacter> Weak(Mate);
+				FTimerHandle Shots;
+				GetWorldTimerManager().SetTimer(Shots, [Weak]()
+				{
+					if (ADHCharacter* M = Weak.Get())
+					{
+						const FVector From = M->GetActorLocation() + FVector(0.f, 0.f, 50.f);
+						M->TestFireFX(From, From + M->GetActorForwardVector() * 3000.f);
+					}
+				}, 0.6f, true, 0.5f);
+			}
+		}
+	}
 	// "boom": a frag going off 7 m ahead without damage (scorch mark, blast effect)
 	if (Parts.Contains(TEXT("boom")) && Director)
 	{

@@ -405,6 +405,8 @@ DeadHour.exe 192.168.0.42
 ```
 Der erste Befehl startet einen Host, der zweite verbindet sich mit der IP des Hosts. In Development-Builds gibt es zusätzlich die Konsolenbefehle `Host` und `Join <ip>`. Ein dedizierter Server geht mit `DeadHourServer.Target.cs`, dafür brauchst du eine Source-Engine.
 
+Die anderen Spieler siehst du mit ihrer Waffe in der Hand: Sie stehen, zielen, joggen in alle vier Richtungen, schießen und laden nach, mit den Gewehr-Animationen der Banditen. Jede Waffe wird beim Wechseln so gedreht, dass ihr Lauf wie beim Banditen-Gewehr nach vorn zeigt (gemessen an ihrem Mündungs-Socket). Jeder Spieler trägt eine eigene Kleidungsfarbe aus `Player Tints` (nach Spieler-ID, also für alle gleich), die Banditen bleiben erdfarben.
+
 ## Bauen: EXE und APK
 
 ### Voraussetzungen
@@ -446,6 +448,7 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Bereich | Feld | Was du auswählst |
 |---|---|---|
 | Player | `Player Mesh`, `Player Anim Class` | Skeletal Mesh und Animation Blueprint deines Charakters (z. B. Mannequin `ABP_Manny`) |
+| Player | `Player Rifle Anims`, `Player Tints` | Andere Spieler mit den Gewehr-Animationen der Banditen statt `Player Anim Class` (der Körper braucht das Banditen-Skelett, die Waffe sitzt an `Hand Socket`), Kleidungsfarben der Spieler |
 | Player | `Player Mesh Transform` | Standard Z −92 und Yaw −90 passen für Mannequin-Skelette |
 | Player | `Hand Socket`, `Head Bone` | Knochen für die Waffe (`hand_r`) und für die Kopf-Hitbox (`head`) |
 | Player | `First Person Arms`, `First Person Arms Transform`, `First Person Weapon Bone`, `First Person Hidden Bones` | Skelett für die Arme in der Ich-Perspektive, seine Lage zur Kamera, der Knochen, an dem die Waffe hängt, und Knochen, die ausgeblendet werden (Kopf, Beine) |
@@ -591,5 +594,4 @@ Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committ
 Die Werte für Waffen, Perks, Zombies und den Händler änderst du in `Source/DeadHour/Private/DHTypes.cpp` (`GWeapons`, `GPerks`, `GZombies`, `GShop`).
 
 ## Nächste Schritte
-- Third-Person-Animationen mit Waffe für die anderen Spieler
 - Dedizierter Server und Matchmaking (EOS)
