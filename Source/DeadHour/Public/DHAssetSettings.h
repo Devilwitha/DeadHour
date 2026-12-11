@@ -255,6 +255,19 @@ public:
 	/** Played for everyone when the midnight horde starts. */
 	UPROPERTY(Config, EditAnywhere, Category = "Zombies") TSoftObjectPtr<USoundBase> HordeStartSound;
 
+	// ---------- Slim infected ----------
+	/** Dead survivors among the Big Zombies: a mannequin body driven like the NPCs (idle, then walk, run and sprint by
+	 *  speed, attacks on top), in survivor gear (Gear) with an infected skin (Tints; the special types keep their colour). */
+	UPROPERTY(Config, EditAnywhere, Category = "Slim Infected") FDHNPCVisual Infected;
+	/** Bodies to pick from (Infected.Mesh when empty); they must play Infected's animations (same or compatible skeleton). */
+	UPROPERTY(Config, EditAnywhere, Category = "Slim Infected") TArray<TSoftObjectPtr<USkeletalMesh>> InfectedBodies;
+	/** Worn by every armored one (riot helmet, armour) instead of the random gear. */
+	UPROPERTY(Config, EditAnywhere, Category = "Slim Infected") TArray<TSoftObjectPtr<USkeletalMesh>> InfectedArmor;
+	/** Swings, one at random each time (Infected.Attack when empty). */
+	UPROPERTY(Config, EditAnywhere, Category = "Slim Infected") TArray<TSoftObjectPtr<UAnimSequence>> InfectedAttacks;
+	/** Chance per type that an infected is slim instead of a Big Zombie (types not listed: never). */
+	UPROPERTY(Config, EditAnywhere, Category = "Slim Infected") TMap<EDHZombieType, float> InfectedChance;
+
 	// ---------- Gore zombie ----------
 	/** A zombie that comes apart. Worn whole (one mesh) until a limb is shot off, then rebuilt from the torso and the parts
 	 *  below so the cut piece can fly. When set, every infected wears it instead of Zombie Meshes. */

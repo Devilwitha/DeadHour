@@ -85,8 +85,12 @@ public:
 	void BoostSpeed(float Scale) { MoveSpeed *= Scale; }
 	float GetHealthPct() const { return MaxHealth > 0.f ? FMath::Clamp(Health / MaxHealth, 0.f, 1.f) : 0.f; }
 
-	/** Index into UDHAssetSettings::ZombieMeshes, -1 = placeholder shapes. Replicated so every client shows the same model. */
+	/** Index into UDHAssetSettings::ZombieMeshes, -1 = placeholder shapes. Replicated so every client shows the same model.
+	 *  With the gore model its bits pick skin, clothes and shirt; from SlimIndexBase on it is a slim infected's seed. */
 	UPROPERTY(ReplicatedUsing = OnRep_Type) int32 MeshIndex = -1;
+	static constexpr int32 SlimIndexBase = 1 << 16;
+	/** A dead survivor (mannequin body, survivor gear) rather than a Big Zombie: does not come apart. */
+	bool IsSlim() const { return MeshIndex >= SlimIndexBase; }
 
 protected:
 	UFUNCTION() void OnRep_Type();
@@ -114,8 +118,15 @@ protected:
 	float LimbDamage[(int32)EDHLimb::Num] = {};
 	void ApplyGoreVisuals();
 	void ApplyGoreMaterials(USkeletalMeshComponent* C) const;
-	void FitGoreHitboxes();
+	/** Head sphere and forearm cylinders on the current model's bones; bGoreHead sizes the head by the gore head part. */
+	void FitGoreHitboxes(bool bGoreHead = true);
 	void BuildParts();
+
+	// ---------- slim infected ----------
+	/** Body, animations, gear and skin of a slim infected; false when it has no body set up. */
+	bool ApplySlimVisuals();
+	class UDHNPCAnimInstance* SlimAnim() const;
+	UPROPERTY(Transient) TArray<USkeletalMeshComponent*> SlimGear;
 	void ShowSevered();
 	/** Server: the limb a shot along Dir that touched At went through, Num for the torso. */
 	EDHLimb LimbAlongShot(const FVector& At, const FVector& Dir) const;
@@ -123,6 +134,8 @@ protected:
 	void HandleLimbHit(EDHLimb Limb, float Applied, const FVector& Dir, bool bBlast, const AActor* Causer, bool bKilled);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastAttackFX();
 	UFUNCTION(NetMulticast, Unreliable) void MulticastScream();
+	/** Slim infected: a hit reaction when a heavy hit makes them stumble. */
+	UFUNCTION(NetMulticast, Unreliable) void MulticastFlinch();
 	bool bHasCustomMesh = false;
 	float NextGrowlTime = 0.f;
 	void Think();

@@ -332,4 +332,29 @@ if stars and stars.get_editor_property("max_texture_size") != 2048:
     unreal.EditorAssetLibrary.save_loaded_asset(stars, False)
     log("capped the star map")
 
+# 8) Slim infected: dead survivors (the Smart AI mannequin and Quinn) with Smart AI's zombie idles, shamble,
+#    attacks and hit reactions, copied into /Game/DeadHour/Infected with the root locked (the capsule moves them).
+#    Their gear is the bandits' copies from section 6.
+SAI = "/Game/SmartAI/"
+INF = "/Game/DeadHour/Infected/"
+for a in ["A_Zombie_Idle_01", "A_Zombie_Idle_02", "A_Walk_Fwd_Zombie_01", "A_Jog_Fwd_Hands", "A_Sprint_Fwd_Hands",
+          "A_Zombie_Attack_01", "A_Zombie_Attack_02", "A_Hit_React_1", "A_Hit_React_2"]:
+    src, dst = SAI + "Animations/Sequences/" + a, INF + "Infected_" + a + "_DH"
+    if exists(src) and not exists(dst):
+        unreal.EditorAssetLibrary.duplicate_asset(src, dst)
+        anim = unreal.load_asset(dst)
+        anim.set_editor_property("force_root_lock", True)
+        unreal.EditorAssetLibrary.save_asset(dst)
+        log("copied " + dst)
+    # Blueprint notifies would pull the pack's framework into the cook (see section 5)
+    anim = unreal.load_asset(dst) if exists(dst) else None
+    if anim:
+        names = {str(ev.get_editor_property("notify_name")) for ev in unreal.AnimationLibrary.get_animation_notify_events(anim)
+                 if ev.get_editor_property("notify") and ev.get_editor_property("notify").get_class().get_path_name().startswith("/Game/")}
+        for name in names:
+            unreal.AnimationLibrary.remove_animation_notify_events_by_name(anim, name)
+        if names:
+            unreal.EditorAssetLibrary.save_loaded_asset(anim, False)
+            log("stripped %s from %s" % (sorted(names), dst))
+
 log("done")

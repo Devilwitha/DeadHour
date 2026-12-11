@@ -787,6 +787,10 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		}
 	}
 	ADHPlayerState* PS = GetPlayerState<ADHPlayerState>();
+	if (Parts.Contains(TEXT("god")) && GetPawn())
+	{
+		GetPawn()->SetCanBeDamaged(false);
+	}
 	if (PS && Parts.Contains(TEXT("cash")))
 	{
 		PS->AddCash(5000);
@@ -995,13 +999,24 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 	const bool bZoo = Parts.Contains(TEXT("zoo"));
 	if (bZoo && Director)
 	{
-		// one of every infected in a row in front of you, frozen for screenshots
-		const int32 Num = (int32)EDHZombieType::MAX;
-		for (int32 i = 0; i < Num; ++i)
+		// one of every infected in a row in front of you, frozen for screenshots; "near": only the kinds that can be
+		// slim infected, 4 m away
+		TArray<EDHZombieType> Kinds;
+		const bool bNear = Parts.Contains(TEXT("near"));
+		for (int32 i = 0; i < (int32)EDHZombieType::MAX; ++i)
 		{
+			if (!bNear || UDHAssetSettings::Get()->InfectedChance.Contains((EDHZombieType)i))
+			{
+				Kinds.Add((EDHZombieType)i);
+			}
+		}
+		const int32 Num = Kinds.Num();
+		for (int32 k = 0; k < Num; ++k)
+		{
+			const int32 i = (int32)Kinds[k];
 			FVector Ground;
 			const bool bBig = i == (int32)EDHZombieType::Boss || i == (int32)EDHZombieType::Matriarch;
-			const FVector XY = Char->GetActorLocation() + Fwd * (bBig ? 1900.f : 1300.f) + Right * (i - (Num - 1) * 0.5f) * 175.f;
+			const FVector XY = Char->GetActorLocation() + Fwd * (bNear ? 420.f : bBig ? 1900.f : 1300.f) + Right * (k - (Num - 1) * 0.5f) * (bNear ? 105.f : 175.f);
 			if (Director->FindGround(XY, Ground))
 			{
 				if (ADHZombie* Z = Director->SpawnZombie(Ground, false, (EDHZombieType)i))

@@ -3160,7 +3160,7 @@ void ADHCharacter::ServerBuild_Implementation(EDHBuildPiece Piece, FVector_NetQu
 
 float ADHCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
-	if (bDead || !HasAuthority())
+	if (bDead || !HasAuthority() || !CanBeDamaged()) // (tests: "god")
 	{
 		return 0.f;
 	}

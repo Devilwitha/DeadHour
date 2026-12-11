@@ -196,7 +196,9 @@ Jeden Morgen bekommst du drei Aufträge, sie stehen links unter deinen Kills. Zu
 | Armored | 4 | Schutzausrüstung: nimmt nur 30 % Explosionsschaden. Ziel auf den Kopf |
 | Screamer | 5 | Kreischt, sobald er dich sieht. Das lockt die Horde an und macht Zombies in der Nähe rasend. Läuft vor dir weg |
 
-**Zerlegen:** Alle Zombies sind der Big Zombie (vier Hautfarben, vier Hosen, etwa jeder zweite mit Shirt, Größe je nach Art). Treffer zählen pro Körperteil. Hat ein Arm, eine Hand oder ein Fuß genug abbekommen, fliegt das Teil ab und alles darunter mit. Ohne Arm schlägt ein Zombie 30 % schwächer zu, ohne Fuß humpelt er langsamer. Der tödliche Treffer reißt das getroffene Teil ab, auch Bein oder Kopf (ein schwerer Kopftreffer köpft fast immer). Explosionen zerfetzen Zombies in mehrere Teile. Abgerissene Teile fliegen als Physik-Stücke davon, aus dem Stumpf spritzt Blut. Über Arme und Kopf liegen eigene Trefferzonen, die den Knochen folgen.
+**Schlanke Infizierte:** Ein Teil der Zombies sind tote Überlebende statt Big Zombies: das Smart-AI-Mannequin oder Quinn mit den Zombie-Animationen aus Smart AI (zwei Idles, Schlurfen, Joggen und Sprinten je nach Tempo, zwei Schläge, Treffer-Reaktionen bei schweren Treffern). Manche tragen noch Überlebenden-Ausrüstung (Riot- oder Papphelm, Rucksack, Papp-Rüstung), die Gepanzerten die volle Riot- und Papp-Montur. Die gewöhnlichen bekommen eine von sechs kranken Hautfarben, die besonderen die Farbe ihrer Art. Der Anteil steht pro Art in `InfectedChance` (Runner 70 %, Leaper 85 %, Shambler 35 %, ...). Brute, Bloater und die Bosse bleiben Big Zombies. Schlanke Infizierte werden nicht zerlegt, sondern fallen als Ragdoll.
+
+**Zerlegen:** Die übrigen Zombies sind der Big Zombie (vier Hautfarben, vier Hosen, etwa jeder zweite mit Shirt, Größe je nach Art). Treffer zählen pro Körperteil. Hat ein Arm, eine Hand oder ein Fuß genug abbekommen, fliegt das Teil ab und alles darunter mit. Ohne Arm schlägt ein Zombie 30 % schwächer zu, ohne Fuß humpelt er langsamer. Der tödliche Treffer reißt das getroffene Teil ab, auch Bein oder Kopf (ein schwerer Kopftreffer köpft fast immer). Explosionen zerfetzen Zombies in mehrere Teile. Abgerissene Teile fliegen als Physik-Stücke davon, aus dem Stumpf spritzt Blut. Über Arme und Kopf liegen eigene Trefferzonen, die den Knochen folgen.
 
 Bosse kommen jede dritte Nacht mit der zweiten Hälfte der Horde, abwechselnd Behemoth und Matriarchin. Ab Nacht 9 kommen beide zusammen. Jede Nacht haben Zombies 12 % mehr Gesundheit und 6 % mehr Schaden. Tagsüber streifen pro Spieler 14 Zombies in Gruppen von ein bis drei durch die Stadt, jede Nacht einer mehr (bis +6). Die Horde beginnt in der ersten Nacht mit 60 Zombies und wächst jede Nacht um 40 (höchstens 600, davon bis zu 240 gleichzeitig). Tagsüber bemerkt dich ein Zombie erst, wenn er dich sieht oder du ihm sehr nahe kommst. Geduckt fällst du weniger auf. Schüsse locken Zombies aus der Umgebung an, ein Schalldämpfer verringert das.
 
@@ -305,7 +307,8 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 | `reddot`, `prism`, `scope`, `supp`, `laser`, `tier1` bis `tier3` | Anbauteile und Upgrade-Stufe |
 | `ads`, `fire` | Zielt dauerhaft / schießt jede Sekunde |
 | `cash`, `levelup`, `perks`, `shop` | +$5000 / zwei Level / Perk-Auswahl öffnen / zum nächsten Händler und Shop öffnen |
-| `zoo`, `live` | Jede Zombie-Art 10 m vor dir, eingefroren (mit `live` laufen sie los). `live` allein lässt die Zombies in Ruhe |
+| `zoo`, `live` | Jede Zombie-Art 10 m vor dir, eingefroren (mit `live` laufen sie los). `live` allein lässt die Zombies in Ruhe. Mit `near` nur die Arten, die schlanke Infizierte sein können, 4 m vor dir. Der Startparameter `-DHSlim=1` macht jeden möglichen Zombie zum schlanken Infizierten, `-DHSlim=0` keinen |
+| `god` | Du nimmst keinen Schaden mehr (Statuseffekte wie Blutung laufen weiter) |
 | `deer`, `stag`, `bandits`, `pose` | Zwei Hirsche, ein Hirschbulle, drei Banditen vor dir. Ohne `pose` stehen sie weiter weg und verhalten sich normal (Banditen kommen aus 28 m auf dich zu), mit `pose` stehen sie nah und still |
 | `brawl` | Drei Banditen 20 m vor dir, fünf Zombies 7 m dahinter: sie kämpfen gegeneinander |
 | `aimnpc`, `killnpcs` | Blick immer auf das nächste lebende NPC (mit `fire`: jagen) / nach 1,5 s sterben alle NPCs im Umkreis von 40 m durch deine Hand (Ragdolls, Rucksäcke, Belohnung) |
@@ -463,6 +466,7 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 |---|---|---|
 | Spieler | `SKM_Manny_Simple`, `SKM_Quinn_Simple` mit `ABP_Unarmed` | UE-5.8-Mannequin (`/Game/Characters`, aus `Engine/Templates/TemplateResources`) |
 | Zombies | `SK_BigZombie` mit `ABP_BigZombie`, Shirt, Körperteile aus `Mesh/BodyParts`, je vier Haut- und Kleidungsmaterialien | Big Zombie (`/Game/BigZombie`) |
+| Schlanke Infizierte | `SKM_Manny` (als `SKM_Bandit_DH`) und `SKM_Quinn_Simple`, Zombie-Idles, `A_Walk_Fwd_Zombie_01`, `A_Jog_Fwd_Hands`, `A_Sprint_Fwd_Hands`, `A_Zombie_Attack_01/02`, `A_Hit_React_1/2`, Ausrüstung der Banditen | Smart AI, UE-Mannequin, Survival Game Kit V2 (`/Game/DeadHour/Infected`, angelegt von `Scripts/SetupAssets.py`) |
 | Zombie-Angriff | `AM_BigZombie_Attack` (aus `Zombie_Attack_TwoArms_01`), `AM_BigZombie_Scream` (aus `Zombie_Scream`) | `/Game/DeadHour/Anims`, angelegt von `Scripts/SetupAssets.py` |
 | First-Person-Arme | `SKM_Manny` mit den FPP-Sets AR, SMG, Shotgun, Pistol, Rifle | FPS Multiplayer Template 6 (`/Game/FPS/Demo`, `/Game/FPS/Animations/FPP`) |
 | Effekte | Mündungsfeuer, Hülsen, `NS_ImpactConcrete`, `SC_BulletImpact_05`, Menümusik `Starter_Music01` | FPS Multiplayer Template 6 |

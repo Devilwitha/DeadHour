@@ -196,6 +196,19 @@ void ADHZombie::Init(EDHZombieType InType, bool bInHorde, int32 Night)
 	// the gore zombie reads its skin, clothes and shirt from the bits of MeshIndex
 	const int32 NumMeshes = UDHAssetSettings::Get()->GoreZombieMesh.IsNull() ? UDHAssetSettings::Get()->ZombieMeshes.Num() : 256;
 	MeshIndex = NumMeshes > 0 ? FMath::RandRange(0, NumMeshes - 1) : -1;
+	// some are dead survivors instead of Big Zombies (seeded: every machine dresses them alike)
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	if (const float* SlimChance = Art->InfectedChance.Find(InType))
+	{
+		float Chance = *SlimChance;
+#if !UE_BUILD_SHIPPING
+		FParse::Value(FCommandLine::Get(), TEXT("DHSlim="), Chance); // tests: 1 = every one that can be, 0 = none
+#endif
+		if ((!Art->Infected.Mesh.IsNull() || Art->InfectedBodies.Num() > 0) && FMath::FRand() < Chance)
+		{
+			MeshIndex = SlimIndexBase + FMath::RandRange(0, 0xFFFF);
+		}
+	}
 	const FDHZombieDef& Def = DHData::GetZombie(Type);
 	const float NightScale = FMath::Max(0, Night - 1);
 	Health = Def.Health * (1.f + 0.12f * NightScale);
@@ -245,6 +258,27 @@ void ADHZombie::ApplyVisuals()
 	Glow->SetVisibility(GlowPower > 0.f);
 
 	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	if (IsSlim() && ApplySlimVisuals())
+	{
+		bGore = false;
+		bHasCustomMesh = true;
+		Extra->SetVisibility(false); // armour is worn as gear
+		if (!BodyMesh->GetStaticMesh())
+		{
+			BodyMesh->SetStaticMesh(DHAssets::Mesh(EDHShape::Cylinder));
+		}
+		if (!HeadMesh->GetStaticMesh())
+		{
+			HeadMesh->SetStaticMesh(DHAssets::Mesh(EDHShape::Sphere));
+		}
+		// a slimmer body than the Big Zombie's
+		BodyMesh->SetRelativeScale3D(FVector(0.5f, 0.5f, 1.45f));
+		BodyMesh->SetHiddenInGame(true);
+		HeadMesh->SetHiddenInGame(true);
+		ArmL->SetHiddenInGame(true);
+		ArmR->SetHiddenInGame(true);
+		return;
+	}
 	ApplyGoreVisuals();
 	USkeletalMesh* Model = (!bGore && Art->ZombieMeshes.IsValidIndex(MeshIndex)) ? DHAssets::Load(Art->ZombieMeshes[MeshIndex]) : nullptr;
 	bHasCustomMesh = bGore || Model != nullptr;
@@ -373,6 +407,17 @@ void ADHZombie::Tick(float DeltaSeconds)
 		const float Size = FMath::Max(GetMesh()->GetComponentScale().X, 0.1f);
 		const float Speed = GetVelocity().Size2D();
 		GetMesh()->GlobalAnimRateScale = FMath::Clamp((Speed > Top ? Speed / Top : 1.f) / Size, 0.4f, 2.4f);
+	}
+
+	// slim infected: walk, run and sprint follow the speed
+	if (IsSlim() && GetNetMode() != NM_DedicatedServer)
+	{
+		if (UDHNPCAnimInstance* Anim = SlimAnim())
+		{
+			const FVector Vel = GetVelocity();
+			Anim->Speed = Vel.Size2D() / FMath::Max(GetActorScale3D().X, 0.1f);
+			Anim->Direction = Vel.Size2D() > 10.f ? FRotator::NormalizeAxis(Vel.Rotation().Yaw - GetActorRotation().Yaw) : 0.f;
+		}
 	}
 
 	// cheap procedural "animation" for the placeholder shapes: arm swing + body sway
@@ -947,7 +992,16 @@ void ADHZombie::MulticastAttackFX_Implementation()
 		return;
 	}
 	const UDHAssetSettings* Art = UDHAssetSettings::Get();
-	if (bHasCustomMesh)
+	if (IsSlim())
+	{
+		if (UDHNPCAnimInstance* Anim = SlimAnim())
+		{
+			const TArray<TSoftObjectPtr<UAnimSequence>>& Swings = Art->InfectedAttacks;
+			UAnimSequence* Swing = Swings.Num() > 0 ? DHAssets::Load(Swings[FMath::RandRange(0, Swings.Num() - 1)]) : DHAssets::Load(Art->Infected.Attack);
+			Anim->PlayAction(Swing, 1.15f, 0.08f, 0.25f);
+		}
+	}
+	else if (bHasCustomMesh)
 	{
 		if (UAnimMontage* Montage = DHAssets::Load(bGore ? Art->GoreZombieAttackMontage : Art->ZombieAttackMontage))
 		{
@@ -957,6 +1011,16 @@ void ADHZombie::MulticastAttackFX_Implementation()
 	DHAssets::PlaySound3D(this, DHAssets::Load(Art->ZombieAttackSound), GetActorLocation(), IsBoss() ? 4000.f : 2000.f);
 }
 
+void ADHZombie::MulticastFlinch_Implementation()
+{
+	const TArray<TSoftObjectPtr<UAnimSequence>>& Hits = UDHAssetSettings::Get()->Infected.Hit;
+	UDHNPCAnimInstance* Anim = SlimAnim();
+	if (Anim && Hits.Num() > 0 && !bDead)
+	{
+		Anim->PlayAction(DHAssets::Load(Hits[FMath::RandHelper(Hits.Num())]), 1.25f, 0.05f, 0.2f);
+	}
+}
+
 void ADHZombie::MulticastScream_Implementation()
 {
 	if (GetNetMode() == NM_DedicatedServer)
@@ -964,7 +1028,15 @@ void ADHZombie::MulticastScream_Implementation()
 		return;
 	}
 	const UDHAssetSettings* Art = UDHAssetSettings::Get();
-	if (bHasCustomMesh)
+	if (IsSlim())
+	{
+		// throws its arms up and howls: the alternative idle, played as an action
+		if (UDHNPCAnimInstance* Anim = SlimAnim())
+		{
+			Anim->PlayAction(DHAssets::Load(Art->Infected.IdleAlt), 1.f, 0.15f, 0.3f);
+		}
+	}
+	else if (bHasCustomMesh)
 	{
 		UAnimMontage* Scream = bGore ? DHAssets::Load(Art->GoreZombieScreamMontage) : nullptr;
 		if (UAnimMontage* Montage = Scream ? Scream : DHAssets::Load(bGore ? Art->GoreZombieAttackMontage : Art->ZombieAttackMontage))
@@ -1062,6 +1134,10 @@ float ADHZombie::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 	if (Applied >= 20.f && Type != EDHZombieType::Brute && !IsBoss())
 	{
 		StaggerUntil = GetWorld()->GetTimeSeconds() + StaggerFor;
+		if (IsSlim() && Health > 0.f)
+		{
+			MulticastFlinch();
+		}
 	}
 	// getting shot makes them come for you
 	if (EventInstigator)
@@ -1329,6 +1405,105 @@ void ADHZombie::OnRep_Dead()
 	Extra->SetVisibility(false);
 }
 
+// ---------- slim infected ----------
+
+UDHNPCAnimInstance* ADHZombie::SlimAnim() const
+{
+	return Cast<UDHNPCAnimInstance>(GetMesh()->GetAnimInstance());
+}
+
+bool ADHZombie::ApplySlimVisuals()
+{
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	const FDHNPCVisual& V = Art->Infected;
+	FRandomStream Rng(MeshIndex - SlimIndexBase);
+	USkeletalMesh* Body = Art->InfectedBodies.Num() > 0 ? DHAssets::Load(Art->InfectedBodies[Rng.RandHelper(Art->InfectedBodies.Num())]) : nullptr;
+	if (!Body)
+	{
+		Body = DHAssets::Load(V.Mesh);
+	}
+	if (!Body)
+	{
+		return false;
+	}
+	if (GetMesh()->GetSkeletalMeshAsset() == Body && SlimAnim())
+	{
+		return true; // already dressed
+	}
+	// (it may have been a Big Zombie a moment ago: the first look comes before the type and seed arrive)
+	if (Shirt)
+	{
+		Shirt->SetVisibility(false);
+	}
+	GetMesh()->SetSkeletalMeshAsset(Body);
+	GetMesh()->SetRelativeTransform(V.MeshTransform);
+	GetMesh()->GlobalAnimRateScale = 1.f;
+	GetMesh()->SetAnimInstanceClass(UDHNPCAnimInstance::StaticClass());
+	if (UDHNPCAnimInstance* Anim = SlimAnim())
+	{
+		Anim->SetAnims(V);
+	}
+
+	// gear: the riot set on the armored ones, otherwise each slot at random
+	for (USkeletalMeshComponent* Old : SlimGear)
+	{
+		if (Old)
+		{
+			Old->DestroyComponent();
+		}
+	}
+	SlimGear.Reset();
+	auto Wear = [this](USkeletalMesh* Piece)
+	{
+		if (!Piece)
+		{
+			return;
+		}
+		USkeletalMeshComponent* Part = NewObject<USkeletalMeshComponent>(this);
+		Part->SetupAttachment(GetMesh());
+		Part->SetSkeletalMeshAsset(Piece);
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Part->SetGenerateOverlapEvents(false);
+		Part->SetLeaderPoseComponent(GetMesh());
+		Part->RegisterComponent();
+		SlimGear.Add(Part);
+	};
+	if (Type == EDHZombieType::Armored && Art->InfectedArmor.Num() > 0)
+	{
+		for (const TSoftObjectPtr<USkeletalMesh>& Piece : Art->InfectedArmor)
+		{
+			Wear(DHAssets::Load(Piece));
+		}
+	}
+	else
+	{
+		for (const FDHNPCGear& Gear : V.Gear)
+		{
+			if (Gear.Options.Num() > 0 && Rng.FRand() < Gear.Chance)
+			{
+				Wear(DHAssets::Load(Gear.Options[Rng.RandHelper(Gear.Options.Num())]));
+			}
+		}
+	}
+
+	// infected skin: the common ones one of the tints, the special ones their own colour
+	const bool bCommon = Type == EDHZombieType::Shambler || Type == EDHZombieType::Runner;
+	const FLinearColor Tint = (bCommon && V.Tints.Num() > 0) ? V.Tints[Rng.RandHelper(V.Tints.Num())] : DHData::GetZombie(Type).Skin;
+	for (int32 Slot = 0; Slot < GetMesh()->GetNumMaterials(); ++Slot)
+	{
+		if (UMaterialInstanceDynamic* MID = GetMesh()->CreateDynamicMaterialInstance(Slot))
+		{
+			MID->SetVectorParameterValue(TEXT("Tint"), Tint);
+			if (Art->ZombieTintParameter != NAME_None)
+			{
+				MID->SetVectorParameterValue(Art->ZombieTintParameter, Tint);
+			}
+		}
+	}
+	FitGoreHitboxes(false);
+	return true;
+}
+
 // ---------- gore zombie ----------
 
 void ADHZombie::ApplyGoreVisuals()
@@ -1399,7 +1574,7 @@ void ADHZombie::ApplyGoreMaterials(USkeletalMeshComponent* C) const
 	}
 }
 
-void ADHZombie::FitGoreHitboxes()
+void ADHZombie::FitGoreHitboxes(bool bGoreHead)
 {
 	const USkeletalMesh* Model = GetMesh()->GetSkeletalMeshAsset();
 	if (!Model)
@@ -1435,9 +1610,9 @@ void ADHZombie::FitGoreHitboxes()
 	{
 		const FTransform HeadPose = RefPose(Ref, H);
 		FVector Center(10.f, 0.f, 0.f);
-		float Radius = 14.f;
+		float Radius = bGoreHead ? 14.f : 13.f;
 		const UDHAssetSettings* Art = UDHAssetSettings::Get();
-		if (const USkeletalMesh* HeadPart = Art->GoreZombieLimbs.IsValidIndex((int32)EDHLimb::Head) ? DHAssets::Load(Art->GoreZombieLimbs[(int32)EDHLimb::Head]) : nullptr)
+		if (const USkeletalMesh* HeadPart = (bGoreHead && Art->GoreZombieLimbs.IsValidIndex((int32)EDHLimb::Head)) ? DHAssets::Load(Art->GoreZombieLimbs[(int32)EDHLimb::Head]) : nullptr)
 		{
 			const FBoxSphereBounds Bounds = HeadPart->GetBounds();
 			Center = HeadPose.InverseTransformPosition(Bounds.Origin);
