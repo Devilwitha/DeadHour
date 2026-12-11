@@ -83,7 +83,7 @@ void ADHExplosion::BeginPlay()
 	DHAssets::PlaySound3D(this, DHAssets::Load(Art->ExplosionSound), GetActorLocation(), 6000.f, Kind == EDHBlast::Slam ? 0.7f : 1.f);
 	if (Kind == EDHBlast::Frag)
 	{
-		DHFX::Scorch(this, GetActorLocation(), FMath::Clamp(Radius * 0.35f, 90.f, 260.f));
+		DHFX::Scorch(this, GetActorLocation(), FMath::Clamp(Radius * 0.45f, 110.f, 300.f));
 	}
 	else if (Kind == EDHBlast::Bile)
 	{

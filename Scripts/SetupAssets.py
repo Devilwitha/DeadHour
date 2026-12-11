@@ -691,7 +691,7 @@ DECALS = {
     "BloodSplat": ("T_DIS_Blood01", 0.3, 5.0, 0.95, (0.085, 0.004, 0.003), 0.55, 0.2),
     "BloodSpray": ("T_DIS_Blood03", 0.2, 6.0, 0.95, (0.1, 0.005, 0.004), 0.6, 0.25),
     "BloodPool":  ("T_DIS_Blood01", 0.04, 8.0, 0.98, (0.055, 0.002, 0.002), 0.5, 0.1),
-    "Scorch":     ("T_DH_Scorch", 0.08, 2.0, 0.85, (0.015, 0.013, 0.012), 0.6, 0.95),
+    "Scorch":     ("T_DH_Scorch", 0.04, 3.0, 1.0, (0.012, 0.011, 0.01), 0.6, 0.95),
 }
 if exists(DECAL_MAT):
     mel = unreal.MaterialEditingLibrary

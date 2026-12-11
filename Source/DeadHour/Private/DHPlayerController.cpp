@@ -18,6 +18,7 @@
 #include "DHCityGenerator.h"
 #include "DHLootContainer.h"
 #include "DHDamageTypes.h"
+#include "DHExplosion.h"
 #include "EngineUtils.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -1399,6 +1400,15 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 				UGameplayStatics::ApplyPointDamage(N, 500.f, Char->GetActorForwardVector(), FHitResult(), this, Char, nullptr);
 			}
 		}, 1.5f, false);
+	}
+	// "boom": a frag going off 7 m ahead without damage (scorch mark, blast effect)
+	if (Parts.Contains(TEXT("boom")) && Director)
+	{
+		FVector Ground;
+		if (Director->FindGround(Char->GetActorLocation() + Fwd * 700.f, Ground))
+		{
+			ADHExplosion::Explode(GetWorld(), Ground + FVector(0.f, 0.f, 10.f), 520.f, 0.f, this, Char, EDHBlast::Frag, 0.f, false);
+		}
 	}
 	const bool bGoreFly = Parts.Contains(TEXT("gorefly"));
 	const bool bDummies = Parts.Contains(TEXT("dummies")); // the same row left whole, to shoot at
