@@ -288,6 +288,7 @@ Zombies, die keinen Spieler sehen, greifen Hirsche, Banditen und Plünderer in i
 - **Rechter Daumen:** FIRE (im Baumodus PLACE), ADS (umschalten), RELOAD, JUMP, CROUCH (beim Sprinten SLIDE), MELEE, NADE, SWAP und USE (leuchtet, wenn du vor einer Kiste, dem Händler, der Werkbank oder einem Turm stehst). Im Baumodus kommen NEXT und ROT dazu. Ein kurzer Tipp auf FIRE gibt immer einen Schuss ab, auch aus dem Sprint und wenn das Handy Drücken und Loslassen im selben Frame meldet. Ein Daumen knapp neben einem runden Button (bis ein Viertel größer als gezeichnet) trifft den nächstgelegenen, statt die Kamera zu drehen.
 - **Item-Leiste unten:** HEAL, EAT, DRINK, CURE (bei Infektion), LIGHT, BUILD, SPARE (Ersatzwaffe), BAG (Inventar), READY und PERK, jeweils mit der Anzahl, die du noch hast. Ein Button leuchtet, wenn er gerade gebraucht wird (Blutung, Hunger, leeres Magazin).
 - **Pause:** Der Button **II** oben rechts oder die Zurück-Taste von Android.
+- **Rand rechts:** Android nimmt Berührungen, die in einem schmalen Streifen am Seitenrand beginnen, für die Zurück-Geste (etwa 30 dp). Deshalb sitzen der rechte Button-Block, **II**, die Waffenbox, die Minimap, das Waffen-Editor-Panel und die Inventar-, Karten- und Kisten-Fenster um 45 HUD-Einheiten (1080 hoch) vom rechten Rand weg. Hältst du das Handy andersherum und die Kamera-Aussparung liegt rechts, kommt ihre Breite noch dazu.
 - **Zielhilfe** (abschaltbar): Über einem Zombie wird das Fadenkreuz langsamer. Beim Zielen über Kimme und Korn springt es auf den Kopf, beim Schießen folgt es dem Ziel leicht.
 - In den Einstellungen gibt es unter *Touch* die Empfindlichkeit, Größe und Deckkraft der Buttons, Auto-Sprint und Zielhilfe.
 
@@ -329,7 +330,7 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 | `swing51`, `meleehold3` (beliebige Zahl) | Schlägt 5,1 s nach Beginn des Schritts zu / hält den Schlag 0,3 s nach Beginn an (zum Ausrichten des Griffs) |
 | `settings`, `scroll400` | Öffnet die Einstellungen, auf Wunsch um 400 Einheiten nach unten gescrollt |
 | `touchsim` | Simuliert Finger über den normalen Touch-Weg: wischt nach rechts, hält dann eine Sekunde FIRE und meldet Drehung und Schüsse |
-| `tapsim` | Schiebt den Lauf-Stick nach vorne (Auto-Sprint) und tippt dann FIRE, zweimal CROUCH und knapp neben JUMP, jeweils Drücken und Loslassen im selben Frame. Loggt Magazin, Sprint, Ducken und Sprung (`DHTest tapsim`) |
+| `tapsim` | Schiebt den Lauf-Stick nach vorne (Auto-Sprint) und tippt dann FIRE, zweimal CROUCH, knapp neben JUMP und zuletzt auf den rechten Teil von **II**, jeweils Drücken und Loslassen im selben Frame. Loggt Magazin, Sprint, Ducken, Sprung und ob das Pausemenü aufgeht (`DHTest tapsim`), dann schließt es das Menü wieder |
 | `deploy` | 3 Claymores und 2 Geschütztürme ins Inventar, dazu ein Turm, eine Claymore und zwei Fässer vor dir |
 | `day6` (beliebige Zahl) | Setzt die Nacht, z. B. für Boss-Nächte |
 | `pitch10` (beliebige Zahl) | Neigt die Kamera um so viele Grad nach unten |

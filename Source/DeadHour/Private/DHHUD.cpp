@@ -19,6 +19,7 @@
 #include "Engine/Texture2D.h"
 #include "CanvasItem.h"
 #include "Misc/App.h"
+#include "GenericPlatform/GenericApplication.h"
 #include "Engine/Font.h"
 #include "Engine/World.h"
 
@@ -114,6 +115,21 @@ void ADHHUD::DrawHUD()
 	ADHPlayerController* PC = Cast<ADHPlayerController>(GetOwningPlayerController());
 	bTouchLayout = PC && PC->ShouldShowTouchControls();
 	bGamepad = !bTouchLayout && DHInput::IsUsingGamepad();
+	// Touch: Android takes touches that start in a strip along the side edges for its back gesture (about 30 dp,
+	// 78 px on a 1248 px tall phone), so nothing to tap sits there. Turned round, the camera cutout comes on top.
+	TouchRight = 0.f;
+	if (bTouchLayout)
+	{
+		const float RealNow = GetWorld()->GetRealTimeSeconds();
+		if (RealNow - SafeCheckTime > 1.f || RealNow < SafeCheckTime)
+		{
+			SafeCheckTime = RealNow;
+			FDisplayMetrics Metrics;
+			FDisplayMetrics::RebuildDisplayMetrics(Metrics);
+			SafeRightShare = Metrics.PrimaryDisplayWidth > 0 ? FMath::Clamp((float)Metrics.TitleSafePaddingSize.Z / Metrics.PrimaryDisplayWidth, 0.f, 0.15f) : 0.f;
+		}
+		TouchRight = 45.f * S0 + SafeRightShare * W;
+	}
 	ADHCharacter* C = Cast<ADHCharacter>(GetOwningPawn());
 	ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
 	const float Now = GetWorld()->GetTimeSeconds();
@@ -529,7 +545,7 @@ void ADHHUD::DrawWeaponInfo(ADHCharacter* C, float W, float H, float S)
 	{
 		// phones: compact box top right, left of the pause button
 		const float BoxW = 250.f * S, BoxH = 96.f * S;
-		const float X = W - BoxW - 112.f * (H / 1080.f) * FDHUserSettings::Get().ButtonScale;
+		const float X = W - TouchRight - BoxW - 112.f * (H / 1080.f) * FDHUserSettings::Get().ButtonScale;
 		const float Y = 12.f * S;
 		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f), X, Y, BoxW, BoxH);
 		if (Wpn.Id == EDHWeaponId::None)
@@ -775,7 +791,7 @@ void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S0)
 	// right thumb cluster, measured from the bottom right corner (1080-tall units)
 	auto RightThumb = [&](FName Action, const FString& Label, float FromRight, float FromBottom, float R, bool bHot = false)
 	{
-		Round(Action, Label, W - FromRight * U, H - FromBottom * U, R * U, bHot);
+		Round(Action, Label, W - TouchRight - FromRight * U, H - FromBottom * U, R * U, bHot);
 	};
 	const bool bBuild = C->IsBuildMode();
 	RightThumb(TEXT("Fire"), bBuild ? TEXT("PLACE") : TEXT("FIRE"), 250.f, 300.f, 105.f);
@@ -805,7 +821,7 @@ void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S0)
 		FDHTouchButton B;
 		B.Action = TEXT("Pause");
 		B.Label = TEXT("II");
-		B.Center = FVector2D(W - 60.f * U, 60.f * U);
+		B.Center = FVector2D(W - TouchRight - 60.f * U, 60.f * U);
 		B.Radius = 38.f * U;
 		B.Extent = FVector2D(38.f * U, 38.f * U);
 		TouchButtons.Add(B);
@@ -838,7 +854,7 @@ void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S0)
 		Row.Add({ TEXT("Perks"), FString::Printf(TEXT("PERK %d"), PS->PerkPoints), true });
 	}
 	const float BW = 104.f * U, BH = 68.f * U, Gap = 8.f * U;
-	const float Left = 590.f * U, Right = W - 500.f * U; // the stick area ends at ~560, CROUCH starts ~485 from the right
+	const float Left = 590.f * U, Right = W - TouchRight - 500.f * U; // the stick area ends at ~560, CROUCH starts ~485 from the right
 	const int32 PerRow = FMath::Max(1, FMath::FloorToInt((Right - Left + Gap) / (BW + Gap)));
 	for (int32 i = 0; i < Row.Num(); ++i)
 	{
@@ -961,7 +977,7 @@ void ADHHUD::DrawWeaponEditor(ADHCharacter* C, float W, float H, float S)
 	UFont* Medium = GEngine->GetMediumFont();
 
 	const float PW = 640.f * S;
-	const float PX = W - PW - 30.f * S;
+	const float PX = W - TouchRight - PW - 30.f * S;
 	float Y = 110.f * S;
 	const float PH = H - Y - 200.f * S;
 	DrawRect(FLinearColor(0.02f, 0.02f, 0.025f, 0.82f), PX, Y, PW, PH);

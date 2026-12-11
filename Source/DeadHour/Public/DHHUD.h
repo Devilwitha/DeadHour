@@ -36,6 +36,9 @@ public:
 
 	/** Returns the action name of the touch button under ScreenPos, or NAME_None. */
 	FName HitTestTouchButton(const FVector2D& ScreenPos) const;
+	/** Touch screens: pixels kept free at the right edge this frame (Android's back-gesture strip, the camera cutout
+	 *  when the phone is turned round). Everything the thumb taps on the right sits further in by this much. */
+	float GetTouchRightInset() const { return TouchRight; }
 
 protected:
 	void DrawTopBar(ADHGameState* GS, float W, float S);
@@ -114,6 +117,11 @@ protected:
 
 	/** Touch layout this frame: the move stick takes the bottom left, info moves up. */
 	bool bTouchLayout = false;
+	/** See GetTouchRightInset; 0 without the touch layout. */
+	float TouchRight = 0.f;
+	/** Camera cutout on the right, as a share of the screen width; read once a second. */
+	float SafeRightShare = 0.f;
+	float SafeCheckTime = -100.f;
 	/** Gamepad in use this frame: hints show its buttons. */
 	bool bGamepad = false;
 	float FpsAverage = 0.f;

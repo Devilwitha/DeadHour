@@ -28,6 +28,7 @@
 #include "Engine/World.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Containers/Ticker.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/Engine.h"
 #include "Framework/Application/SlateApplication.h"
@@ -1697,7 +1698,9 @@ void ADHPlayerController::RunClientTest()
 		const FTouchId Swipe(Device, ETouchIndex::Touch2), Trigger(Device, ETouchIndex::Touch3);
 		const FVector2D Start(VX * 0.62f, VY * 0.3f);
 		const float U = VY / 1080.f * FDHUserSettings::Get().ButtonScale;
-		const FVector2D FireAt(VX - 250.f * U, VY - 300.f * U);
+		const ADHHUD* TestHUD = Cast<ADHHUD>(GetHUD());
+		const float Edge = TestHUD ? TestHUD->GetTouchRightInset() : 0.f;
+		const FVector2D FireAt(VX - Edge - 250.f * U, VY - 300.f * U);
 		const float Yaw0 = GetControlRotation().Yaw;
 		const int32 Mag0 = Char->CurrentMag();
 		InputTouch(Swipe, ETouchType::Began, Start, 1.f, FPlatformTime::Cycles64());
@@ -1725,9 +1728,13 @@ void ADHPlayerController::RunClientTest()
 		GetViewportSize(VX, VY);
 		const FInputDeviceId Device = FInputDeviceId::CreateFromInternalId(0);
 		const float U = VY / 1080.f * FDHUserSettings::Get().ButtonScale;
-		const FVector2D FireAt(VX - 250.f * U, VY - 300.f * U);
-		const FVector2D JumpMiss(VX - 95.f * U - 60.f * 1.18f * U, VY - 150.f * U); // just left of JUMP
-		const FVector2D CrouchAt(VX - 430.f * U, VY - 130.f * U);
+		const ADHHUD* TestHUD = Cast<ADHHUD>(GetHUD());
+		const float Edge = TestHUD ? TestHUD->GetTouchRightInset() : 0.f;
+		const FVector2D FireAt(VX - Edge - 250.f * U, VY - 300.f * U);
+		const FVector2D JumpMiss(VX - Edge - 95.f * U - 60.f * 1.18f * U, VY - 150.f * U); // just left of JUMP
+		const FVector2D CrouchAt(VX - Edge - 430.f * U, VY - 130.f * U);
+		const FVector2D PauseRightEdge(VX - Edge - 60.f * U + 30.f * U, 60.f * U); // the right part of II
+		UE_LOG(LogTemp, Log, TEXT("DHTest tapsim: viewport %dx%d, right edge inset %.0f px"), VX, VY, Edge);
 		TWeakObjectPtr<ADHCharacter> WeakChar(Char);
 		auto Tap = [this, Device](ETouchIndex::Type Finger, FVector2D At)
 		{
@@ -1764,6 +1771,21 @@ void ADHPlayerController::RunClientTest()
 		At(4.6f, [Report]() { Report(TEXT("0.9 s after standing up")); });
 		At(4.8f, [Tap, JumpMiss]() { Tap(ETouchIndex::Touch3, JumpMiss); });
 		At(4.95f, [Report]() { Report(TEXT("just after a near miss on JUMP")); });
+		// last: II opens the pause menu, which stops game time, so the check runs on real time and closes it again
+		At(5.3f, [this, Tap, PauseRightEdge]()
+		{
+			Tap(ETouchIndex::Touch3, PauseRightEdge);
+			TWeakObjectPtr<ADHPlayerController> WeakPC(this);
+			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakPC](float)
+			{
+				if (ADHPlayerController* PC = WeakPC.Get())
+				{
+					UE_LOG(LogTemp, Log, TEXT("DHTest tapsim pause menu open after tapping II: %d"), PC->Menu.IsValid() ? 1 : 0);
+					PC->CloseMenu();
+				}
+				return false;
+			}), 0.4f);
+		});
 	}
 	if (Spec.Contains(TEXT("shop")))
 	{

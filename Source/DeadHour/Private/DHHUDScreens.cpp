@@ -622,7 +622,7 @@ void ADHHUD::DrawMinimap(ADHCharacter* C, ADHGameState* GS, float W, float H, fl
 	// top right; on phones under the weapon box and clear of the round buttons
 	const float Size = (bTouchLayout ? 190.f : 250.f) * S;
 	const float U = H / 1080.f * FDHUserSettings::Get().ButtonScale;
-	const float X0 = bTouchLayout ? W - 150.f * U - Size : W - 24.f * S - Size;
+	const float X0 = bTouchLayout ? W - TouchRight - 150.f * U - Size : W - 24.f * S - Size;
 	const float Y0 = bTouchLayout ? 120.f * S : 24.f * S;
 	MinimapRect = FBox2D(FVector2D(X0, Y0), FVector2D(X0 + Size, Y0 + Size));
 	const FVector2D Center(X0 + Size * 0.5f, Y0 + Size * 0.5f);
@@ -658,7 +658,8 @@ void ADHHUD::DrawScreenFrame(ADHCharacter* C, float W, float H, float S, FBox2D&
 {
 	EditorButtons.Reset();
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), 0.f, 0.f, W, H);
-	const float PW = FMath::Min(1600.f * S, W - 40.f * S);
+	// clear of the touch edge on both sides, so the panel stays centred
+	const float PW = FMath::Min(1600.f * S, W - 40.f * S - 2.f * TouchRight);
 	const float PH = FMath::Min(820.f * S, H - 150.f * S);
 	const float PX = (W - PW) * 0.5f;
 	const float PY = FMath::Max(105.f * S, (H - PH) * 0.5f + 20.f * S);
