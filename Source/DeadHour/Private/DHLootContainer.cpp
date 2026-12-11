@@ -36,6 +36,7 @@ void ADHLootContainer::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ADHLootContainer, Kind);
 	DOREPLIFETIME(ADHLootContainer, bEmpty);
+	DOREPLIFETIME(ADHLootContainer, Look);
 }
 
 void ADHLootContainer::BeginPlay()
@@ -71,6 +72,8 @@ void ADHLootContainer::ApplyVisuals()
 	case EDHContainer::Shelf:    Scale = FVector(0.5f, 1.4f, 1.6f);  Color = FLinearColor(0.42f, 0.42f, 0.40f); break;
 	case EDHContainer::Locker:   Scale = FVector(0.5f, 0.6f, 1.8f);  Color = FLinearColor(0.20f, 0.26f, 0.36f); break;
 	case EDHContainer::GunRack:  Scale = FVector(0.4f, 1.2f, 1.3f);  Color = FLinearColor(0.12f, 0.11f, 0.10f); break;
+	case EDHContainer::Stash:    Scale = FVector(0.8f, 0.6f, 0.5f);  Color = FLinearColor(0.25f, 0.22f, 0.15f); break;
+	case EDHContainer::AmmoCache:Scale = FVector(0.8f, 0.5f, 0.45f); Color = FLinearColor(0.20f, 0.24f, 0.12f); break;
 	}
 	if (Kind == EDHContainer::Medical && !bEmpty)
 	{
@@ -84,24 +87,51 @@ void ADHLootContainer::ApplyVisuals()
 	Mesh->SetWorldScale3D(Scale);
 	DHAssets::Setup(Mesh, Shape, Color);
 
-	const TSoftObjectPtr<UStaticMesh>* Custom = UDHAssetSettings::Get()->ContainerMeshes.Find(Kind);
-	if (!Custom && Kind == EDHContainer::Airdrop)
+	// one of the kind's models (by the look rolled at spawn), else its single model
+	UStaticMesh* Model = nullptr;
+	bool bOpenLook = false;
+	FVector2D Footprint(Scale.X * 100.f, Scale.Y * 100.f);
+	TArray<const FDHContainerModel*, TInlineAllocator<8>> Options;
+	for (const FDHContainerModel& Option : UDHAssetSettings::Get()->ContainerModels)
 	{
-		Custom = UDHAssetSettings::Get()->ContainerMeshes.Find(EDHContainer::Crate); // a big crate
+		if (Option.Kind == Kind && !Option.Mesh.IsNull())
+		{
+			Options.Add(&Option);
+		}
 	}
-	UStaticMesh* Model = Custom ? DHAssets::Load(*Custom) : nullptr;
+	if (Options.Num() > 0)
+	{
+		const FDHContainerModel& Pick = *Options[Look % Options.Num()];
+		bOpenLook = bEmpty && !Pick.Empty.IsNull();
+		Model = DHAssets::Load(bOpenLook ? Pick.Empty : Pick.Mesh);
+		if (!Pick.Footprint.IsNearlyZero())
+		{
+			Footprint = Pick.Footprint;
+			Scale = FVector(Footprint.X / 100.f, Footprint.Y / 100.f, Scale.Z);
+			Mesh->SetWorldScale3D(Scale);
+		}
+	}
+	else
+	{
+		const TSoftObjectPtr<UStaticMesh>* Custom = UDHAssetSettings::Get()->ContainerMeshes.Find(Kind);
+		if (!Custom && Kind == EDHContainer::Airdrop)
+		{
+			Custom = UDHAssetSettings::Get()->ContainerMeshes.Find(EDHContainer::Crate); // a big crate
+		}
+		Model = Custom ? DHAssets::Load(*Custom) : nullptr;
+	}
 	Mesh->SetHiddenInGame(Model != nullptr);
 	Visual->SetStaticMesh(Model);
 	Visual->SetVisibility(Model != nullptr);
 	if (Model)
 	{
-		const FVector Size = Scale * 100.f;
-		const FTransform Base(GetActorRotation(), GetActorLocation() - FVector(0.f, 0.f, Size.Z * 0.5f));
-		Visual->SetWorldTransform(DHAssets::FitMesh(Model, FVector(Size.X, Size.Y, 100000.f), true) * Base);
-		// searched containers sink slightly so you can tell them apart
-		if (bEmpty)
+		const float Height = Scale.Z * 100.f;
+		const FTransform Base(GetActorRotation(), GetActorLocation() - FVector(0.f, 0.f, Height * 0.5f));
+		Visual->SetWorldTransform(DHAssets::FitMesh(Model, FVector(Footprint.X, Footprint.Y, 100000.f), true) * Base);
+		// searched containers sink slightly so you can tell them apart (unless they have an open look)
+		if (bEmpty && !bOpenLook)
 		{
-			Visual->AddWorldOffset(FVector(0.f, 0.f, -Size.Z * 0.3f));
+			Visual->AddWorldOffset(FVector(0.f, 0.f, -Height * 0.3f));
 		}
 	}
 }
@@ -258,6 +288,44 @@ void ADHLootContainer::Refill()
 	}
 	case EDHContainer::Bag:
 		break;
+	case EDHContainer::Stash:
+		// someone hid their supplies: a bit of everything
+		Roll(EDHItem::Food, 0.60f, 1, 3);
+		Roll(EDHItem::Water, 0.60f, 1, 3);
+		Roll(EDHItem::Bandage, 0.45f, 1, 2);
+		Roll(EDHItem::Medkit, 0.15f, 1, 1);
+		Roll(EDHItem::Antibiotics, 0.15f, 1, 1);
+		Roll(EDHItem::AmmoPistol, 0.40f, 12, 24);
+		Roll(EDHItem::AmmoShotgun, 0.30f, 6, 12);
+		Roll(EDHItem::AmmoRifle, 0.20f, 20, 40);
+		Roll(EDHItem::Cash, 0.45f, 30, 90);
+		Roll(EDHItem::Molotov, 0.20f, 1, 2);
+		Roll(EDHItem::Fuel, 0.25f, 1, 1);
+		Roll(EDHItem::Cloth, 0.40f, 1, 3);
+		Roll(EDHItem::Scrap, 0.40f, 2, 4);
+		RollSeeds(0.30f);
+		Roll(EDHItem::WeaponPistol, 0.08f, 1, 1);
+		Roll(EDHItem::WeaponShotgun, 0.05f, 1, 1);
+		Roll(EDHItem::WeaponM1982, 0.03f, 1, 1);
+		Roll(EDHItem::FireAxe, 0.05f, 1, 1);
+		break;
+	case EDHContainer::AmmoCache:
+	{
+		// two or three kinds of ammo in quantity, and something that goes bang
+		static const EDHItem Ammo[] = { EDHItem::AmmoRifle, EDHItem::AmmoSMG, EDHItem::AmmoShotgun, EDHItem::AmmoPistol, EDHItem::AmmoSniper };
+		const int32 Kinds = FMath::RandRange(2, 3);
+		for (int32 k = 0; k < Kinds; ++k)
+		{
+			const EDHItem A = Ammo[FMath::RandRange(0, UE_ARRAY_COUNT(Ammo) - 1)];
+			Contents.Add(FDHItemStack(A, A == EDHItem::AmmoSniper ? FMath::RandRange(8, 15) : (A == EDHItem::AmmoShotgun ? FMath::RandRange(10, 20) : FMath::RandRange(30, 70))));
+		}
+		Roll(EDHItem::Grenade, 0.55f, 1, 3);
+		Roll(EDHItem::Flashbang, 0.25f, 1, 2);
+		Roll(EDHItem::SmokeGrenade, 0.25f, 1, 2);
+		Roll(EDHItem::Claymore, 0.15f, 1, 1);
+		Roll(EDHItem::Ammo40mm, 0.15f, 1, 3);
+		break;
+	}
 	case EDHContainer::Airdrop:
 	{
 		// one rare weapon with ammo, explosives, armor and cash
@@ -368,11 +436,44 @@ FString ADHLootContainer::GetLabel() const
 	case EDHContainer::Shelf:    return TEXT("Shelf");
 	case EDHContainer::Locker:   return TEXT("Police Locker");
 	case EDHContainer::GunRack:  return TEXT("Gun Rack");
+	case EDHContainer::Stash:    return TEXT("Stash");
+	case EDHContainer::AmmoCache:return TEXT("Ammo Cache");
 	default:                     return TEXT("Container");
 	}
 }
 
-ADHLootContainer* ADHLootContainer::SpawnContainer(UWorld* World, EDHContainer InKind, const FTransform& Xform)
+float ADHLootContainer::HalfHeight(EDHContainer Kind)
+{
+	switch (Kind)
+	{
+	case EDHContainer::Dumpster: return 60.f;
+	case EDHContainer::CarTrunk:
+	case EDHContainer::Medical:  return 25.f;
+	case EDHContainer::Military: return 27.5f;
+	case EDHContainer::Shelf:    return 80.f;
+	case EDHContainer::Locker:   return 90.f;
+	case EDHContainer::GunRack:  return 65.f;
+	case EDHContainer::Stash:    return 25.f;
+	case EDHContainer::AmmoCache:return 22.5f;
+	default:                     return 30.f;
+	}
+}
+
+TArray<FDHItemStack> ADHLootContainer::TakeAll()
+{
+	TArray<FDHItemStack> Taken;
+	if (!HasAuthority() || bEmpty)
+	{
+		return Taken;
+	}
+	Taken = MoveTemp(Contents);
+	Contents.Reset();
+	bEmpty = true;
+	ApplyVisuals();
+	return Taken;
+}
+
+ADHLootContainer* ADHLootContainer::SpawnContainer(UWorld* World, EDHContainer InKind, const FTransform& Xform, int32 InLook)
 {
 	if (!World)
 	{
@@ -382,6 +483,7 @@ ADHLootContainer* ADHLootContainer::SpawnContainer(UWorld* World, EDHContainer I
 	if (C)
 	{
 		C->Kind = InKind;
+		C->Look = InLook >= 0 ? (uint8)InLook : (uint8)FMath::RandRange(0, 255);
 		C->FinishSpawning(Xform);
 	}
 	return C;

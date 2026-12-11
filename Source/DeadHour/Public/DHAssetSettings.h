@@ -59,6 +59,30 @@ struct FDHWeaponVisual
 	UPROPERTY(EditAnywhere, Category = "Weapon") TSoftObjectPtr<UAnimSequence> GunFireAnim;
 };
 
+/** One more model for a kind of set dressing; the city picks one of a kind's models per spot. */
+USTRUCT(BlueprintType)
+struct FDHPropVariant
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "World") EDHProp Prop = EDHProp::Box;
+	UPROPERTY(EditAnywhere, Category = "World") TSoftObjectPtr<UStaticMesh> Mesh;
+};
+
+/** A model for a kind of loot container, optionally with a second look once it has been searched
+ *  (an open lid). Each container picks one of its kind's models by where it stands. */
+USTRUCT(BlueprintType)
+struct FDHContainerModel
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "World") EDHContainer Kind = EDHContainer::Crate;
+	UPROPERTY(EditAnywhere, Category = "World") TSoftObjectPtr<UStaticMesh> Mesh;
+	UPROPERTY(EditAnywhere, Category = "World") TSoftObjectPtr<UStaticMesh> Empty;
+	/** Footprint (cm) the model is fitted into; zero keeps the kind's box. */
+	UPROPERTY(EditAnywhere, Category = "World") FVector2D Footprint = FVector2D::ZeroVector;
+};
+
 /** A slot of NPC gear: one of the options, worn with the given chance. */
 USTRUCT(BlueprintType)
 struct FDHNPCGear
@@ -299,9 +323,13 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "World") TArray<TSoftObjectPtr<UStaticMesh>> BuildingMeshes;
 	UPROPERTY(Config, EditAnywhere, Category = "World") TArray<TSoftObjectPtr<UStaticMesh>> CarMeshes;
 	UPROPERTY(Config, EditAnywhere, Category = "World") TMap<EDHContainer, TSoftObjectPtr<UStaticMesh>> ContainerMeshes;
+	/** More looks per container kind (used instead of Container Meshes for the kinds listed here). */
+	UPROPERTY(Config, EditAnywhere, Category = "World") TArray<FDHContainerModel> ContainerModels;
 	UPROPERTY(Config, EditAnywhere, Category = "World") TMap<EDHBuildPiece, TSoftObjectPtr<UStaticMesh>> BuildPieceMeshes;
 	/** Set dressing at its own size (street lamps, containers, cranes, barriers...). Missing entries become tinted boxes. */
 	UPROPERTY(Config, EditAnywhere, Category = "World") TMap<EDHProp, TSoftObjectPtr<UStaticMesh>> PropMeshes;
+	/** More models per kind of set dressing, on top of Prop Meshes (the city picks one per spot). */
+	UPROPERTY(Config, EditAnywhere, Category = "World") TArray<FDHPropVariant> PropVariants;
 	/** Enterable houses: Blueprints built from static meshes (plus box components as stair ramps).
 	 *  The city draws their parts instanced, so a whole street of houses costs a few draw calls. */
 	UPROPERTY(Config, EditAnywhere, Category = "World") TArray<TSoftClassPtr<AActor>> HouseBlueprints;

@@ -357,4 +357,28 @@ for a in ["A_Zombie_Idle_01", "A_Zombie_Idle_02", "A_Walk_Fwd_Zombie_01", "A_Jog
             unreal.EditorAssetLibrary.save_loaded_asset(anim, False)
             log("stripped %s from %s" % (sorted(names), dst))
 
+# 9) City dressing: shop signs, awnings, cables, vents, pipes, rubbish, shanty facades, fences (Procedural Building
+#    Generator's slum kit), aspens, Brushify's mountains, boulders and bushes, a grenade box.
+#    Copied into /Game/DeadHour/City so only these get cooked (the packs' other meshes stay out).
+PBG = "/Game/ProceduralBuildingGenerator/"
+BRU = "/Game/Brushify/"
+CITY = "/Game/DeadHour/City/"
+CITY_COPIES = [PBG + "Meshes/Slum/SM_Slums_" + n for n in (
+    "Sign01a", "Sign02a", "Sign03a", "Sign04a", "Sign05a", "Sign06a", "Sign01b_Bent", "Cloth_01a", "Cloth_01c", "Cloth_01d",
+    "Wires_02a", "Wires_02c", "Vent_02b", "Pipe_02a", "WoodWall_01a", "Support_01a", "Vent_01a", "Trash_01a", "Trash_02c",
+    "Distance_01a", "Distance_01b", "Distance_02b", "Distance_03a_OP", "Distance_05a_Opt")]
+CITY_COPIES += [PBG + "Meshes/Foliage/SM_Aspen_Tree_01",
+                BRU + "DistanceMeshes/Arctic_01/S_Arctic_01", BRU + "DistanceMeshes/Arctic_02/S_Arctic_02",
+                BRU + "DistanceMeshes/Arctic_03/S_Arctic_03", BRU + "DistanceMeshes/Arctic_04/S_Arctic_04",
+                BRU + "Meshes/Cliffs/Meshes/Cliff_Large_02/S_Cliff_Large_02",
+                BRU + "Meshes/Foliage/Bushes/GenericBush/S_GenericBush_Large", BRU + "Meshes/Foliage/Bushes/GenericBush/S_GenericBush_Medium",
+                BRU + "Meshes/Foliage/Bushes/GenericBush/S_GenericBush_Small",
+                "/Game/Ammo_and_bullets_Pack/Meshes/Components/SM_GrenadeBox1_01"]
+for src in CITY_COPIES:
+    dst = CITY + src.rsplit("/", 1)[1] + "_DH"
+    if exists(src) and not exists(dst):
+        unreal.EditorAssetLibrary.duplicate_asset(src, dst)
+        unreal.EditorAssetLibrary.save_asset(dst)
+        log("copied " + dst)
+
 log("done")

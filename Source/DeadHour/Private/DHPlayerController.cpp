@@ -37,6 +37,9 @@
 #include "Engine/Texture2D.h"
 #include "UnrealClient.h"
 #include "HAL/PlatformMisc.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/StaticMesh.h"
+#include "Components/StaticMeshComponent.h"
 
 void ADHPlayerController::BeginPlay()
 {
@@ -841,10 +844,12 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		{
 			break;
 		}
-		if (P.StartsWith(TEXT("see")) && P != TEXT("seeloot"))
+		if (P.StartsWith(TEXT("see")) && P != TEXT("seeloot") && !P.StartsWith(TEXT("seecamp")) && !P.StartsWith(TEXT("seeedge")))
 		{
 			using EDistrict = ADHCityGenerator::EDistrict;
-			const FString Name = P.RightChop(3);
+			// "seeshoplow": at street level instead of hovering over the block
+			const bool bLow = P.EndsWith(TEXT("low"));
+			const FString Name = P.RightChop(3).LeftChop(bLow ? 3 : 0);
 			const TMap<FString, EDistrict> Names = { { TEXT("mil"), EDistrict::Military }, { TEXT("down"), EDistrict::Downtown }, { TEXT("res"), EDistrict::Residential },
 				{ TEXT("ind"), EDistrict::Industrial }, { TEXT("con"), EDistrict::Construction }, { TEXT("park"), EDistrict::Park }, { TEXT("hosp"), EDistrict::Hospital },
 				{ TEXT("gas"), EDistrict::GasStation }, { TEXT("pol"), EDistrict::Police }, { TEXT("shop"), EDistrict::Shops } };
@@ -871,8 +876,16 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 			{
 				continue;
 			}
-			const FVector Dir = FVector(1.f, 0.55f, 0.f).GetSafeNormal();
-			const FVector Eye = Target - Dir * Back + FVector(0.f, 0.f, Height);
+			FVector Dir = FVector(1.f, 0.55f, 0.f).GetSafeNormal();
+			FVector Eye = Target - Dir * Back + FVector(0.f, 0.f, Height);
+			if (bLow)
+			{
+				// standing at the block's corner in the street, looking along its -X side past the fronts
+				const float HalfB = City->BlockSize * 0.5f;
+				Eye = Target + FVector(-HalfB - City->StreetWidth * 0.3f, -HalfB - City->StreetWidth * 0.3f, 170.f);
+				Dir = FVector(0.22f, 1.f, -0.03f).GetSafeNormal();
+				Target = Eye + Dir * 1000.f;
+			}
 			Char->GetCharacterMovement()->SetMovementMode(MOVE_Flying);
 			Char->GetCharacterMovement()->StopMovementImmediately();
 			Char->TeleportTo(Eye, Dir.Rotation(), false, true);
@@ -941,6 +954,37 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 			const bool bMoved = Char->TeleportTo(Spot, FRotator(0.f, Face, 0.f));
 			ClientSetRotation(FRotator(-5.f, Face, 0.f));
 			UE_LOG(LogTemp, Log, TEXT("DHTest %s: building at %s yaw %.0f size %s, to %s: %s"), *P, *Center.ToString(), Yaw, *Size.ToString(), *Spot.ToString(), bMoved ? TEXT("ok") : TEXT("blocked"));
+		}
+		else if (P.StartsWith(TEXT("seecamp")) || P.StartsWith(TEXT("seeedge")))
+		{
+			// "seecamp0": hovering over the first shanty camp; "seeedge0": at the city limit on a highway (0..3),
+			// looking out of town
+			const int32 Index = FCString::Atoi(*P.RightChop(7));
+			FVector Eye, Look;
+			if (P.StartsWith(TEXT("seecamp")))
+			{
+				if (!City->GetCampSpots().IsValidIndex(Index))
+				{
+					continue;
+				}
+				const FVector Camp = City->GetCampSpots()[Index].GetLocation();
+				const FVector Back = City->GetCampSpots()[Index].GetRotation().GetForwardVector();
+				Eye = Camp + Back * 2600.f + FVector(0.f, 0.f, 1500.f);
+				Look = Camp;
+			}
+			else
+			{
+				const float Half = City->GetHalfExtent();
+				const float Road = -Half + City->StreetWidth * 0.5f + (City->GridSize / 2) * (City->BlockSize + City->StreetWidth);
+				const FVector Out = FRotator(0.f, (Index % 4) * 90.f, 0.f).Vector();
+				const FVector Lat = FMath::Abs(Out.X) > 0.5f ? FVector(0.f, 1.f, 0.f) : FVector(1.f, 0.f, 0.f);
+				Eye = Lat * Road + Out * (Half - 600.f) + FVector(0.f, 0.f, 700.f);
+				Look = Lat * Road + Out * (Half + 5000.f);
+			}
+			Char->GetCharacterMovement()->SetMovementMode(MOVE_Flying);
+			Char->GetCharacterMovement()->StopMovementImmediately();
+			Char->TeleportTo(Eye, FRotator::ZeroRotator, false, true);
+			ClientSetRotation((Look - Eye).Rotation());
 		}
 		else if (P == TEXT("inhouse"))
 		{
@@ -1066,6 +1110,101 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 				Director->SpawnBandits(Char->GetActorLocation() + Fwd * 2800.f, 3, Char->GetActorLocation());
 			}
 		}
+	}
+	// "gallery0", "gallery1"...: the static meshes of that group in -DHGallery=/Game/a/SM_A+/Game/b/SM_B|/Game/c/SM_C
+	// in a row in front of you (left to right in list order; the previous group goes away), for looking at models
+	// before they go into the city
+	FString GalleryList;
+	int32 GalleryGroup = -1;
+	for (const FString& P : Parts)
+	{
+		if (P.StartsWith(TEXT("gallery")))
+		{
+			GalleryGroup = FCString::Atoi(*P.RightChop(7));
+		}
+	}
+	if (GalleryGroup >= 0 && FParse::Value(FCommandLine::Get(), TEXT("DHGallery="), GalleryList, false))
+	{
+		static TArray<TWeakObjectPtr<AActor>> Shown;
+		for (const TWeakObjectPtr<AActor>& Old : Shown)
+		{
+			if (Old.IsValid())
+			{
+				Old->Destroy();
+			}
+		}
+		Shown.Reset();
+		TArray<FString> Groups, Paths;
+		GalleryList.ParseIntoArray(Groups, TEXT("|"));
+		if (Groups.IsValidIndex(GalleryGroup))
+		{
+			Groups[GalleryGroup].ParseIntoArray(Paths, TEXT("+"));
+		}
+		TArray<UStaticMesh*> Meshes;
+		float Total = 0.f;
+		for (const FString& Path : Paths)
+		{
+			UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *Path);
+			UE_LOG(LogTemp, Log, TEXT("DHTest gallery %d: %s %s"), Meshes.Num(), *Path, M ? TEXT("") : TEXT("(missing)"));
+			if (M)
+			{
+				Meshes.Add(M);
+				Total += FMath::Max(M->GetBoundingBox().GetSize().X, M->GetBoundingBox().GetSize().Y) + 60.f;
+			}
+		}
+		const float Dist = FMath::Max(450.f, Total * 0.55f);
+		float Cursor = -Total * 0.5f;
+		for (UStaticMesh* M : Meshes)
+		{
+			const FBox B = M->GetBoundingBox();
+			const float W = FMath::Max(B.GetSize().X, B.GetSize().Y) + 60.f;
+			const FVector Spot = Char->GetActorLocation() + Fwd * Dist + Right * (Cursor + W * 0.5f);
+			Cursor += W;
+			FVector Ground = Spot - FVector(0.f, 0.f, 90.f);
+			if (Director)
+			{
+				Director->FindGround(Spot, Ground);
+			}
+			FActorSpawnParameters SP;
+			SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			const FRotator Face(0.f, (-Fwd).Rotation().Yaw, 0.f);
+			if (AStaticMeshActor* A = GetWorld()->SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(), FTransform(Face, Ground - Face.RotateVector(B.GetCenter() * FVector(1.f, 1.f, 0.f)) - FVector(0.f, 0.f, B.Min.Z)), SP))
+			{
+				A->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
+				A->GetStaticMeshComponent()->SetStaticMesh(M);
+				Shown.Add(A);
+			}
+		}
+	}
+	// "lootrow": every kind of container that has models, one row per kind, its looks side by side (full on the left,
+	// searched on the right), for checking the Container Models
+	if (Parts.Contains(TEXT("lootrow")))
+	{
+		const EDHContainer Kinds[] = { EDHContainer::Crate, EDHContainer::Military, EDHContainer::AmmoCache, EDHContainer::Stash, EDHContainer::CarTrunk };
+		const FVector Base = Char->GetActorLocation();
+		const FRotator Face(0.f, (-Fwd).Rotation().Yaw, 0.f);
+		for (int32 k = 0; k < UE_ARRAY_COUNT(Kinds); ++k)
+		{
+			for (int32 c = 0; c < 8; ++c)
+			{
+				const FVector Spot = Base + Fwd * (500.f + k * 190.f) + Right * ((c - 3.5f) * 150.f);
+				FVector Ground = Spot - FVector(0.f, 0.f, 90.f);
+				if (Director)
+				{
+					Director->FindGround(Spot, Ground);
+				}
+				ADHLootContainer* C = ADHLootContainer::SpawnContainer(GetWorld(), Kinds[k], FTransform(Face, Ground + FVector(0.f, 0.f, ADHLootContainer::HalfHeight(Kinds[k]) + 1.f)), c % 4);
+				if (C && c >= 4)
+				{
+					C->TakeAll();
+				}
+			}
+		}
+		Char->GetCharacterMovement()->SetMovementMode(MOVE_Flying);
+		Char->GetCharacterMovement()->StopMovementImmediately();
+		const FVector Eye = Base + Fwd * 150.f + FVector(0.f, 0.f, 520.f);
+		Char->TeleportTo(Eye, Char->GetActorRotation(), false, true);
+		ClientSetRotation((Base + Fwd * 900.f - FVector(0.f, 0.f, 150.f) - Eye).Rotation());
 	}
 	if (Director && Parts.Contains(TEXT("brawl")))
 	{

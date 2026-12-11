@@ -40,6 +40,8 @@ public:
 	/** Ground center, yaw and size of the Index-th walk-in building; false past the last one. */
 	bool FindWalkIn(int32 Index, FVector& OutCenter, float& OutYaw, FVector& OutSize) const;
 	int32 NumWalkIns() const { return WalkIns.Num(); }
+	/** Shanty camps outside the city (center on the ground, yaw); looters live there. */
+	const TArray<FTransform>& GetCampSpots() const { return CampSpots; }
 
 	/** Top view footprint of something big, for the map (filled while the city is built, on every machine). */
 	struct FMapShape { FVector2D Center; FVector2D Half; float Yaw = 0.f; uint8 Kind = 0; };
@@ -88,8 +90,24 @@ protected:
 	void AddBoxBuilding(const FVector& BottomCenter, const FVector& Size, float Yaw, UInstancedStaticMeshComponent* ISM, int32 NumLoot);
 	/** Set dressing at its own size, bottom-center at Location. */
 	void AddProp(EDHProp Prop, const FVector& Location, float Yaw, float Scale = 1.f, float Roll = 0.f);
-	/** A wrecked car; Tilt leans it over, bFlip puts it on its roof. */
-	void AddCar(const FVector& Center, float Yaw, float Tilt = 0.f, bool bFlip = false);
+	/** A wrecked car; Tilt leans it over, bFlip puts it on its roof. Stream picks the model (the layout's Rng if null). */
+	void AddCar(const FVector& Center, float Yaw, float Tilt = 0.f, bool bFlip = false, FRandomStream* Stream = nullptr);
+
+	// ---- dressing: detail on top of the layout, from its own random stream (Deco) so adding to it never
+	//      moves the buildings, streets or loot of a seed ----
+	/** Set dressing at any scale (stretched cables and pipes); wall pieces are placed by their pivot. */
+	void AddPropAt(EDHProp Prop, const FVector& Location, float Yaw, const FVector& Scale);
+	/** One of the models of a kind of set dressing, picked by where it goes; null if it has none. */
+	UStaticMesh* PickPropModel(EDHProp Prop, const FVector& Spot) const;
+	/** Instanced component of a model for set dressing (created on demand). */
+	UInstancedStaticMeshComponent* GetDecoISM(UStaticMesh* Mesh, bool bCollision, bool bShadow, float CullDistance);
+	/** Flames (and on PC a warm light) standing on Base; drawn only, on every machine but a dedicated server. */
+	void AddFire(const FVector& Base, float Size, float LightIntensity);
+	/** Highways with the jams of the people who tried to leave, roadblocks, woods, rocks, shanty camps, the
+	 *  skyline of the next city and mountains all around. */
+	void BuildOutskirts();
+	/** Cables across the shopping streets, burning wrecks, smoke over the city. */
+	void DressStreets();
 	/** Street lamp at the sidewalk, arm pointing along Out. */
 	void AddLamp(const FVector& Base, const FVector& Out, bool bBroken);
 	void AddTree(const FVector& Base, float Size);
@@ -187,6 +205,10 @@ protected:
 
 	bool bGenerated = false;
 	FRandomStream Rng;
+	FRandomStream Deco;
+	/** District of the block being built (walk-ins dress their fronts by it). */
+	EDistrict CurrentDistrict = EDistrict::Residential;
+	UPROPERTY() TArray<class UDHFireComponent*> Fires;
 
 	UPROPERTY() TArray<UInstancedStaticMeshComponent*> CustomISMs;
 	TMap<UStaticMesh*, UInstancedStaticMeshComponent*> CustomISMLookup;
@@ -198,7 +220,7 @@ protected:
 	TArray<FKit> CarKits;
 	TArray<UStaticMesh*> BuildingModels;
 	TArray<UStaticMesh*> CarModels;
-	TMap<EDHProp, UStaticMesh*> PropModels;
+	TMap<EDHProp, TArray<UStaticMesh*>> PropModels;
 	/** Keeps the house Blueprints (and so their part templates) loaded. */
 	UPROPERTY() TArray<UClass*> KitClasses;
 	TArray<FKit> Kits;
@@ -224,5 +246,6 @@ protected:
 	TArray<FWalkInSpot> WalkIns;
 	/** Street spots kept clear of wrecks (roadblock gaps). */
 	TArray<FVector> ClearSpots;
+	TArray<FTransform> CampSpots;
 	FTimerHandle InteriorTimer;
 };

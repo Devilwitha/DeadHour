@@ -26,16 +26,23 @@ public:
 
 	UPROPERTY(ReplicatedUsing = OnRep_State, EditAnywhere, BlueprintReadOnly) EDHContainer Kind = EDHContainer::Crate;
 	UPROPERTY(ReplicatedUsing = OnRep_State, BlueprintReadOnly) bool bEmpty = false;
+	/** Picks one of the kind's models (Container Models), rolled when it spawns. */
+	UPROPERTY(ReplicatedUsing = OnRep_State) uint8 Look = 0;
 
 	/** Server only. */
 	UPROPERTY() TArray<FDHItemStack> Contents;
 
 	void Refill();
 	void LootBy(ADHCharacter* Looter);
+	/** Server only: empties it (looks searched) and hands over what was inside, for NPCs that ransack it. */
+	TArray<FDHItemStack> TakeAll();
 	FString GetLabel() const;
 
 	static ADHLootContainer* SpawnBag(UWorld* World, const FVector& Location, const TArray<FDHItemStack>& Items);
-	static ADHLootContainer* SpawnContainer(UWorld* World, EDHContainer Kind, const FTransform& Xform);
+	/** InLook picks the model (Container Models) instead of a random one. */
+	static ADHLootContainer* SpawnContainer(UWorld* World, EDHContainer Kind, const FTransform& Xform, int32 InLook = -1);
+	/** Half its height: containers are placed by their center, this far above the floor. */
+	static float HalfHeight(EDHContainer Kind);
 
 protected:
 	UFUNCTION() void OnRep_State();

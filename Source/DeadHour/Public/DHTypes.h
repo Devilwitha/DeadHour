@@ -285,7 +285,11 @@ enum class EDHContainer : uint8
 	/** Police station lockers: sidearms, shotguns, ammo. */
 	Locker,
 	/** Gun store racks: guns of every kind and their ammo. */
-	GunRack
+	GunRack,
+	/** A survivor's stash (bags, a backpack): a bit of everything, now and then something good. */
+	Stash,
+	/** Ammo and grenade boxes at checkpoints and roadblocks. */
+	AmmoCache
 };
 
 /** Set dressing the city generator scatters; each can have a model in Project Settings (boxes otherwise). */
@@ -331,7 +335,43 @@ enum class EDHProp : uint8
 	Searchlight,
 	StreetLight,
 	Sign,
-	Workbench
+	Workbench,
+	// city dressing: building fronts, streets, outskirts and the horizon (several models each, see Prop Variants)
+	/** Shop sign sticking out of a wall (pivot on the wall at its top, pointing out along +X). */
+	BladeSign,
+	/** Cloth over a shop window or door (pivot on the wall at its top). */
+	Awning,
+	/** Box on a wall: air conditioner, vent (back on the wall). */
+	WallVent,
+	/** Drain pipe up a building corner (stretched to the building's height). */
+	DownPipe,
+	/** Sagging cables across a street (pivot at one end, running along -X; stretched to the span). */
+	OverheadWire,
+	Trash,
+	Cardboard,
+	/** Boarded fence panel (pivot at one end, running along -Y). */
+	Fence,
+	/** Big vent housing on a roof. */
+	RoofVent,
+	RoofStand,
+	/** Bare bulb hanging from a wall or awning (pivot at the top). */
+	HangingLamp,
+	Tree,
+	Rock,
+	BigRock,
+	/** Shanty facade, back to back in pairs (front along +X). */
+	Shack,
+	/** Watchtower. */
+	Tower,
+	/** Far skyline tower. */
+	Skyscraper,
+	/** Mountain range on the horizon. */
+	Mountain,
+	/** Smoke column (drifting along +X). */
+	Smoke,
+	Campfire,
+	Desk,
+	Cabinet
 };
 
 /** Weapon attachments, crafted at a workbench. */
