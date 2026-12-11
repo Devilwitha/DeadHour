@@ -260,6 +260,16 @@ void ADHZombie::ApplyVisuals()
 		Extra->SetRelativeScale3D(bVest ? FVector(0.42f, 0.55f, 0.62f) : FVector(0.62f, 0.62f, 0.58f));
 	}
 
+	// the invisible hitboxes need their shapes with every model: the gore and custom models return before the
+	// placeholder setup below, and without a mesh a hitbox lets every bullet through
+	if (!BodyMesh->GetStaticMesh())
+	{
+		BodyMesh->SetStaticMesh(DHAssets::Mesh(EDHShape::Cylinder));
+	}
+	if (!HeadMesh->GetStaticMesh())
+	{
+		HeadMesh->SetStaticMesh(DHAssets::Mesh(EDHShape::Sphere));
+	}
 	if (bGore)
 	{
 		BodyMesh->SetHiddenInGame(true);

@@ -309,6 +309,7 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 | `deer`, `stag`, `bandits`, `pose` | Zwei Hirsche, ein Hirschbulle, drei Banditen vor dir. Ohne `pose` stehen sie weiter weg und verhalten sich normal (Banditen kommen aus 28 m auf dich zu), mit `pose` stehen sie nah und still |
 | `brawl` | Drei Banditen 20 m vor dir, fünf Zombies 7 m dahinter: sie kämpfen gegeneinander |
 | `aimnpc`, `killnpcs` | Blick immer auf das nächste lebende NPC (mit `fire`: jagen) / nach 1,5 s sterben alle NPCs im Umkreis von 40 m durch deine Hand (Ragdolls, Rucksäcke, Belohnung) |
+| `aimzed` | Blick immer auf die Brust des nächsten lebenden Zombies (mit `zoo,fire`: Treffer-Test). Jeder Schuss schreibt `DHTest shot: ... hit <Actor> (<Komponente>)` ins Log |
 | `gore`, `gorefly`, `dummies`, `near`, `close` | Sechs Zombies in einer Reihe: ganz, ohne Unterarm, ohne Arm, ohne Kopf, ohne Hand und Fuß, von einer Explosion zerfetzt. `gore` zerlegt sie nach 1 s, `gorefly` kurz vor dem Bild (Teile in der Luft), `dummies` lässt sie ganz (zum Beschießen mit `fire`). `near` stellt die Reihe näher, `close` in Schlagweite (1,5 m) |
 | `night`, `airdrop`, `nade`, `banner`, `gameover` | Sofort zur Horde / Abwurf vor dir / Granate werfen / Banner testen / Game-Over-Bildschirm |
 | `throwables`, `throwmolotov`, `throwflash`, `throwsmoke` | Je 3 Molotows, Blend- und Rauchgranaten / wählt die Sorte und wirft sie sofort |

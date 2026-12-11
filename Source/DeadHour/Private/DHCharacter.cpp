@@ -993,6 +993,7 @@ void ADHCharacter::ServerFire_Implementation(FVector_NetQuantize Start, FVector_
 			End = Hit.ImpactPoint;
 			AActor* Target = Hit.GetActor();
 			const bool bBody = Target && (Target->IsA<ADHCharacter>() || Target->IsA<ADHZombie>() || Target->IsA<ADHNPC>());
+			UE_LOG(LogTemp, Log, TEXT("DHTest shot: %s hit %s (%s) at %.0f cm"), W.Name, *GetNameSafe(Target), *GetNameSafe(Hit.GetComponent()), FVector::Dist(Origin, Hit.ImpactPoint));
 			if (Target && Target != this && Target->CanBeDamaged() && !IsActorDead(Target))
 			{
 				const bool bIsHead = Hit.GetComponent() && Hit.GetComponent()->ComponentHasTag(TEXT("Head"));

@@ -1089,6 +1089,30 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 			}
 		}, 0.1f, true, 0.3f);
 	}
+	if (Parts.Contains(TEXT("aimzed")))
+	{
+		// keeps looking at the chest of the nearest living infected (with "fire": shooting it)
+		FTimerHandle H;
+		GetWorldTimerManager().SetTimer(H, [this, Char]()
+		{
+			if (!IsValid(Char)) return;
+			const ADHZombie* Best = nullptr;
+			float BestD = FMath::Square(5000.f);
+			for (TActorIterator<ADHZombie> It(GetWorld()); It; ++It)
+			{
+				const float D = FVector::DistSquared(It->GetActorLocation(), Char->GetActorLocation());
+				if (!It->bDead && D < BestD)
+				{
+					BestD = D;
+					Best = *It;
+				}
+			}
+			if (Best)
+			{
+				ClientSetRotation((Best->BodyMesh->GetComponentLocation() - Char->GetPawnViewLocation()).Rotation());
+			}
+		}, 0.1f, true, 0.3f);
+	}
 	if (Parts.Contains(TEXT("killnpcs")))
 	{
 		// every NPC around dies from the player's hand after 1.5 s (ragdolls, loot bags and rewards)
