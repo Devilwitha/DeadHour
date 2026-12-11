@@ -27,6 +27,8 @@ class DEADHOUR_API ADHCityGenerator : public AActor
 public:
 	ADHCityGenerator();
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	/** Clients: moves the street lights to the working lamps around the camera at night. */
+	virtual void Tick(float DeltaSeconds) override;
 
 	/** Server: pick seed, build geometry, spawn gameplay actors. */
 	void ServerGenerate(int32 InSeed);
@@ -209,6 +211,12 @@ protected:
 	/** District of the block being built (walk-ins dress their fronts by it). */
 	EDistrict CurrentDistrict = EDistrict::Residential;
 	UPROPERTY() TArray<class UDHFireComponent*> Fires;
+	/** Where the light comes out of the street lamps that still work. A few real lights (LampPool) follow the
+	 *  camera from lamp to lamp at night; a light per lamp would cost too much, above all on phones. */
+	TArray<FVector> LampLights;
+	UPROPERTY(Transient) TArray<TObjectPtr<class USpotLightComponent>> LampPool;
+	TArray<int32> LampPoolIndex;
+	float LampAssignTimer = 0.f;
 
 	UPROPERTY() TArray<UInstancedStaticMeshComponent*> CustomISMs;
 	/** Material Swaps from the settings, loaded on first use. */

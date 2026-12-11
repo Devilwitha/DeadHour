@@ -8,6 +8,10 @@
 #include "DHFire.h"
 #include "DHTypes.h"
 #include "DHAssetSettings.h"
+#include "DHGameState.h"
+#include "Components/SpotLightComponent.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
 #include "Engine/StaticMesh.h"
 
 #include "Components/BoxComponent.h"
@@ -135,7 +139,8 @@ ADHCityGenerator::ADHCityGenerator()
 {
 	bReplicates = true;
 	bAlwaysRelevant = true;
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false; // clients turn it on once the city stands (street lights)
 
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	GroundISM     = MakeISM(TEXT("Ground"), true);
@@ -429,6 +434,106 @@ void ADHCityGenerator::AddLamp(const FVector& Base, const FVector& Out, bool bBr
 	AddBox(MetalISM, Base + FVector(0.f, 0.f, 325.f), FVector(16.f, 16.f, 650.f), Yaw);
 	AddBox(MetalISM, Base + Out * 80.f + FVector(0.f, 0.f, 645.f), FVector(170.f, 10.f, 10.f), Yaw);
 	AddProp(EDHProp::LampHead, Base + Out * 150.f + FVector(0.f, 0.f, 627.f), Yaw - 90.f);
+	// about two in five still work. Picked by place, not by Rng: drawing from Rng here would move everything
+	// generated after it, and a seed would no longer give the same city.
+	if (GetTypeHash(FIntVector(FMath::RoundToInt(Base.X), FMath::RoundToInt(Base.Y), Seed)) % 5 < 2)
+	{
+		LampLights.Add(Base + Out * 150.f + FVector(0.f, 0.f, 615.f));
+	}
+}
+
+void ADHCityGenerator::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (!GS || !PC || !PC->PlayerCameraManager || LampLights.Num() == 0)
+	{
+		return;
+	}
+	if (LampPool.Num() == 0)
+	{
+		// sodium-orange cones straight down, no shadows (cheap enough for phones)
+		const int32 Count = (PLATFORM_ANDROID || PLATFORM_IOS) ? 6 : 14;
+		for (int32 i = 0; i < Count; ++i)
+		{
+			USpotLightComponent* Light = NewObject<USpotLightComponent>(this);
+			Light->SetMobility(EComponentMobility::Movable);
+			Light->SetCastShadows(false);
+			Light->SetInnerConeAngle(25.f);
+			Light->SetOuterConeAngle(58.f);
+			Light->SetAttenuationRadius(2000.f);
+			Light->SetLightColor(FLinearColor(1.f, 0.68f, 0.38f));
+			Light->SetIntensity(0.f);
+			Light->SetVisibility(false);
+			Light->RegisterComponent();
+			Light->SetWorldRotation(FRotator(-90.f, 0.f, 0.f));
+			LampPool.Add(Light);
+			LampPoolIndex.Add(INDEX_NONE);
+		}
+	}
+	// on in the dusk after 18:30, off at dawn
+	const float T = GS->TimeOfDay;
+	const float On = T >= 12.f ? FMath::Clamp((T - 18.5f) / 0.75f, 0.f, 1.f) : FMath::Clamp((5.5f - T) / 0.75f, 0.f, 1.f);
+	const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
+	LampAssignTimer -= DeltaSeconds;
+	if (On <= 0.f)
+	{
+		for (int32 i = 0; i < LampPool.Num(); ++i)
+		{
+			LampPool[i]->SetVisibility(false);
+			LampPoolIndex[i] = INDEX_NONE;
+		}
+		return;
+	}
+	if (LampAssignTimer <= 0.f)
+	{
+		LampAssignTimer = 0.5f;
+		// the nearest working lamps get the lights
+		TArray<TPair<float, int32>> Near;
+		for (int32 i = 0; i < LampLights.Num(); ++i)
+		{
+			const float D = FVector::DistSquared2D(LampLights[i], Cam);
+			if (D < FMath::Square(7000.f))
+			{
+				Near.Add({ D, i });
+			}
+		}
+		Near.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key; });
+		for (int32 i = 0; i < LampPool.Num(); ++i)
+		{
+			LampPoolIndex[i] = i < Near.Num() ? Near[i].Value : INDEX_NONE;
+			LampPool[i]->SetVisibility(LampPoolIndex[i] != INDEX_NONE);
+			if (LampPoolIndex[i] != INDEX_NONE)
+			{
+				LampPool[i]->SetWorldLocation(LampLights[LampPoolIndex[i]]);
+			}
+		}
+	}
+	// the farthest of them fade out, so a light hopping to a nearer lamp is not seen; some lamps flicker
+	float Farthest = 1.f;
+	for (const int32 Index : LampPoolIndex)
+	{
+		Farthest = Index != INDEX_NONE ? FMath::Max(Farthest, FVector::Dist2D(LampLights[Index], Cam)) : Farthest;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	for (int32 i = 0; i < LampPool.Num(); ++i)
+	{
+		const int32 Index = LampPoolIndex[i];
+		if (Index == INDEX_NONE)
+		{
+			continue;
+		}
+		const float Dist = FVector::Dist2D(LampLights[Index], Cam);
+		const float Edge = LampPoolIndex.Last() != INDEX_NONE ? FMath::Clamp((Farthest - Dist) / (Farthest * 0.25f), 0.f, 1.f) : 1.f;
+		const uint32 Hash = GetTypeHash(LampLights[Index]);
+		float Flicker = 1.f;
+		if (Hash % 6 == 0)
+		{
+			Flicker = FMath::PerlinNoise1D(Now * 2.3f + (Hash % 97)) > 0.28f ? 0.12f : 1.f;
+		}
+		LampPool[i]->SetIntensity(On * Edge * Flicker * 60000.f);
+	}
 }
 
 void ADHCityGenerator::AddTree(const FVector& Base, float Size)
@@ -2555,6 +2660,7 @@ void ADHCityGenerator::BuildGeometry()
 	// Lighting / sky is local to every machine
 	if (GetNetMode() != NM_DedicatedServer)
 	{
+		SetActorTickEnabled(true);
 		FActorSpawnParameters P;
 		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		GetWorld()->SpawnActor<ADHEnvironment>(ADHEnvironment::StaticClass(), FTransform::Identity, P);

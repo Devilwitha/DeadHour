@@ -481,7 +481,7 @@ void ADHEnvironment::Tick(float DeltaSeconds)
 	{
 		// the moon rises out of nothing an hour after the twilight and sets an hour before it
 		MoonFade = T >= 12.f ? FMath::Clamp(T - 19.5f, 0.f, 1.f) : FMath::Clamp(4.5f - T, 0.f, 1.f);
-		Sun->SetIntensity(0.25f * MoonFade);
+		Sun->SetIntensity(0.4f * MoonFade);
 		Sun->SetLightColor(FLinearColor(0.45f, 0.55f, 1.f));
 	}
 	if (bSunLight) MoonFade = 0.f;
