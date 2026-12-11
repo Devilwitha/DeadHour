@@ -119,9 +119,17 @@ void ADHEnvironment::SetupWeather()
 	const bool bMobile = GetWorld()->GetFeatureLevel() < ERHIFeatureLevel::SM5;
 
 	RainParams = DHAssets::Load(Art->RainParameters);
-	if (UTextureRenderTarget2D* Target = DHAssets::Load(Art->RainDepthTarget))
+	// phones skip the depth capture: the mask is switched off and rain fades out under roofs instead
+	if (bMobile)
 	{
-		const int32 Res = bMobile ? 256 : 512;
+		if (UMaterialParameterCollectionInstance* Params = RainParams ? GetWorld()->GetParameterCollectionInstance(RainParams) : nullptr)
+		{
+			Params->SetVectorParameterValue(TEXT("CaptureLocation"), FLinearColor(1e7f, 1e7f, 0.f, 0.f));
+		}
+	}
+	else if (UTextureRenderTarget2D* Target = DHAssets::Load(Art->RainDepthTarget))
+	{
+		const int32 Res = 512;
 		Target->RenderTargetFormat = RTF_R16f;
 		Target->ClearColor = FLinearColor(60000.f, 0.f, 0.f, 0.f); // nothing above anywhere until the first capture
 		Target->ResizeTarget(Res, Res);
@@ -262,6 +270,9 @@ void ADHEnvironment::TickWeather(float DeltaSeconds, const ADHGameState* GS, con
 	// rain around the camera: amount, slant with the wind, brightness with the light
 	const UDHAssetSettings* Art = UDHAssetSettings::Get();
 	const bool bRaining = Rain > 0.05f;
+	// without the roof mask (phones) the rain stops around you under a roof, and spawns less on the way in
+	const float Shelter = bMobileWeather ? 1.f - Indoor : 1.f;
+	const bool bShowRain = bRaining && Shelter > 0.4f;
 	const FVector WindDir = FVector(0.8f, 0.6f, 0.f);
 	const float Light = FMath::Clamp(SkyLight->Intensity, 0.05f, 0.8f);
 	auto Run = [&CameraLocation](UParticleSystemComponent* FX, bool bOn)
@@ -281,24 +292,24 @@ void ADHEnvironment::TickWeather(float DeltaSeconds, const ADHGameState* GS, con
 		}
 		return bOn;
 	};
-	if (Run(HeavyFX, bRaining))
+	if (Run(HeavyFX, bShowRain))
 	{
-		HeavyFX->SetFloatParameter(TEXT("RainDensity"), Rain * (bMobileWeather ? 3500.f : 20000.f));
+		HeavyFX->SetFloatParameter(TEXT("RainDensity"), Rain * Shelter * (bMobileWeather ? 3500.f : 20000.f));
 		HeavyFX->SetVectorParameter(TEXT("RainVelocity"), WindDir * GS->Wind * 1400.f + FVector(0.f, 0.f, -4000.f));
 		HeavyFX->SetColorParameter(TEXT("RainColor"), FLinearColor(Light, Light * 1.03f, Light * 1.08f));
 	}
-	if (Run(RainFX, bRaining))
+	if (Run(RainFX, bShowRain))
 	{
-		RainFX->SetFloatParameter(TEXT("SplashDensity"), Rain * (bMobileWeather ? 40.f : 120.f));
+		RainFX->SetFloatParameter(TEXT("SplashDensity"), Rain * Shelter * (bMobileWeather ? 40.f : 120.f));
 		RainFX->SetColorParameter(TEXT("RainColor"), FLinearColor(Light, Light * 1.03f, Light * 1.08f));
 	}
 	const float MistAmount = FMath::Max(GS->Mist, GS->Weather == EDHWeather::Storm ? Rain : 0.f);
-	if (Run(MistFX, MistAmount > 0.25f))
+	if (Run(MistFX, MistAmount > 0.25f && Shelter > 0.4f))
 	{
-		MistFX->SetFloatParameter(TEXT("MistDensity"), MistAmount * (bMobileWeather ? 2.f : 5.f));
+		MistFX->SetFloatParameter(TEXT("MistDensity"), MistAmount * Shelter * (bMobileWeather ? 2.f : 5.f));
 		MistFX->SetVectorParameter(TEXT("MistVelocity"), WindDir * (80.f + GS->Wind * 600.f));
 	}
-	if (bRaining)
+	if (bRaining && !bMobileWeather)
 	{
 		UpdateRainMask(CameraLocation, false);
 	}
