@@ -139,6 +139,8 @@ void FDHUserSettings::Load()
 	GConfig->GetFloat(Section, TEXT("GamepadSensitivity"), GamepadSensitivity, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("HudScale"), HudScale, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("ShowFps"), bShowFps, GGameUserSettingsIni);
+	GConfig->GetBool(Section, TEXT("Tips"), bTips, GGameUserSettingsIni);
+	GConfig->GetInt(Section, TEXT("TipsSeen"), TipsSeen, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("GfxView"), GfxView, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("GfxShadow"), GfxShadow, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("GfxEffects"), GfxEffects, GGameUserSettingsIni);
@@ -177,6 +179,8 @@ void FDHUserSettings::Save() const
 	GConfig->SetFloat(Section, TEXT("GamepadSensitivity"), GamepadSensitivity, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("HudScale"), HudScale, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("ShowFps"), bShowFps, GGameUserSettingsIni);
+	GConfig->SetBool(Section, TEXT("Tips"), bTips, GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("TipsSeen"), TipsSeen, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("GfxView"), GfxView, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("GfxShadow"), GfxShadow, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("GfxEffects"), GfxEffects, GGameUserSettingsIni);
@@ -409,6 +413,10 @@ void SDHMenu::Construct(const FArguments& InArgs)
 	Row(MakeCheck(LOCTEXT("ShowFps", "FPS anzeigen"),
 		[]() { return FDHUserSettings::Get().bShowFps; },
 		[](bool b) { FDHUserSettings::Get().bShowFps = b; }));
+	// switching tips back on shows all of them again
+	Row(MakeCheck(LOCTEXT("Tips", "Tipps anzeigen"),
+		[]() { return FDHUserSettings::Get().bTips; },
+		[](bool b) { FDHUserSettings::Get().bTips = b; if (b) { FDHUserSettings::Get().TipsSeen = 0; } }));
 
 	TSharedRef<SWidget> SettingsBack = MakeButton(LOCTEXT("Back", "ZURUECK"), FOnClicked::CreateLambda([this]() { Click(); return Back(); }), true);
 	AddFocus(EDHMenuPage::Settings, LastFocusable);

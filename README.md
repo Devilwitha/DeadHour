@@ -181,6 +181,10 @@ Ab Nacht 2 bringt etwa jede zweite Nacht ein Event, die Giftnacht erst ab Nacht 
 
 Jeden Morgen bekommst du drei Aufträge, sie stehen links unter deinen Kills. Zum Beispiel: Infizierte töten, Kopfschuss-Kills, eine bestimmte Zombie-Art, Kills mit einer deiner Waffen, mit Explosionen oder im Nahkampf, oder Container durchsuchen. Ziele und Belohnungen wachsen mit jedem Tag. Ist ein Auftrag erfüllt, gibt es sofort Geld und XP. Was du bis zum nächsten Morgen nicht schaffst, verfällt.
 
+## Tipps
+
+Beim ersten Spielen erklären kurze Tipps das Wichtigste, jeder genau einmal und höchstens einer alle 25 Sekunden: Looten, Hunger und Durst, Bluten, Bauen, Dämmerung und Horde, Händler, Perks, Munitionsmangel und die Taschenlampe in der Nacht. Sie erscheinen, wenn es passt (der Blutungs-Tipp beim ersten Bluten, der Händler-Tipp in seiner Nähe), und nennen die Tasten des Geräts, mit dem du gerade spielst. Am PC stehen sie unter der Minimap, auf dem Handy links unter den Aufträgen. In den Einstellungen unter *Anzeige* schaltest du sie mit *Tipps anzeigen* ab. Schaltest du sie wieder ein, kommen alle noch einmal.
+
 ## Zombies
 
 | Art | Ab Nacht | Verhalten |

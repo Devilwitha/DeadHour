@@ -28,6 +28,9 @@ struct DEADHOUR_API FDHUserSettings
 	float GamepadSensitivity = 1.f;
 	float HudScale = 1.f;
 	bool bShowFps = false;
+	/** First-run tips in the HUD, and which of them were shown already (one bit each). */
+	bool bTips = true;
+	int32 TipsSeen = 0;
 	/** Graphics. -1 / 0 = leave what the engine (or the phone's device profile) picked. */
 	int32 GfxView = -1;
 	int32 GfxShadow = -1;

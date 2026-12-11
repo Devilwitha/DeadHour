@@ -54,6 +54,9 @@ protected:
 	void AddEditorButton(FName Action, float X, float Y, float BW, float BH);
 	void DrawProgress(ADHCharacter* C, ADHPlayerController* PC, float W, float H, float S);
 	void DrawRewards(ADHPlayerController* PC, float W, float H, float S);
+	/** First-run tips under the minimap, each shown once (FDHUserSettings::TipsSeen). */
+	void DrawTips(ADHCharacter* C, ADHPlayerController* PC, ADHGameState* GS, float W, float H, float S);
+	int32 PickTip(ADHCharacter* C, ADHPlayerController* PC, ADHGameState* GS, float Now);
 	void DrawBanner(ADHPlayerController* PC, float W, float H, float S);
 	void DrawBossBar(ADHGameState* GS, float W, float S);
 	void DrawWorldMarkers(ADHCharacter* C, ADHGameState* GS, float W, float H, float S);
@@ -129,6 +132,16 @@ protected:
 	float FpsAverage = 0.f;
 
 	TArray<FDHTouchButton> TouchButtons;
+	/** Tips: the one on screen (-1 = none), since when, and when the next may come. */
+	int32 TipShowing = -1;
+	float TipShownAt = 0.f;
+	float TipNextAllowed = 0.f;
+	TWeakObjectPtr<ADHCharacter> TipPawn;
+	float TipPawnSince = 0.f;
+	float TipTraderCheck = 0.f;
+	bool bTipNearTrader = false;
+	/** Phones: where the left column (vitals, stock, contracts) ends; tips go below it. */
+	float TouchColumnBottom = 0.f;
 	/** Clickable / touchable areas of the weapon editor panel, rebuilt every frame while it is open. */
 	TArray<FDHTouchButton> EditorButtons;
 };

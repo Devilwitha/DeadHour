@@ -219,6 +219,7 @@ void ADHHUD::DrawHUD()
 			DrawWeaponInfo(C, W, H, S);
 			DrawPrompts(C, W, H, S);
 			DrawRewards(PC, W, H, S);
+			DrawTips(C, PC, GS, W, H, S);
 			if (!C->IsScoped())
 			{
 				DrawMinimap(C, GS, W, H, S);
@@ -273,6 +274,209 @@ void ADHHUD::DrawHUD()
 	{
 		DrawFps(W, S);
 	}
+}
+
+namespace
+{
+	enum EDHTip : int32 { TipLoot, TipVitals, TipBleed, TipBuild, TipDusk, TipHorde, TipTrader, TipPerk, TipAmmo, TipDark, TipCount };
+}
+
+int32 ADHHUD::PickTip(ADHCharacter* C, ADHPlayerController* PC, ADHGameState* GS, float Now)
+{
+	const int32 Seen = FDHUserSettings::Get().TipsSeen;
+	auto Fresh = [Seen](int32 Tip) { return (Seen & (1 << Tip)) == 0; };
+	if (TipPawn.Get() != C)
+	{
+		TipPawn = C;
+		TipPawnSince = Now;
+	}
+	const float Alive = Now - TipPawnSince;
+	if (Alive < 4.f)
+	{
+		return -1; // let the player look around first
+	}
+	const UDHSurvivalComponent* V = C->Survival;
+	const ADHPlayerState* PS = C->GetPlayerState<ADHPlayerState>();
+	const float T = GS->TimeOfDay;
+	// the trader is looked up once a second
+	if (Fresh(TipTrader) && Now >= TipTraderCheck)
+	{
+		TipTraderCheck = Now + 1.f;
+		bTipNearTrader = false;
+		for (TActorIterator<ADHTrader> It(GetWorld()); It; ++It)
+		{
+			bTipNearTrader |= FVector::DistSquared(It->GetActorLocation(), C->GetActorLocation()) < FMath::Square(1200.f);
+		}
+	}
+	// the urgent ones first
+	if (Fresh(TipBleed) && V->bBleeding) return TipBleed;
+	if (Fresh(TipHorde) && GS->Phase == EDHPhase::Horde) return TipHorde;
+	if (Fresh(TipDusk) && GS->Phase == EDHPhase::Dusk) return TipDusk;
+	if (Fresh(TipVitals) && (V->Hunger < 45.f || V->Thirst < 45.f)) return TipVitals;
+	if (Fresh(TipAmmo) && C->CurrentWeapon().MagSize > 0 && C->ReserveAmmo() == 0 && C->CurrentMag() <= C->CurrentWeapon().MagSize / 3) return TipAmmo;
+	if (Fresh(TipPerk) && PS && PS->PerkPoints > 0) return TipPerk;
+	if (Fresh(TipDark) && (T >= 20.f || T < 5.f) && !C->bFlashlightOn) return TipDark;
+	if (Fresh(TipTrader) && bTipNearTrader) return TipTrader;
+	if (Fresh(TipLoot)) return TipLoot;
+	if (Fresh(TipBuild) && !Fresh(TipLoot) && Alive > 70.f && GS->Phase == EDHPhase::Day
+		&& (C->Inventory->GetCount(EDHItem::Wood) >= 2 || C->Inventory->GetCount(EDHItem::Scrap) >= 2)) return TipBuild;
+	return -1;
+}
+
+void ADHHUD::DrawTips(ADHCharacter* C, ADHPlayerController* PC, ADHGameState* GS, float W, float H, float S)
+{
+	FDHUserSettings& Settings = FDHUserSettings::Get();
+	if (!Settings.bTips || !C || !PC || !GS || C->IsBuildMode())
+	{
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (TipShowing < 0)
+	{
+		const int32 Tip = Now >= TipNextAllowed ? PickTip(C, PC, GS, Now) : -1;
+		if (Tip < 0)
+		{
+			return;
+		}
+		TipShowing = Tip;
+		TipShownAt = Now;
+		Settings.TipsSeen |= 1 << Tip;
+		Settings.Save();
+	}
+	const float Age = Now - TipShownAt;
+	const float Duration = 9.f;
+	if (Age > Duration)
+	{
+		TipShowing = -1;
+		TipNextAllowed = Now + 25.f;
+		return;
+	}
+
+	// the right button names for the device in use (rebuilt every frame, the player may switch)
+	auto Btn = [this](const TCHAR* Pc, const TCHAR* Pad, const TCHAR* Touch) -> FString
+	{
+		return bTouchLayout ? FString(Touch) : bGamepad ? FString(Pad) : FString(Pc);
+	};
+	FString Title, Body, Keys;
+	switch (TipShowing)
+	{
+	case TipLoot:
+		Title = TEXT("LOOT TO LIVE");
+		Body = TEXT("Search houses, cars and crates for food, water and ammo.");
+		Keys = Btn(TEXT("[F] search   [I] inventory   [M] map"), TEXT("[Y] search   [View] inventory and map"), TEXT("USE searches, BAG opens your pack, tap the minimap for the map"));
+		break;
+	case TipVitals:
+		Title = TEXT("HUNGER AND THIRST");
+		Body = TEXT("Both bars drop over time. When one runs empty you lose health.");
+		Keys = Btn(TEXT("[3] eat   [4] drink"), TEXT("D-pad left uses what you need most"), TEXT("Tap EAT or DRINK"));
+		break;
+	case TipBleed:
+		Title = TEXT("BLEEDING");
+		Body = TEXT("You keep losing health until the wound is bandaged.");
+		Keys = Btn(TEXT("[5] bandage   [6] medkit"), TEXT("D-pad left"), TEXT("Tap HEAL"));
+		break;
+	case TipBuild:
+		Title = TEXT("BUILD DEFENSES");
+		Body = TEXT("Wood and scrap make barricades, spikes and walls. Block the doors before midnight.");
+		Keys = Btn(TEXT("[B] build mode   [E] next piece   [Q] rotate"), TEXT("D-pad up: build mode"), TEXT("Tap BUILD"));
+		break;
+	case TipDusk:
+		Title = TEXT("DUSK");
+		Body = TEXT("The horde comes at midnight. Pick a building, block the ways in, stock up on ammo.");
+		break;
+	case TipHorde:
+		Title = TEXT("THE HORDE");
+		Body = TEXT("Hold out until dawn. If they break through, fall back and keep moving.");
+		break;
+	case TipTrader:
+		Title = TEXT("TRADER");
+		Body = TEXT("Sell what you do not need, buy weapons, ammo and gear.");
+		Keys = Btn(TEXT("[F] trade"), TEXT("[Y] trade"), TEXT("Tap USE to trade"));
+		break;
+	case TipPerk:
+		Title = TEXT("LEVEL UP");
+		Body = TEXT("Pick a perk to get stronger.");
+		Keys = Btn(TEXT("[U] perks"), TEXT("[Y] perks"), TEXT("Tap PERK"));
+		break;
+	case TipAmmo:
+		Title = TEXT("LOW ON AMMO");
+		Body = TEXT("Police lockers, gun stores and the ammo boxes at checkpoints have more.");
+		Keys = Btn(TEXT("[V] melee   [2] other weapon"), TEXT("[R3] melee   [RB] other weapon"), TEXT("MELEE and SWAP save bullets"));
+		break;
+	case TipDark:
+		Title = TEXT("NIGHT");
+		Body = TEXT("In the dark the infected spot you later, but you see less too.");
+		Keys = Btn(TEXT("[L] flashlight"), TEXT("D-pad down: flashlight"), TEXT("Tap LIGHT for the flashlight"));
+		break;
+	default:
+		TipShowing = -1;
+		return;
+	}
+
+	// PC: slides in from the right under the minimap. Phones: under the left column, clear of the thumb buttons
+	const float In = FMath::Clamp(Age / 0.3f, 0.f, 1.f) * FMath::Clamp((Duration - Age) / 0.3f, 0.f, 1.f);
+	const float Slide = (1.f - FMath::InterpEaseOut(0.f, 1.f, In, 2.f)) * 60.f * S;
+	const float BW = (bTouchLayout ? 380.f : 470.f) * S;
+	float X, Top;
+	if (bTouchLayout)
+	{
+		X = 14.f * S - Slide;
+		Top = FMath::Max(TouchColumnBottom, 200.f * S) + 10.f * S;
+	}
+	else
+	{
+		X = (MinimapRect.bIsValid ? MinimapRect.Max.X + 3.f * S : W - 21.f * S) - BW + Slide;
+		Top = MinimapRect.bIsValid ? MinimapRect.Max.Y + 62.f * S : 330.f * S;
+	}
+	UFont* Small = GEngine->GetSmallFont();
+	// wrap to the panel width
+	auto Wrap = [this, Small, BW, S](const FString& Text, float Scale)
+	{
+		TArray<FString> Out, Words;
+		Text.ParseIntoArray(Words, TEXT(" "));
+		FString Line;
+		for (const FString& Word : Words)
+		{
+			const FString Try = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word;
+			float TW = 0.f, TH = 0.f;
+			GetTextSize(Try, TW, TH, Small, Scale);
+			if (TW > BW - 28.f * S && !Line.IsEmpty())
+			{
+				Out.Add(Line);
+				Line = Word;
+			}
+			else
+			{
+				Line = Try;
+			}
+		}
+		if (!Line.IsEmpty())
+		{
+			Out.Add(Line);
+		}
+		return Out;
+	};
+	const TArray<FString> Lines = Wrap(Body, 1.15f * S);
+	const TArray<FString> KeyLines = Wrap(Keys, 1.1f * S);
+	const float LineH = 22.f * S;
+	const float BH = 44.f * S + (Lines.Num() + KeyLines.Num()) * LineH + (KeyLines.Num() > 0 ? 6.f * S : 0.f) + 6.f * S;
+	DrawPanel(X, Top, BW, BH, S, FLinearColor(1.f, 0.78f, 0.3f, 0.9f * In));
+	const float A = In;
+	DrawText(TEXT("TIP  ") + Title, FLinearColor(1.f, 0.82f, 0.4f, A), X + 14.f * S, Top + 12.f * S, Small, 1.2f * S);
+	float Y = Top + 40.f * S;
+	for (const FString& Line : Lines)
+	{
+		DrawText(Line, FLinearColor(0.92f, 0.92f, 0.92f, A), X + 14.f * S, Y, Small, 1.15f * S);
+		Y += LineH;
+	}
+	Y += 6.f * S;
+	for (const FString& Line : KeyLines)
+	{
+		DrawText(Line, FLinearColor(0.6f, 0.9f, 1.f, A), X + 14.f * S, Y, Small, 1.1f * S);
+		Y += LineH;
+	}
+	// a thin bar runs down while it shows
+	DrawRect(FLinearColor(1.f, 0.78f, 0.3f, 0.6f * A), X, Top + BH - 2.f * S, BW * (1.f - Age / Duration), 2.f * S);
 }
 
 void ADHHUD::DrawTopBar(ADHGameState* GS, float W, float S)
@@ -492,6 +696,7 @@ void ADHHUD::DrawVitals(ADHCharacter* C, float W, float H, float S)
 		DrawText(Stock, FLinearColor(0.85f, 0.85f, 0.85f), X, Y, GEngine->GetSmallFont(), 1.f * S);
 		Y += 26.f * S;
 		DrawContracts(X, Y);
+		TouchColumnBottom = Y + (CPS && CPS->Contracts.Num() > 0 ? (20.f + 21.f * CPS->Contracts.Num()) * S : 0.f);
 		return;
 	}
 
