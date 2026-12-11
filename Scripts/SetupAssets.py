@@ -229,4 +229,43 @@ for rel, (bone, sockets) in SGK_SOCKETS.items():
         unreal.EditorAssetLibrary.save_loaded_asset(mesh, False)
         log("sockets on " + rel)
 
+# 6) NPCs from Smart AI (deer, the bandits' body and rifle animations) and the Survival Game Kit (bandit gear),
+#    copied into /Game/DeadHour/NPC so only these get cooked. The game's own C++ AI drives them (the pack's
+#    behaviour trees need a navmesh the generated city does not have). Deer cycles that move their root bone
+#    are locked in place; the deer's 4K textures are capped for phones.
+SAI = "/Game/SmartAI/"
+NPC = "/Game/DeadHour/NPC/"
+NPC_COPIES = [
+    (SAI + "Meshes/Skeletal/SKM_Deer", "SKM_Deer_DH"),
+    (SAI + "Demo/Meshes/Skeletal/SKM_Manny", "SKM_Bandit_DH"),
+    (SGK + "Meshes/Skeletal/SK_RiotHelmet_01", "SK_BanditHelmet_DH"),
+    (SGK + "Meshes/Skeletal/SK_G4Backpack_01", "SK_BanditBackpack_DH"),
+    (SAI + "Meshes/Static/SM_Deer_Horns_01", "SM_StagHorns_DH"),
+    (SGK + "Meshes/Skeletal/SK_MegaBackpack_01", "SK_BanditBigPack_DH"),
+    (SGK + "Meshes/Skeletal/SK_Cardboard_Helmet_01", "SK_BanditCardHelmet_DH"),
+    (SGK + "Meshes/Skeletal/SK_Cardboard_Chest_01", "SK_BanditCardChest_DH"),
+    (SGK + "Meshes/Skeletal/SK_CardBoard_Arms_01", "SK_BanditCardArms_DH"),
+    (SGK + "Meshes/Skeletal/SK_Cardboard_Legs_01", "SK_BanditCardLegs_DH"),
+    (SGK + "Meshes/Skeletal/SK_Cardboard_Feet_01", "SK_BanditCardFeet_DH"),
+]
+for a in ["A_Idle", "A_Grazing", "A_Walk", "A_Trot", "A_Run_02", "A_DeerAttack_01", "A_DeerHit_01"]:
+    NPC_COPIES.append((SAI + "Animations/Sequences/Deer/" + a, "Deer_" + a + "_DH"))
+for a in ["A_Idle_Rifle_Hip", "A_Idle_Rifle_Ironsights", "A_Jog_Fwd_Rifle", "A_Jog_Bwd_Rifle", "A_Jog_Lt_Rifle", "A_Jog_Rt_Rifle",
+          "A_Aim_Rifle_Fire", "A_Reload_Rifle_Hip", "A_Hit_React_01", "A_Hit_React_02"]:
+    NPC_COPIES.append((SAI + "Animations/Sequences/" + a, "Bandit_" + a + "_DH"))
+for src, dst in NPC_COPIES:
+    if exists(src) and not exists(NPC + dst):
+        unreal.EditorAssetLibrary.duplicate_asset(src, NPC + dst)
+        if dst.startswith("Deer_"):
+            anim = unreal.load_asset(NPC + dst)
+            anim.set_editor_property("force_root_lock", True)
+        unreal.EditorAssetLibrary.save_asset(NPC + dst)
+        log("copied " + dst)
+for tex_path in unreal.EditorAssetLibrary.list_assets(SAI + "Textures/Deer", recursive=False):
+    tex = unreal.load_asset(tex_path)
+    if isinstance(tex, unreal.Texture2D) and tex.get_editor_property("max_texture_size") != 1024:
+        tex.set_editor_property("max_texture_size", 1024)
+        unreal.EditorAssetLibrary.save_loaded_asset(tex, False)
+        log("capped " + tex_path)
+
 log("done")

@@ -201,6 +201,14 @@ Bosse kommen jede dritte Nacht mit der zweiten Hälfte der Horde, abwechselnd Be
 
 Auf den Straßen stehen Laternen (manche umgeknickt), Mülleimer, Stromkästen, Autowracks (auch umgekippte und Massenkarambolagen), Zebrastreifen rund um die Innenstadt und Straßensperren. Jede Sperre lässt eine Lücke, die Zufahrten zur Militärbasis sind Checkpoints mit Durchlass in der Mitte. Du startest an einer Kreuzung am Stadtrand und hast 20 Sekunden Ruhe, bevor herumstreifende Zombies in deiner Nähe auftauchen. Bei jedem Match entsteht eine neue Stadt (Seed). Mit dem Startparameter `-CitySeed=1234` baust du eine bestimmte Stadt nach.
 
+## Wildtiere und Banditen
+
+**Hirsche** ziehen tagsüber in Herden von ein bis drei Tieren durch die Stadt (4 plus 2 pro Spieler, höchstens 7, während der Horde keine). Sie grasen, wandern und fliehen in vollem Galopp, sobald ein Spieler oder Zombie zu nahe kommt. Wer rennt, wird schon auf 26 m bemerkt, geduckt erst auf 7 m. Schüsse in der Nähe schrecken sie auf. Etwa jede dritte Herde führt ein **Hirschbulle** mit Geweih an: Er hat mehr Leben und greift an, wenn du ihn verletzt oder ihm zu nahe kommst (22 Schaden, wirft dich zurück). Erlegte Tiere lassen einen Rucksack mit **rohem Fleisch** (Hirsch 2–3, Bulle 3–5) und manchmal Stoff zurück. Dazu gibt es $15 und 12 XP, für den Bullen $30 und 25 XP.
+
+**Banditen** kommen ab Tag 2, tagsüber alle 90 bis 160 Sekunden eine Gruppe von zwei bis drei (ab Tag 5 bis vier, höchstens zwei Gruppen zugleich). Sie tragen ein M4A4 und zufällige Ausrüstung aus dem Survival Game Kit: Riot- oder Papphelm, kleinen oder großen Rucksack, Papp-Panzer an Brust, Armen, Beinen und Füßen. Jeder hat eine eigene Kleidungsfarbe. Sie laufen auf Spieler zu, entdecken dich auf 45 m (geduckt 28 m) und rufen, bevor sie schießen. Danach feuern sie Salven, wechseln seitlich die Position und laden nach 30 Schuss nach. Die ersten Sekunden treffen sie schlecht, dann besser, auf Entfernung, gegen rennende und geduckte Ziele seltener. Zombies in der Nähe erschießen sie zuerst. Haben sie dich aus den Augen verloren, suchen sie 10 Sekunden lang dort, wo sie dich zuletzt gesehen haben, und gehen danach Schüssen nach. Ein Bandit bringt $70 und 45 XP (Kopfschuss $100 und 55 XP). Er lässt Gewehrmunition, Geld und manchmal Verbände, ein Medikit, Essen, einen Molotow, eine Granate oder sein M4A4 zurück.
+
+Zombies, die keinen Spieler sehen, greifen Hirsche und Banditen in ihrer Nähe an. Ein roter Pfeil um das Fadenkreuz zeigt, aus welcher Richtung du getroffen wurdest. Getötete Tiere und Banditen fallen als Ragdoll um.
+
 ## Steuerung
 
 | Aktion | PC | Gamepad |
@@ -284,6 +292,9 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 | `ads`, `fire` | Zielt dauerhaft / schießt jede Sekunde |
 | `cash`, `levelup`, `perks`, `shop` | +$5000 / zwei Level / Perk-Auswahl öffnen / zum nächsten Händler und Shop öffnen |
 | `zoo`, `live` | Jede Zombie-Art 10 m vor dir, eingefroren (mit `live` laufen sie los). `live` allein lässt die Zombies in Ruhe |
+| `deer`, `stag`, `bandits`, `pose` | Zwei Hirsche, ein Hirschbulle, drei Banditen vor dir. Ohne `pose` stehen sie weiter weg und verhalten sich normal (Banditen kommen aus 28 m auf dich zu), mit `pose` stehen sie nah und still |
+| `brawl` | Drei Banditen 20 m vor dir, fünf Zombies 7 m dahinter: sie kämpfen gegeneinander |
+| `aimnpc`, `killnpcs` | Blick immer auf das nächste lebende NPC (mit `fire`: jagen) / nach 1,5 s sterben alle NPCs im Umkreis von 40 m durch deine Hand (Ragdolls, Rucksäcke, Belohnung) |
 | `gore`, `gorefly`, `dummies`, `near`, `close` | Sechs Zombies in einer Reihe: ganz, ohne Unterarm, ohne Arm, ohne Kopf, ohne Hand und Fuß, von einer Explosion zerfetzt. `gore` zerlegt sie nach 1 s, `gorefly` kurz vor dem Bild (Teile in der Luft), `dummies` lässt sie ganz (zum Beschießen mit `fire`). `near` stellt die Reihe näher, `close` in Schlagweite (1,5 m) |
 | `night`, `airdrop`, `nade`, `banner`, `gameover` | Sofort zur Horde / Abwurf vor dir / Granate werfen / Banner testen / Game-Over-Bildschirm |
 | `throwables`, `throwmolotov`, `throwflash`, `throwsmoke` | Je 3 Molotows, Blend- und Rauchgranaten / wählt die Sorte und wirft sie sofort |
@@ -405,6 +416,7 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Melee | `Melee Weapons` → Eintrag pro Waffe (Knife, FireAxe, …) | Static Mesh, `Grip Rotation` und `Grip Offset` an `First Person Weapon Bone`, `Scale` |
 | Melee | `Melee Swing Anim`, `Melee Idle Anim`, `Melee Swing Start` / `End`, `Melee Swing Sound`, `Melee Hit Sound` | Additiver Schlag über einer Grundpose, welcher Teil davon läuft, Schwung- und Treffer-Sound |
 | Weapons | `Hit Marker Sound`, `Kill Confirm Sound` | Hitmarker-„Tick“ und Kill-Sound |
+| NPC | `Deer`, `Bandit` | Modell und Platz in der Kapsel, `Gear` (Slots mit Auswahl und Chance), `Tints` (Farbe über den Material-Parameter `Tint`), `Gun` an `Hand Socket`, `Horns` an `Horns Socket` (Hirschbulle), Animationen für Stehen, Grasen, Zielen, Gehen, Laufen, Sprint, Seitwärts, Angriff, Nachladen und Treffer mit den Geschwindigkeiten, bei denen die Füße nicht rutschen, Schuss- und Ruf-Sound, Mündungsfeuer |
 | Zombies | `Zombie Meshes` (mehrere möglich), `Zombie Anim Class` | Zombie-Modelle und ihr Animation Blueprint, jeder Zombie bekommt zufällig eines davon |
 | Weapons | `Mod Visuals`, `Weapon Skins`, `Craft Sound` | Modelle der Anbauteile (Mesh und Socket an der Waffe), Lackierungen 1–3 (ersetzen Material-Slot 0), Werkbank-Sound |
 | Zombies | `Zombie Attack Montage`, `Zombie Growls`, `Zombie Attack Sound`, `Horde Start Sound` | Angriffsanimation und Sounds |
@@ -449,6 +461,9 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | M249 LMG | MachineGun mit FPP-Set MG | FPS Multiplayer Template 6 (`/Game/FPS/Animations/FPP/MG`) |
 | M4A4, M1982 | `SK_M4A4`, `SK_M1982` mit `A_Fire_M4A4` / `A_Fire_M1982` (Verschluss, Pumpe), Nachlade-Sound `SC_M1982Reload`, Arme mit den FPP-Sets AR und Shotgun | Survival Game Kit V2, von `Scripts/SetupAssets.py` nach `/Game/DeadHour/Weapons` kopiert (mit Sockets), damit nur diese zwei Waffen gekocht werden |
 | Anbauteile / Lackierungen | RedDot, PrismScope, SniperScope, Suppressor, Laser / MI_Skin_01–03 | FPS Multiplayer Template 6 |
+| Hirsche | `SKM_Deer`, `SM_Deer_Horns_01`, Idle, Grasen, Gehen, Trab, Galopp, Angriff, Treffer (Wurzel festgehalten) | Smart AI, von `Scripts/SetupAssets.py` nach `/Game/DeadHour/NPC` kopiert, die 4K-Texturen auf 1024 begrenzt |
+| Banditen | `SKM_Manny` mit Gewehr-Animationen (Idle, Zielen, Joggen in vier Richtungen, Schuss, Nachladen, zwei Treffer) / Riot-Helm, G4- und Mega-Rucksack, Papp-Rüstung (Helm, Brust, Arme, Beine, Füße) | Smart AI / Survival Game Kit V2, kopiert nach `/Game/DeadHour/NPC`. Gesteuert werden sie von der eigenen C++-KI, weil die Behavior Trees des Packs ein Navmesh brauchen, das die generierte Stadt nicht hat |
+| Rucksack (Beute) | `SM_G4Backpack_01` | Survival Game Kit V2 |
 | Autowracks | `BP_BusinessSedan`, `BP_SUV`, `BP_BoxVan` (Karosserie, Räder, Scheiben) | Prop Vehicle Pack (`/Game/PropVehiclePack`) |
 | Basis-Bauteile | Wände, Tür- und Fensterrahmen, Boden, Treppe, Türblatt, Lagerfeuer, Truhe, Bett, Laterne, Bau- und Feuer-Sounds | Survival Game Kit V2 |
 | Strom | Generator (mit Sound), Solarzelle, Windrad mit Rotor, Batterie, Flammenfalle | Player Electricity System (`/Game/PlayerElectricitySystem`) |
@@ -480,8 +495,9 @@ Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committ
 | `DHFire` | Flammen aus gekreuzten Karten mit Flackern und Licht (Lagerfeuer, Flammenfalle, brennende Zombies) |
 | `DHBarrel` | Explosive Fässer in der Stadt |
 | `DHZombie` | Zehn Zombie-Arten mit Spezialfähigkeiten, Steering-KI ohne Navmesh, zerstört Barrikaden, Loot-Drops, Zerlegen (Trefferzonen pro Körperteil, Umbau auf Rumpf und Teile) |
+| `DHNPC` | Hirsche, Hirschbullen und Banditen: Steering-KI ohne Navmesh, eigene Anim-Instanz (mischt Gangarten, Seitwärts-Laufen und Aktionen ohne Anim-Blueprint), Ragdoll, Beute |
 | `DHGib` | Abgerissene Körperteile: eingefrorene Pose, eine Physik-Box, höchstens 24 gleichzeitig |
-| `DHHordeDirector` | Umherstreifende Zombies am Tag, die Mitternachtshorde mit Boss-Nächten und Nacht-Events, Lärm-System (Schüsse locken an) |
+| `DHHordeDirector` | Umherstreifende Zombies am Tag, die Mitternachtshorde mit Boss-Nächten und Nacht-Events, Lärm-System (Schüsse locken an), Hirschherden und Banditengruppen |
 | `DHPlayerState` | Geld, XP, Level, Perks, tägliche Aufträge, Punkte und Statistiken |
 | `DHTrader` | Händler-Automat neben den Werkbänken und der tägliche Versorgungsabwurf (`ADHAirdrop`) |
 | `DHProjectile`, `DHExplosion` | Granaten, Molotows, Blend- und Rauchgranaten, Säure-Spucke, Explosionen mit Flächenschaden und Kamerawackeln |
@@ -502,5 +518,5 @@ Die Werte für Waffen, Perks, Zombies und den Händler änderst du in `Source/De
 
 ## Nächste Schritte
 - Third-Person-Animationen mit Waffe für die anderen Spieler
-- NPCs (Banditen, Tiere), Wetter
+- Wetter
 - Dedizierter Server und Matchmaking (EOS)

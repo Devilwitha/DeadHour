@@ -3,6 +3,7 @@
 #include "DHCharacter.h"
 #include "DHGameState.h"
 #include "DHZombie.h"
+#include "DHNPC.h"
 
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -51,6 +52,136 @@ ADHHordeDirector* ADHHordeDirector::Get(const UObject* WorldContext)
 		return D;
 	}
 	return nullptr;
+}
+
+void ADHHordeDirector::RegisterNPC(ADHNPC* NPC)
+{
+	NPCs.AddUnique(NPC);
+}
+
+ADHNPC* ADHHordeDirector::SpawnNPC(const FVector& Location, EDHNPCKind Kind)
+{
+	UClass* Class = Kind == EDHNPCKind::Bandit ? ADHBandit::StaticClass() : ADHDeer::StaticClass();
+	const FTransform At(FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f), Location);
+	ADHNPC* NPC = GetWorld()->SpawnActorDeferred<ADHNPC>(Class, At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding);
+	if (!NPC)
+	{
+		return nullptr;
+	}
+	NPC->Kind = Kind;
+	NPC->FinishSpawning(At);
+	return NPC;
+}
+
+void ADHHordeDirector::SpawnBandits(const FVector& Location, int32 Count, const FVector& Goal)
+{
+	for (int32 i = 0; i < Count; ++i)
+	{
+		FVector At = Location;
+		if (i > 0 && !FindGround(Location + FVector(FMath::FRandRange(-300.f, 300.f), FMath::FRandRange(-300.f, 300.f), 0.f), At))
+		{
+			continue;
+		}
+		if (ADHBandit* B = Cast<ADHBandit>(SpawnNPC(At, EDHNPCKind::Bandit)))
+		{
+			B->PatrolGoal = Goal + FVector(FMath::FRandRange(-400.f, 400.f), FMath::FRandRange(-400.f, 400.f), 0.f);
+		}
+	}
+	UE_LOG(LogTemp, Log, TEXT("DHTest npc: %d bandits at %s heading for %s"), Count, *Location.ToString(), *Goal.ToString());
+}
+
+bool ADHHordeDirector::FindNPCSpot(const TArray<ADHCharacter*>& Players, float MinDist, float MaxDist, FVector& Out) const
+{
+	if (Players.Num() == 0)
+	{
+		return false;
+	}
+	for (int32 Attempt = 0; Attempt < 10; ++Attempt)
+	{
+		const ADHCharacter* P = Players[FMath::RandRange(0, Players.Num() - 1)];
+		const float Angle = FMath::FRandRange(0.f, 2.f * PI);
+		const float Dist = FMath::FRandRange(MinDist, MaxDist);
+		const FVector XY = P->GetActorLocation() + FVector(FMath::Cos(Angle) * Dist, FMath::Sin(Angle) * Dist, 0.f);
+		if (FMath::Abs(XY.X) > CityHalfExtent || FMath::Abs(XY.Y) > CityHalfExtent)
+		{
+			continue;
+		}
+		bool bTooClose = false;
+		for (const ADHCharacter* Other : Players)
+		{
+			bTooClose |= FVector::Dist2D(Other->GetActorLocation(), XY) < MinDist * 0.8f;
+		}
+		if (!bTooClose && FindGround(XY, Out))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void ADHHordeDirector::TickNPCs()
+{
+	NPCs.RemoveAll([](const TWeakObjectPtr<ADHNPC>& W) { return !W.IsValid() || W->bDead; });
+	TArray<ADHCharacter*> Players;
+	for (TActorIterator<ADHCharacter> It(GetWorld()); It; ++It)
+	{
+		if (!It->bDead) Players.Add(*It);
+	}
+	if (Players.Num() == 0)
+	{
+		return;
+	}
+	// gone far from everyone: let them go
+	int32 Deer = 0, Bandits = 0;
+	for (const TWeakObjectPtr<ADHNPC>& W : TArray<TWeakObjectPtr<ADHNPC>>(NPCs))
+	{
+		ADHNPC* N = W.Get();
+		float Closest = 1e9f;
+		for (const ADHCharacter* P : Players)
+		{
+			Closest = FMath::Min(Closest, FVector::Dist(P->GetActorLocation(), N->GetActorLocation()));
+		}
+		if (Closest > 16000.f)
+		{
+			NPCs.Remove(W);
+			N->Destroy();
+			continue;
+		}
+		(N->Kind == EDHNPCKind::Bandit ? Bandits : Deer)++;
+	}
+	// wildlife keeps away from the horde
+	const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
+	const bool bDaylight = !GS || GS->Phase == EDHPhase::Day || GS->Phase == EDHPhase::Dawn;
+	const int32 WantDeer = bHordeActive ? 0 : FMath::Min(MaxDeer, 4 + Players.Num() * 2);
+	if (Deer < WantDeer)
+	{
+		FVector At;
+		if (FindNPCSpot(Players, 4500.f, 9000.f, At))
+		{
+			// a small herd, now and then led by a stag
+			const int32 Herd = FMath::Min(WantDeer - Deer, FMath::RandRange(1, 3));
+			for (int32 i = 0; i < Herd; ++i)
+			{
+				FVector Spot = At;
+				if (i == 0 || FindGround(At + FVector(FMath::FRandRange(-400.f, 400.f), FMath::FRandRange(-400.f, 400.f), 0.f), Spot))
+				{
+					SpawnNPC(Spot, i == 0 && FMath::FRand() < 0.3f ? EDHNPCKind::Stag : EDHNPCKind::Deer);
+				}
+			}
+		}
+	}
+	// bandits hunt by day, from the second day on: a group sets out toward someone
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (bDaylight && !bHordeActive && CurrentNight() >= DaysBeforeBandits && Now >= NextBanditGroup && Bandits < MaxBanditGroups * 3)
+	{
+		FVector At;
+		if (FindNPCSpot(Players, 7000.f, 11000.f, At))
+		{
+			const ADHCharacter* Prey = Players[FMath::RandRange(0, Players.Num() - 1)];
+			SpawnBandits(At, FMath::RandRange(2, 3) + (CurrentNight() >= 5 ? 1 : 0), Prey->GetActorLocation());
+			NextBanditGroup = Now + FMath::FRandRange(90.f, 160.f);
+		}
+	}
 }
 
 void ADHHordeDirector::RegisterZombie(ADHZombie* Z)
@@ -280,6 +411,16 @@ void ADHHordeDirector::EndHorde()
 
 void ADHHordeDirector::ReportNoise(const FVector& Location, float Radius)
 {
+	for (const TWeakObjectPtr<ADHNPC>& W : NPCs)
+	{
+		if (ADHNPC* N = W.Get())
+		{
+			if (FVector::DistSquared(N->GetActorLocation(), Location) < Radius * Radius * 1.5f)
+			{
+				N->HearNoise(Location);
+			}
+		}
+	}
 	ForEachNearbyZombie(Location, FMath::Min(Radius, 3000.f), [&Location](ADHZombie* Z) { Z->HearNoise(Location); });
 	// grid query is capped for perf; far ones get a linear pass
 	if (Radius > 3000.f)
@@ -306,6 +447,13 @@ void ADHHordeDirector::Tick(float DeltaSeconds)
 	{
 		GridTimer = 0.15f;
 		RebuildGrid();
+	}
+
+	NPCTimer -= DeltaSeconds;
+	if (NPCTimer <= 0.f)
+	{
+		NPCTimer = 4.f;
+		TickNPCs();
 	}
 
 	if (bHordeActive)

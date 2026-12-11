@@ -37,7 +37,8 @@ public:
 
 	UFUNCTION(Client, Reliable) void ClientNotify(const FString& Text, FLinearColor Color);
 	UFUNCTION(Client, Unreliable) void ClientHitMarker(bool bKill, bool bHead);
-	UFUNCTION(Client, Unreliable) void ClientDamaged(float Amount);
+	/** From: where the hit came from (zero: no direction, like bleeding or a fall). */
+	UFUNCTION(Client, Unreliable) void ClientDamaged(float Amount, FVector_NetQuantize From);
 
 	void PushMessage(const FString& Text, const FLinearColor& Color);
 
@@ -108,6 +109,9 @@ public:
 	bool bHitHead = false;
 	float DamageFlashTime = -10.f;
 	float DamageFlashAmount = 0.f;
+	/** Last hit with a direction: the HUD points at it for a moment. */
+	FVector DamageFrom = FVector::ZeroVector;
+	float DamageFromTime = -10.f;
 
 	/** Touch device, and no gamepad in use right now. */
 	bool ShouldShowTouchControls() const;

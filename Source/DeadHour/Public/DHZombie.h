@@ -147,6 +147,8 @@ protected:
 	EDHWeaponId LastHitWeapon = EDHWeaponId::None;
 
 	TWeakObjectPtr<ADHCharacter> Target;
+	/** Wildlife or a bandit to go for while no survivor is around. */
+	TWeakObjectPtr<class ADHNPC> Prey;
 	TWeakObjectPtr<AActor> SmashTarget;
 	FVector NoiseLocation = FVector::ZeroVector;
 	bool bHasNoise = false;

@@ -56,6 +56,60 @@ struct FDHWeaponVisual
 	UPROPERTY(EditAnywhere, Category = "Weapon") TSoftObjectPtr<UAnimSequence> GunFireAnim;
 };
 
+/** A slot of NPC gear: one of the options, worn with the given chance. */
+USTRUCT(BlueprintType)
+struct FDHNPCGear
+{
+	GENERATED_BODY()
+
+	/** One of these is worn (picked at random), following the body's animation. */
+	UPROPERTY(EditAnywhere, Category = "NPC") TArray<TSoftObjectPtr<USkeletalMesh>> Options;
+	UPROPERTY(EditAnywhere, Category = "NPC") float Chance = 0.65f;
+};
+
+/** Look and animations of a kind of NPC (deer, bandits). Move speeds are the cm/s at which the
+ *  animation's feet do not slide; a missing animation is skipped. */
+USTRUCT(BlueprintType)
+struct FDHNPCVisual
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "NPC") TSoftObjectPtr<USkeletalMesh> Mesh;
+	/** Mesh placement in the capsule (models face +Y: yaw -90; feet at the capsule bottom). */
+	UPROPERTY(EditAnywhere, Category = "NPC") FTransform MeshTransform = FTransform(FRotator(0.f, -90.f, 0.f), FVector(0.f, 0.f, -90.f));
+	/** Worn on top of the body (helmets, backpacks, armour): one slot after the other, each rolled on its own. */
+	UPROPERTY(EditAnywhere, Category = "NPC") TArray<FDHNPCGear> Gear;
+	/** Body colours (the material's "Tint" parameter), one picked per NPC; empty keeps the model's own. */
+	UPROPERTY(EditAnywhere, Category = "NPC") TArray<FLinearColor> Tints;
+	/** Carried gun (skeletal), attached to HandSocket. */
+	UPROPERTY(EditAnywhere, Category = "NPC") TSoftObjectPtr<USkeletalMesh> Gun;
+	UPROPERTY(EditAnywhere, Category = "NPC") FName HandSocket = TEXT("hand_r");
+	/** Antlers worn by the stag (deer only), attached to HornsSocket. */
+	UPROPERTY(EditAnywhere, Category = "NPC") TSoftObjectPtr<UStaticMesh> Horns;
+	UPROPERTY(EditAnywhere, Category = "NPC") FName HornsSocket = TEXT("Antlers");
+	UPROPERTY(EditAnywhere, Category = "NPC") TSoftObjectPtr<UAnimSequence> Idle;
+	/** Played now and then while standing (grazing, looking about). */
+	UPROPERTY(EditAnywhere, Category = "NPC") TSoftObjectPtr<UAnimSequence> IdleAlt;
+	/** Standing while fighting (aiming). */
+	UPROPERTY(EditAnywhere, Category = "NPC") TSoftObjectPtr<UAnimSequence> Combat;
+	UPROPERTY(EditAnywhere, Category = "NPC") TSoftObjectPtr<UAnimSequence> Walk;
+	UPROPERTY(EditAnywhere, Category = "NPC") float WalkSpeed = 120.f;
+	UPROPERTY(EditAnywhere, Category = "NPC") TSoftObjectPtr<UAnimSequence> Run;
+	UPROPERTY(EditAnywhere, Category = "NPC") float RunSpeed = 300.f;
+	UPROPERTY(EditAnywhere, Category = "NPC") TSoftObjectPtr<UAnimSequence> Sprint;
+	UPROPERTY(EditAnywhere, Category = "NPC") float SprintSpeed = 0.f;
+	/** Strafing at run speed (with Run as forward). */
+	UPROPERTY(EditAnywhere, Category = "NPC") TSoftObjectPtr<UAnimSequence> RunBack;
+	UPROPERTY(EditAnywhere, Category = "NPC") TSoftObjectPtr<UAnimSequence> RunLeft;
+	UPROPERTY(EditAnywhere, Category = "NPC") TSoftObjectPtr<UAnimSequence> RunRight;
+	UPROPERTY(EditAnywhere, Category = "NPC") TSoftObjectPtr<UAnimSequence> Attack;
+	UPROPERTY(EditAnywhere, Category = "NPC") TSoftObjectPtr<UAnimSequence> Reload;
+	UPROPERTY(EditAnywhere, Category = "NPC") TArray<TSoftObjectPtr<UAnimSequence>> Hit;
+	UPROPERTY(EditAnywhere, Category = "NPC") TSoftObjectPtr<USoundBase> AttackSound;
+	UPROPERTY(EditAnywhere, Category = "NPC") TSoftObjectPtr<USoundBase> AlertSound;
+	UPROPERTY(EditAnywhere, Category = "NPC") TSoftObjectPtr<UNiagaraSystem> MuzzleFlashFX;
+};
+
 /** Model of a melee weapon and how the first person arms hold it. */
 USTRUCT(BlueprintType)
 struct FDHMeleeVisual
@@ -289,6 +343,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Melee") float MeleeSwingEnd = 0.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Melee") TSoftObjectPtr<USoundBase> MeleeSwingSound;
 	UPROPERTY(Config, EditAnywhere, Category = "Melee") TSoftObjectPtr<USoundBase> MeleeHitSound;
+
+	// ---------- NPCs ----------
+	UPROPERTY(Config, EditAnywhere, Category = "NPC") FDHNPCVisual Deer;
+	UPROPERTY(Config, EditAnywhere, Category = "NPC") FDHNPCVisual Bandit;
 
 	// ---------- helpers ----------
 	const FDHWeaponVisual* FindWeapon(EDHWeaponId Id) const;

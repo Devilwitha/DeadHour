@@ -6,6 +6,7 @@
 #include "DHLootContainer.h"
 #include "DHBuildable.h"
 #include "DHZombie.h"
+#include "DHNPC.h"
 #include "DHGameMode.h"
 #include "DHGameState.h"
 #include "DHPlayerController.h"
@@ -50,6 +51,7 @@ namespace
 	{
 		if (const ADHCharacter* C = Cast<ADHCharacter>(Actor)) return C->bDead;
 		if (const ADHZombie* Z = Cast<ADHZombie>(Actor))       return Z->bDead;
+		if (const ADHNPC* N = Cast<ADHNPC>(Actor))             return N->bDead;
 		return false;
 	}
 
@@ -932,7 +934,7 @@ void ADHCharacter::FireOnce()
 	{
 		End = Hit.ImpactPoint;
 		const AActor* HitActor = Hit.GetActor();
-		SpawnImpactFX(Hit.ImpactPoint, Hit.ImpactNormal, HitActor && (HitActor->IsA<ADHZombie>() || HitActor->IsA<ADHCharacter>()));
+		SpawnImpactFX(Hit.ImpactPoint, Hit.ImpactNormal, HitActor && (HitActor->IsA<ADHZombie>() || HitActor->IsA<ADHCharacter>() || HitActor->IsA<ADHNPC>()));
 	}
 	if (bArmsMode)
 	{
@@ -990,7 +992,7 @@ void ADHCharacter::ServerFire_Implementation(FVector_NetQuantize Start, FVector_
 			}
 			End = Hit.ImpactPoint;
 			AActor* Target = Hit.GetActor();
-			const bool bBody = Target && (Target->IsA<ADHCharacter>() || Target->IsA<ADHZombie>());
+			const bool bBody = Target && (Target->IsA<ADHCharacter>() || Target->IsA<ADHZombie>() || Target->IsA<ADHNPC>());
 			if (Target && Target != this && Target->CanBeDamaged() && !IsActorDead(Target))
 			{
 				const bool bIsHead = Hit.GetComponent() && Hit.GetComponent()->ComponentHasTag(TEXT("Head"));
@@ -1244,7 +1246,7 @@ void ADHCharacter::ServerMelee_Implementation(FVector_NetQuantize Start, FVector
 			MulticastMeleeHit(Hit.ImpactPoint);
 			if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
 			{
-				if (Target->IsA<ADHCharacter>() || Target->IsA<ADHZombie>())
+				if (Target->IsA<ADHCharacter>() || Target->IsA<ADHZombie>() || Target->IsA<ADHNPC>())
 				{
 					PC->ClientHitMarker(IsActorDead(Target), bIsHead);
 				}
@@ -3184,7 +3186,7 @@ float ADHCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
 	}
 	if (PC)
 	{
-		PC->ClientDamaged(Applied);
+		PC->ClientDamaged(Applied, DamageCauser && DamageCauser != this ? DamageCauser->GetActorLocation() : FVector::ZeroVector);
 	}
 	Survival->ApplyDamage(Applied, EventInstigator);
 	return Applied;

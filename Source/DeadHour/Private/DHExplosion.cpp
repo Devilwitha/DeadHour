@@ -8,6 +8,7 @@
 #include "DHHordeDirector.h"
 #include "DHPlayerState.h"
 #include "DHZombie.h"
+#include "DHNPC.h"
 
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -156,6 +157,13 @@ void ADHExplosion::Explode(UWorld* World, const FVector& Location, float Radius,
 		}
 	}
 	for (TActorIterator<ADHCharacter> It(World); It; ++It)
+	{
+		if (!It->bDead && FVector::DistSquared(It->GetActorLocation(), Location) < Radius * Radius)
+		{
+			Victims.Add(*It);
+		}
+	}
+	for (TActorIterator<ADHNPC> It(World); It; ++It)
 	{
 		if (!It->bDead && FVector::DistSquared(It->GetActorLocation(), Location) < Radius * Radius)
 		{

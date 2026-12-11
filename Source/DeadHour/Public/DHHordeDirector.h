@@ -6,6 +6,8 @@
 #include "DHHordeDirector.generated.h"
 
 class ADHZombie;
+class ADHNPC;
+enum class EDHNPCKind : uint8;
 
 /**
  * Server-only. Keeps a few infected roaming near players during the day and
@@ -53,11 +55,23 @@ public:
 
 	ADHZombie* SpawnZombie(const FVector& Location, bool bHorde, EDHZombieType Type);
 
+	/** Wildlife and bandits: registered when they appear, kept around the survivors by TickNPCs. */
+	void RegisterNPC(ADHNPC* NPC);
+	ADHNPC* SpawnNPC(const FVector& Location, EDHNPCKind Kind);
+	/** A group of bandits near Location that heads for Goal. */
+	void SpawnBandits(const FVector& Location, int32 Count, const FVector& Goal);
+	UPROPERTY(EditAnywhere, Category = "NPC") int32 MaxDeer = 7;
+	/** Bandit groups out at once by day, from DaysBeforeBandits on. */
+	UPROPERTY(EditAnywhere, Category = "NPC") int32 MaxBanditGroups = 2;
+	UPROPERTY(EditAnywhere, Category = "NPC") int32 DaysBeforeBandits = 2;
+
 protected:
 	int32 CurrentNight() const;
 	void TickAmbient();
 	void TickHorde(float DeltaSeconds);
 	void RebuildGrid();
+	void TickNPCs();
+	bool FindNPCSpot(const TArray<class ADHCharacter*>& Players, float MinDist, float MaxDist, FVector& Out) const;
 
 	static TWeakObjectPtr<ADHHordeDirector> Instance;
 
@@ -74,4 +88,7 @@ protected:
 	float SpawnAccumulator = 0.f;
 	float AmbientTimer = 0.f;
 	float GridTimer = 0.f;
+	TArray<TWeakObjectPtr<ADHNPC>> NPCs;
+	float NPCTimer = 3.f;
+	float NextBanditGroup = 0.f;
 };

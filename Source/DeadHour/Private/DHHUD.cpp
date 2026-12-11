@@ -130,6 +130,33 @@ void ADHHUD::DrawHUD()
 		const float A = (1.f - (Now - PC->DamageFlashTime) / 0.6f) * 0.45f * PC->DamageFlashAmount;
 		DrawRect(FLinearColor(0.6f, 0.f, 0.f, A), 0.f, 0.f, W, H);
 	}
+	// where the last hit came from: a red wedge around the crosshair, pointing at the shooter
+	if (PC && PC->GetPawn() && !PC->DamageFrom.IsZero() && Now - PC->DamageFromTime < 1.8f)
+	{
+		const float Fade = 1.f - (Now - PC->DamageFromTime) / 1.8f;
+		const FVector ToSource = PC->DamageFrom - PC->GetPawn()->GetActorLocation();
+		const float Angle = FMath::DegreesToRadians(ToSource.Rotation().Yaw - PC->GetControlRotation().Yaw);
+		const FVector2D Dir(FMath::Sin(Angle), -FMath::Cos(Angle));
+		const FVector2D Side(-Dir.Y, Dir.X);
+		const FVector2D Center(W * 0.5f, H * 0.5f);
+		const float Radius = 170.f * S0;
+		auto Wedge = [&](float Grow, const FLinearColor& Col)
+		{
+			const FVector2D Tip = Center + Dir * (Radius + 46.f * S0 + Grow);
+			const FVector2D BaseL = Center + Dir * (Radius - Grow) + Side * (42.f * S0 + Grow);
+			const FVector2D BaseR = Center + Dir * (Radius - Grow) - Side * (42.f * S0 + Grow);
+			const FVector2D Notch = Center + Dir * (Radius + 12.f * S0);
+			for (const FVector2D& Base : { BaseL, BaseR })
+			{
+				FCanvasTriangleItem Tri(Tip, Base, Notch, Canvas->DefaultTexture->GetResource());
+				Tri.SetColor(Col);
+				Tri.BlendMode = SE_BLEND_Translucent;
+				Canvas->DrawItem(Tri);
+			}
+		};
+		Wedge(3.f * S0, FLinearColor(0.f, 0.f, 0.f, 0.5f * Fade));
+		Wedge(0.f, FLinearColor(0.95f, 0.08f, 0.05f, 0.85f * Fade));
+	}
 
 	if (GS)
 	{

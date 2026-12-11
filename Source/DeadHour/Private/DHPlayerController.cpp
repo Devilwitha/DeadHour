@@ -2,6 +2,7 @@
 #include "DHInputDevice.h"
 
 #include "DHCharacter.h"
+#include "DHNPC.h"
 #include "DHHUD.h"
 #include "DHInventoryComponent.h"
 #include "DHWorkbench.h"
@@ -18,6 +19,7 @@
 #include "DHLootContainer.h"
 #include "DHDamageTypes.h"
 #include "EngineUtils.h"
+#include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "TimerManager.h"
 #include "DHAssetSettings.h"
@@ -332,9 +334,14 @@ void ADHPlayerController::ClientHitMarker_Implementation(bool bKill, bool bHead)
 	}
 }
 
-void ADHPlayerController::ClientDamaged_Implementation(float Amount)
+void ADHPlayerController::ClientDamaged_Implementation(float Amount, FVector_NetQuantize From)
 {
 	DamageFlashTime = GetWorld()->GetTimeSeconds();
+	if (!From.IsZero())
+	{
+		DamageFrom = From;
+		DamageFromTime = DamageFlashTime;
+	}
 	DamageFlashAmount = FMath::Clamp(Amount / 40.f, 0.2f, 1.f);
 	if (const ADHCharacter* Char = Cast<ADHCharacter>(GetPawn()))
 	{
@@ -994,6 +1001,104 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 				}
 			}
 		}
+	}
+	// "deer", "stag", "bandits": NPCs in front of you; with "pose" they stand still facing you (for screenshots)
+	if (Director && (Parts.Contains(TEXT("deer")) || Parts.Contains(TEXT("stag")) || Parts.Contains(TEXT("bandits"))))
+	{
+		const bool bPose = Parts.Contains(TEXT("pose"));
+		auto Place = [&](EDHNPCKind Kind, float Ahead, float Side)
+		{
+			FVector Ground;
+			if (Director->FindGround(Char->GetActorLocation() + Fwd * Ahead + Right * Side, Ground))
+			{
+				if (ADHNPC* N = Director->SpawnNPC(Ground, Kind))
+				{
+					N->SetActorRotation(FRotator(0.f, (-Fwd).Rotation().Yaw + (Kind == EDHNPCKind::Bandit ? 0.f : 90.f), 0.f));
+					N->bFrozenForTest = bPose;
+				}
+			}
+		};
+		if (Parts.Contains(TEXT("deer")))
+		{
+			Place(EDHNPCKind::Deer, bPose ? 700.f : 1500.f, -150.f);
+			Place(EDHNPCKind::Deer, bPose ? 800.f : 1700.f, 250.f);
+		}
+		if (Parts.Contains(TEXT("stag")))
+		{
+			Place(EDHNPCKind::Stag, bPose ? 650.f : 1200.f, 0.f);
+		}
+		if (Parts.Contains(TEXT("bandits")))
+		{
+			if (bPose)
+			{
+				Place(EDHNPCKind::Bandit, 260.f, -110.f);
+				Place(EDHNPCKind::Bandit, 300.f, 60.f);
+				Place(EDHNPCKind::Bandit, 420.f, -240.f);
+				Place(EDHNPCKind::Bandit, 450.f, 230.f);
+			}
+			else
+			{
+				Director->SpawnBandits(Char->GetActorLocation() + Fwd * 2800.f, 3, Char->GetActorLocation());
+			}
+		}
+	}
+	if (Director && Parts.Contains(TEXT("brawl")))
+	{
+		// bandits 20 m ahead, infected 7 m beyond them: they fight each other
+		Director->SpawnBandits(Char->GetActorLocation() + Fwd * 2000.f, 3, Char->GetActorLocation() + Fwd * 2700.f);
+		for (int32 i = 0; i < 5; ++i)
+		{
+			FVector Ground;
+			if (Director->FindGround(Char->GetActorLocation() + Fwd * 2700.f + Right * (i - 2) * 160.f, Ground))
+			{
+				Director->SpawnZombie(Ground, false, EDHZombieType::Shambler);
+			}
+		}
+	}
+	if (Parts.Contains(TEXT("aimnpc")))
+	{
+		// keeps looking at the nearest living NPC (with "fire": hunting it)
+		FTimerHandle H;
+		GetWorldTimerManager().SetTimer(H, [this, Char]()
+		{
+			if (!IsValid(Char)) return;
+			const ADHNPC* Best = nullptr;
+			float BestD = FMath::Square(5000.f);
+			for (TActorIterator<ADHNPC> It(GetWorld()); It; ++It)
+			{
+				const float D = FVector::DistSquared(It->GetActorLocation(), Char->GetActorLocation());
+				if (!It->bDead && D < BestD)
+				{
+					BestD = D;
+					Best = *It;
+				}
+			}
+			if (Best)
+			{
+				ClientSetRotation((Best->BodyBox->GetComponentLocation() - Char->GetPawnViewLocation()).Rotation());
+			}
+		}, 0.1f, true, 0.3f);
+	}
+	if (Parts.Contains(TEXT("killnpcs")))
+	{
+		// every NPC around dies from the player's hand after 1.5 s (ragdolls, loot bags and rewards)
+		FTimerHandle H;
+		GetWorldTimerManager().SetTimer(H, [this, Char]()
+		{
+			if (!IsValid(Char)) return;
+			TArray<ADHNPC*> Victims;
+			for (TActorIterator<ADHNPC> It(GetWorld()); It; ++It)
+			{
+				if (!It->bDead && FVector::Dist(It->GetActorLocation(), Char->GetActorLocation()) < 4000.f)
+				{
+					Victims.Add(*It);
+				}
+			}
+			for (ADHNPC* N : Victims)
+			{
+				UGameplayStatics::ApplyPointDamage(N, 500.f, Char->GetActorForwardVector(), FHitResult(), this, Char, nullptr);
+			}
+		}, 1.5f, false);
 	}
 	const bool bGoreFly = Parts.Contains(TEXT("gorefly"));
 	const bool bDummies = Parts.Contains(TEXT("dummies")); // the same row left whole, to shoot at

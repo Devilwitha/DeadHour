@@ -9,6 +9,7 @@
 #include "DHGib.h"
 #include "DHGameState.h"
 #include "DHHordeDirector.h"
+#include "DHNPC.h"
 #include "DHInventoryComponent.h"
 #include "DHPickup.h"
 #include "DHPlayerState.h"
@@ -399,7 +400,7 @@ void ADHZombie::Tick(float DeltaSeconds)
 	{
 		Think();
 	}
-	GetCharacterMovement()->MaxWalkSpeed = (bHasNoise || Target.IsValid() || Now < ChargeUntil) ? CurrentSpeed() : FMath::Min(CurrentSpeed(), 140.f);
+	GetCharacterMovement()->MaxWalkSpeed = (bHasNoise || Target.IsValid() || Prey.IsValid() || Now < ChargeUntil) ? CurrentSpeed() : FMath::Min(CurrentSpeed(), 140.f);
 
 	const FVector Dir = Now < ChargeUntil ? ChargeDir : MoveDir;
 	if (!Dir.IsNearlyZero() && Now >= HoldUntil)
@@ -460,6 +461,17 @@ void ADHZombie::Tick(float DeltaSeconds)
 						T->LaunchCharacter(Delta.GetSafeNormal2D() * 700.f + FVector(0.f, 0.f, 300.f), true, true);
 					}
 				}
+				return;
+			}
+		}
+		if (ADHNPC* Victim = Prey.Get())
+		{
+			const FVector Delta = Victim->GetActorLocation() - GetActorLocation();
+			if (!Victim->bDead && Delta.Size2D() < 170.f * GetActorScale3D().X && FMath::Abs(Delta.Z) < 160.f && Type != EDHZombieType::Bloater)
+			{
+				NextAttackTime = Now + 1.3f;
+				UGameplayStatics::ApplyDamage(Victim, Damage, GetController(), this, UDamageType::StaticClass());
+				MulticastAttackFX();
 				return;
 			}
 		}
@@ -585,6 +597,22 @@ void ADHZombie::Think()
 		NoiseLocation = SmokeAt + FVector(FMath::FRandRange(-250.f, 250.f), FMath::FRandRange(-250.f, 250.f), 0.f);
 	}
 
+	// nobody to hunt: wildlife and bandits nearby will do (seen, or right next to us)
+	Prey = nullptr;
+	if (!Best && !bHorde)
+	{
+		float PreyDist = 1600.f;
+		for (TActorIterator<ADHNPC> It(GetWorld()); It; ++It)
+		{
+			const float D = FVector::Dist(MyLoc, It->GetActorLocation());
+			if (!It->bDead && D < PreyDist && (D < 600.f || CanSee(*It)))
+			{
+				PreyDist = D;
+				Prey = *It;
+			}
+		}
+	}
+
 	// Think less often when far away from everyone (keeps 200+ zombies cheap)
 	NextThinkTime = Now + (BestDist > 6000.f ? 0.8f : 0.2f) + FMath::FRandRange(0.f, 0.1f);
 
@@ -594,6 +622,11 @@ void ADHZombie::Think()
 		Desired = (Best->GetActorLocation() - MyLoc).GetSafeNormal2D();
 		bHasNoise = false;
 		ThinkSpecial(Now, BestDist, BestDist < 3000.f && CanSee(Best), Desired);
+	}
+	else if (const ADHNPC* Victim = Prey.Get())
+	{
+		Desired = (Victim->GetActorLocation() - MyLoc).GetSafeNormal2D();
+		bHasNoise = false;
 	}
 	else if (bHasNoise)
 	{
