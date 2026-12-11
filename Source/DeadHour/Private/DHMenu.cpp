@@ -1,6 +1,7 @@
 #include "DHMenu.h"
 
 #include "DHPlayerController.h"
+#include "DHSaveGame.h"
 #include "DHAssetSettings.h"
 #include "DHPlayerState.h"
 #include "DHGameState.h"
@@ -126,6 +127,7 @@ void FDHUserSettings::Load()
 	GConfig->GetFloat(Section, TEXT("Sensitivity"), Sensitivity, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("Fov"), Fov, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("Volume"), Volume, GGameUserSettingsIni);
+	GConfig->GetFloat(Section, TEXT("MusicVolume"), MusicVolume, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("InvertY"), bInvertY, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("Fullscreen"), bFullscreen, GGameUserSettingsIni);
 	GConfig->GetString(Section, TEXT("LastAddress"), LastAddress, GGameUserSettingsIni);
@@ -159,6 +161,7 @@ void FDHUserSettings::Load()
 	Sensitivity = FMath::Clamp(Sensitivity, 0.1f, 4.f);
 	Fov = FMath::Clamp(Fov, 70.f, 110.f);
 	Volume = FMath::Clamp(Volume, 0.f, 1.f);
+	MusicVolume = FMath::Clamp(MusicVolume, 0.f, 1.f);
 }
 
 void FDHUserSettings::Save() const
@@ -166,6 +169,7 @@ void FDHUserSettings::Save() const
 	GConfig->SetFloat(Section, TEXT("Sensitivity"), Sensitivity, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("Fov"), Fov, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("Volume"), Volume, GGameUserSettingsIni);
+	GConfig->SetFloat(Section, TEXT("MusicVolume"), MusicVolume, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("InvertY"), bInvertY, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("Fullscreen"), bFullscreen, GGameUserSettingsIni);
 	GConfig->SetString(Section, TEXT("LastAddress"), *LastAddress, GGameUserSettingsIni);
@@ -278,15 +282,47 @@ void SDHMenu::Construct(const FArguments& InArgs)
 	FDHUserSettings& S = FDHUserSettings::Get();
 
 	// ---- pages ----
-	TSharedRef<SWidget> SoloButton = MakeButton(LOCTEXT("Solo", "SOLO SPIELEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuSolo(); return FReply::Handled(); }), true);
-	AddFocus(EDHMenuPage::Main, LastFocusable);
-	TSharedRef<SVerticalBox> MainButtons = SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[SoloButton]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Host", "SERVER HOSTEN (LAN)"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuHost(); return FReply::Handled(); }))]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Join", "SERVER BEITRETEN"), FOnClicked::CreateLambda([this]() { Click(); ShowPage(EDHMenuPage::Join); return FReply::Handled(); }))]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Settings", "EINSTELLUNGEN"), FOnClicked::CreateLambda([this]() { Click(); SettingsReturn = EDHMenuPage::Main; ShowPage(EDHMenuPage::Settings); return FReply::Handled(); }))]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Quit", "BEENDEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuQuit(); return FReply::Handled(); }))]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 14, 0, 0)
+	// a saved solo run (only looked up for the main menu)
+	bHasRun = InArgs._Page == EDHMenuPage::Main && Owner.IsValid() && Owner->GetNetMode() == NM_Standalone && UDHSaveGame::HasRun();
+	RunInfo = bHasRun ? UDHSaveGame::DescribeRun() : FText::GetEmpty();
+	TSharedRef<SVerticalBox> MainButtons = SNew(SVerticalBox);
+	if (bHasRun)
+	{
+		TSharedRef<SWidget> ContinueButton = MakeButton(LOCTEXT("Continue", "WEITERSPIELEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuContinue(); return FReply::Handled(); }), true);
+		AddFocus(EDHMenuPage::Main, LastFocusable);
+		MainButtons->AddSlot().AutoHeight().Padding(0, 6, 0, 0)[ContinueButton];
+		MainButtons->AddSlot().AutoHeight().Padding(16, 3, 0, 6)
+		[
+			SNew(STextBlock).Text(RunInfo).Font(Font(12, false)).ColorAndOpacity(FLinearColor(0.75f, 0.75f, 0.75f))
+		];
+		// starting over replaces the saved run: the first tap asks
+		MainButtons->AddSlot().AutoHeight().Padding(0, 6)[MakeButton(
+			TAttribute<FText>::CreateLambda([this]() { return bConfirmNew ? LOCTEXT("NewSure", "SICHER? LAUF GEHT VERLOREN") : LOCTEXT("New", "NEUES SPIEL"); }),
+			FOnClicked::CreateLambda([this]()
+			{
+				Click();
+				if (!bConfirmNew)
+				{
+					bConfirmNew = true;
+				}
+				else if (Owner.IsValid())
+				{
+					Owner->MenuSolo();
+				}
+				return FReply::Handled();
+			}))];
+	}
+	else
+	{
+		TSharedRef<SWidget> SoloButton = MakeButton(LOCTEXT("Solo", "SOLO SPIELEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuSolo(); return FReply::Handled(); }), true);
+		AddFocus(EDHMenuPage::Main, LastFocusable);
+		MainButtons->AddSlot().AutoHeight().Padding(0, 6)[SoloButton];
+	}
+	MainButtons->AddSlot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Host", "SERVER HOSTEN (LAN)"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuHost(); return FReply::Handled(); }))];
+	MainButtons->AddSlot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Join", "SERVER BEITRETEN"), FOnClicked::CreateLambda([this]() { Click(); ShowPage(EDHMenuPage::Join); return FReply::Handled(); }))];
+	MainButtons->AddSlot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Settings", "EINSTELLUNGEN"), FOnClicked::CreateLambda([this]() { Click(); SettingsReturn = EDHMenuPage::Main; ShowPage(EDHMenuPage::Settings); return FReply::Handled(); }))];
+	MainButtons->AddSlot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Quit", "BEENDEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuQuit(); return FReply::Handled(); }))];
+	MainButtons->AddSlot().AutoHeight().Padding(0, 14, 0, 0)
 		[
 			SNew(STextBlock)
 			.Visibility_Lambda([]() { return FDHUserSettings::Get().BestNight > 0 ? EVisibility::Visible : EVisibility::Collapsed; })
@@ -327,6 +363,10 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		[]() { return FDHUserSettings::Get().Volume; },
 		[](float V) { FDHUserSettings::Get().Volume = V; FDHUserSettings::Get().ApplyEngine(); },
 		[]() { return FText::AsPercent(FDHUserSettings::Get().Volume); }));
+	Row(MakeSlider(LOCTEXT("MusicVol", "Musik"),
+		[]() { return FDHUserSettings::Get().MusicVolume; },
+		[this](float V) { FDHUserSettings::Get().MusicVolume = V; if (Owner.IsValid()) { Owner->UpdateMenuMusic(); } },
+		[]() { return FText::AsPercent(FDHUserSettings::Get().MusicVolume); }));
 	Row(MakeCheck(LOCTEXT("Invert", "Y-Achse invertieren"),
 		[]() { return FDHUserSettings::Get().bInvertY; },
 		[](bool b) { FDHUserSettings::Get().bInvertY = b; }));
@@ -619,7 +659,7 @@ TSharedRef<SWidget> SDHMenu::MakePanel(const FText& Title, const FText& Subtitle
 	];
 }
 
-TSharedRef<SWidget> SDHMenu::MakeButton(const FText& Label, FOnClicked OnClicked, bool bPrimary)
+TSharedRef<SWidget> SDHMenu::MakeButton(const TAttribute<FText>& Label, FOnClicked OnClicked, bool bPrimary)
 {
 	const TSharedRef<TWeakPtr<SWidget>> Self = MakeShared<TWeakPtr<SWidget>>();
 	const FLinearColor Base = bPrimary ? Accent : FLinearColor(0.16f, 0.16f, 0.18f);
@@ -770,11 +810,16 @@ void SDHMenu::ShowPage(EDHMenuPage Page)
 		FDHUserSettings::Get().Save();
 	}
 	CurrentPage = Page;
+	bConfirmNew = false;
 	if (Switcher.IsValid())
 	{
 		Switcher->SetActiveWidgetIndex((int32)Page);
 	}
 	FocusDefault();
+	if (Owner.IsValid())
+	{
+		Owner->UpdateMenuMusic();
+	}
 }
 
 void SDHMenu::FocusDefault()
@@ -908,7 +953,7 @@ FReply SDHMenu::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEve
 	}
 	if ((Key == EKeys::Enter || Key == EKeys::Gamepad_FaceButton_Bottom) && Owner.IsValid() && !(AddressBox.IsValid() && AddressBox->HasKeyboardFocus()))
 	{
-		if (CurrentPage == EDHMenuPage::Main) { Click(); Owner->MenuSolo(); return FReply::Handled(); }
+		if (CurrentPage == EDHMenuPage::Main) { Click(); if (bHasRun) { Owner->MenuContinue(); } else { Owner->MenuSolo(); } return FReply::Handled(); }
 		if (CurrentPage == EDHMenuPage::Pause) { Click(); Owner->CloseMenu(); return FReply::Handled(); }
 	}
 	return SCompoundWidget::OnKeyDown(MyGeometry, InKeyEvent);

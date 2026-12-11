@@ -25,6 +25,7 @@
 #include "TimerManager.h"
 #include "DHAssetSettings.h"
 #include "Sound/SoundBase.h"
+#include "Components/AudioComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/World.h"
 #include "Misc/CommandLine.h"
@@ -1443,6 +1444,37 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		}
 	}
 	// "boom": a frag going off 7 m ahead without damage (scorch mark, blast effect)
+	if (Parts.Contains(TEXT("lootnear")))
+	{
+		// loot the five nearest containers (save test: they stay empty after continuing)
+		TArray<ADHLootContainer*> Near;
+		for (TActorIterator<ADHLootContainer> It(GetWorld()); It; ++It)
+		{
+			if (!It->bEmpty && It->Kind != EDHContainer::Bag && It->Kind != EDHContainer::Airdrop)
+			{
+				Near.Add(*It);
+			}
+		}
+		const FVector From = Char->GetActorLocation();
+		Near.Sort([From](const ADHLootContainer& A, const ADHLootContainer& B) { return FVector::DistSquared(A.GetActorLocation(), From) < FVector::DistSquared(B.GetActorLocation(), From); });
+		for (int32 i = 0; i < FMath::Min(5, Near.Num()); ++i)
+		{
+			Near[i]->LootBy(Char);
+			UE_LOG(LogTemp, Log, TEXT("DHTest looted %s at %s"), *Near[i]->GetLabel(), *Near[i]->GetActorLocation().ToCompactString());
+		}
+	}
+	if (Parts.Contains(TEXT("mainmenu")))
+	{
+		OpenMenu(EDHMenuPage::Main);
+	}
+	if (Parts.Contains(TEXT("savenow")))
+	{
+		// solo save test (needs -DHSaveTest, test runs never save otherwise)
+		if (ADHGameMode* GM = GetWorld()->GetAuthGameMode<ADHGameMode>())
+		{
+			GM->SaveRun();
+		}
+	}
 	if (Parts.Contains(TEXT("boom")) && Director)
 	{
 		FVector Ground;
@@ -1546,7 +1578,10 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 			const FTransform Xform(FRotator(0.f, Yaw + YawOffset, 0.f), Hit.ImpactPoint + FVector(0.f, 0.f, Def.Size.Z * 0.5f));
 			if (Piece == EDHBuildPiece::Workbench)
 			{
-				ADHWorkbench::Spawn(GetWorld(), FTransform(Xform.GetRotation(), Hit.ImpactPoint));
+				if (ADHWorkbench* Bench = ADHWorkbench::Spawn(GetWorld(), FTransform(Xform.GetRotation(), Hit.ImpactPoint)))
+				{
+					Bench->bPlayerBuilt = true;
+				}
 				return nullptr;
 			}
 			ADHBuildable* B = GetWorld()->SpawnActorDeferred<ADHBuildable>(ADHBuildable::StaticClass(), Xform, Char, Char, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
@@ -1993,13 +2028,60 @@ void ADHPlayerController::OpenMenu(EDHMenuPage Page)
 	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	SetInputMode(Mode);
 	bShowMouseCursor = true;
-	// single player: the world stops while a menu is open
-	if (GetNetMode() == NM_Standalone)
+	// single player: the world stops while a menu is open (not in a test sequence: its timer would stop too)
+	if (GetNetMode() == NM_Standalone && SeqSteps.Num() == 0)
 	{
 		// give lighting / exposure a moment to settle on a fresh start, then freeze
 		const bool bFresh = GetWorld()->GetTimeSeconds() < 2.f;
 		FTimerHandle PauseTimer;
 		GetWorldTimerManager().SetTimer(PauseTimer, [this]() { if (Menu.IsValid()) SetPause(true); }, bFresh ? 2.5f : 0.01f, false);
+	}
+	UpdateMenuMusic();
+}
+
+void ADHPlayerController::UpdateMenuMusic()
+{
+	if (!IsLocalController())
+	{
+		return;
+	}
+	const bool bWant = Menu.IsValid() && (Menu->IsOverMainMenu() || Menu->GetPage() == EDHMenuPage::GameOver);
+	const float Vol = FDHUserSettings::Get().MusicVolume;
+	if (bWant && Vol > 0.01f)
+	{
+		if (!MenuMusicComp)
+		{
+			USoundBase* Music = GetDefault<UDHAssetSettings>()->MenuMusic.LoadSynchronous();
+			MenuMusicComp = Music ? UGameplayStatics::CreateSound2D(this, Music, 1.f, 1.f, 0.f, nullptr, false, false) : nullptr;
+			if (!MenuMusicComp)
+			{
+				return;
+			}
+			// plays on while the solo game is paused behind the menu
+			MenuMusicComp->bIsUISound = true;
+			MenuMusicComp->OnAudioFinishedNative.AddUObject(this, &ADHPlayerController::OnMenuMusicFinished);
+		}
+		MenuMusicComp->SetVolumeMultiplier(Vol);
+		if (!MenuMusicComp->IsPlaying() || bMenuMusicFading)
+		{
+			bMenuMusicFading = false;
+			MenuMusicComp->FadeIn(2.5f, 1.f);
+		}
+	}
+	else if (MenuMusicComp && MenuMusicComp->IsPlaying() && !bMenuMusicFading)
+	{
+		bMenuMusicFading = true;
+		MenuMusicComp->FadeOut(bWant ? 0.3f : 1.8f, 0.f);
+	}
+}
+
+void ADHPlayerController::OnMenuMusicFinished(UAudioComponent* Comp)
+{
+	// the track ended (it may not loop) or a fade out finished
+	bMenuMusicFading = false;
+	if (Menu.IsValid())
+	{
+		UpdateMenuMusic();
 	}
 }
 
@@ -2023,6 +2105,7 @@ void ADHPlayerController::CloseMenu()
 	bShowMouseCursor = false;
 	SetPause(false);
 	FSlateApplication::Get().SetAllUserFocusToGameViewport();
+	UpdateMenuMusic();
 }
 
 bool ADHPlayerController::IsMainMenuOpen() const
@@ -2094,6 +2177,10 @@ void ADHPlayerController::MenuJoin(const FString& Address)
 
 void ADHPlayerController::MenuMainMenu()
 {
+	if (ADHGameMode* GM = GetWorld()->GetAuthGameMode<ADHGameMode>())
+	{
+		GM->SaveRun();
+	}
 	CloseMenu();
 	// leaving a server or restarting single player: back to a fresh city with the main menu
 	ClientTravel(TEXT("/Engine/Maps/Entry"), TRAVEL_Absolute);
@@ -2105,8 +2192,18 @@ void ADHPlayerController::MenuRestart()
 	ClientTravel(TEXT("/Engine/Maps/Entry?nomenu"), TRAVEL_Absolute);
 }
 
+void ADHPlayerController::MenuContinue()
+{
+	CloseMenu();
+	ClientTravel(TEXT("/Engine/Maps/Entry?nomenu?continue"), TRAVEL_Absolute);
+}
+
 void ADHPlayerController::MenuQuit()
 {
+	if (ADHGameMode* GM = GetWorld()->GetAuthGameMode<ADHGameMode>())
+	{
+		GM->SaveRun();
+	}
 	ConsoleCommand(TEXT("quit"));
 }
 

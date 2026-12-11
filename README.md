@@ -5,7 +5,7 @@
 Ein Unreal Engine 5 Survival-Shooter in C++:
 - **Gunplay wie CoD**: schnelles ADS, Hipfire-Bloom, Rückstoß mit teilweiser Erholung, Sprint-Out-Delay, Slide, Hitmarker (weiß / gelb = Kopf / rot = Kill), Headshot-Multiplikator, kurze Time-to-Kill.
 - **Zielen über Kimme und Korn**: First-Person-Arme mit Animationen für Sprint, Schuss, Nachladen und Ziehen. Aus der Hüfte liegt die Waffe waagerecht rechts unten wie in den meisten Shootern. Beim ADS liegt die Visierlinie der Waffe (oder der Optik) genau auf der Bildmitte. Red Dot und Prism zeigen ihren Leuchtpunkt, das Sniper-Scope ein Zielfernrohr mit Atem anhalten. Dazu Mündungsfeuer, Hülsenauswurf mit Klirren, Einschläge mit Einschusslöchern, Blutspritzer an Wänden und Blutlachen unter den Toten.
-- **Menüs**: Hauptmenü (Solo, Server hosten, Server beitreten, Einstellungen) und Pausemenü. In den Einstellungen findest du Steuerung, Ton, Grafik (Qualitätsstufe, 3D-Auflösung, Sichtweite, Schatten, Effekte, Bildrate) und die HUD-Größe.
+- **Menüs**: Hauptmenü mit Musik (Weiterspielen, Solo / Neues Spiel, Server hosten, Server beitreten, Einstellungen) und Pausemenü. In den Einstellungen findest du Steuerung, Ton (Lautstärke und Musik), Grafik (Qualitätsstufe, 3D-Auflösung, Sichtweite, Schatten, Effekte, Bildrate) und die HUD-Größe.
 - **Android**: Touch-Steuerung wie in Handy-Shootern. Links ein Lauf-Stick, rechts wischst du zum Umsehen. Dazu kommen Feuer-Cluster, Item-Leiste, Auto-Sprint und Zielhilfe.
 - **Survival wie DayZ**: Hunger, Durst, Ausdauer, Blutung, Infektion, Inventar, durchsuchbare Container. Beim Tod lässt du alles in einem Rucksack fallen.
 - **Jedes Gebäude ist begehbar**: Hochhäuser, Krankenhaus, Polizeiwache, Supermarkt, Waffenladen, Lagerhallen, Baracken und Schuppen sind aus den Bauteilen des Survival Game Kit V2 zusammengesetzt, mit Türen, Fenstern, Zimmern, Möbeln und einem Treppenhaus bis aufs Dach.
@@ -26,7 +26,9 @@ Ein Unreal Engine 5 Survival-Shooter in C++:
 
 Mit **N** (Gamepad: View halten) meldest du dich bereit. Sind alle Spieler bereit, springt die Uhr zur nächsten Phase (Tag → Abend → Horde). Tagsüber und nachts dauert eine Spielstunde eine Minute, ein ganzer Zyklus 22 Minuten. Die Zeiten stellst du in `Config/DefaultGame.ini` unter `[/Script/DeadHour.DHGameMode]` ein.
 
-**Tod:** Im Solo-Spiel ist der Lauf vorbei. Der Bildschirm zeigt Nacht, Kills, Headshots, Boss-Kills, Level und Punkte, ein neuer Rekord wird gespeichert und im Hauptmenü angezeigt. *Nochmal spielen* startet sofort eine neue Stadt. Im Multiplayer spawnst du neu und lässt deinen Rucksack fallen.
+**Spielstand:** Ein Solo-Lauf wird alle 30 Sekunden gespeichert, außerdem bei Sonnenaufgang, beim Wechsel ins Hauptmenü, beim Beenden und wenn das Spiel in den Hintergrund geht (Android beendet Apps im Hintergrund ohne Vorwarnung). Während der Horde wird nicht gespeichert. Um Mitternacht entsteht ein Checkpoint kurz vor der Horde, ein fortgesetzter Lauf kämpft die Nacht also von vorn. Gespeichert werden Stadt (Seed), Uhrzeit, Tag, Wetter, Nacht-Event, Versorgungsabwurf, geplünderte Container, deine Basis mit Lebenspunkten, Munition, Treibstoff, Beeten, Truhen, Bett und Werkbänken, dazu Position, Waffen mit Aufsätzen, Magazine, Inventar, Werte, Geld, XP, Perks und Aufträge. Im Hauptmenü setzt *Weiterspielen* den Lauf fort (darunter stehen Tag, Uhrzeit und Geld). *Neues Spiel* fragt einmal nach, bevor der alte Lauf überschrieben wird.
+
+**Tod:** Im Solo-Spiel ist der Lauf vorbei und der Spielstand wird gelöscht. Der Bildschirm zeigt Nacht, Kills, Headshots, Boss-Kills, Level und Punkte, ein neuer Rekord wird gespeichert und im Hauptmenü angezeigt. *Nochmal spielen* startet sofort eine neue Stadt. Im Multiplayer spawnst du neu und lässt deinen Rucksack fallen.
 
 ## Fortschritt: Geld, Level, Perks, Händler
 
@@ -363,7 +365,7 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 
 Beispiel: `-DHTest=sniper,scope,ads`, `-DHTest=ak,reddot,night,live` oder `-DHTest=lmg,deploy,night,eventblood,day6`.
 
-**Screenshot-Serien:** `-DHSeq="stairs20>treppe;roof20,turn180>dach"` führt die Specs nacheinander aus (je 7 s), speichert nach jeder ein Bild unter `Saved/Screenshots/<Name>.png` und beendet das Spiel. Mit `-RenderOffScreen` läuft das ohne Fenster, also ohne Maus und Fokus zu belegen.
+**Screenshot-Serien:** `-DHSeq="stairs20>treppe;roof20,turn180>dach"` führt die Specs nacheinander aus (je 7 s), speichert nach jeder ein Bild unter `Saved/Screenshots/<Name>.png` und beendet das Spiel. Mit `-RenderOffScreen` läuft das ohne Fenster, also ohne Maus und Fokus zu belegen. Testläufe speichern keinen Spielstand. Mit `-DHSaveTest` speichert die Spec `savenow` doch (`lootnear` plündert vorher die fünf nächsten Container). Ein zweiter Lauf mit der Map `/Engine/Maps/Entry?nomenu?continue` lädt den Spielstand. `mainmenu` öffnet das Hauptmenü, ohne das Spiel anzuhalten.
 
 Ohne Controller testest du die Gamepad-Steuerung mit zwei Startparametern. `-gamepad` bleibt fest im Gamepad-Modus (HUD-Tasten, Fokusrahmen). Mit `-padkeys` (nur Development) spielt der Nummernblock Gamepad: 8/2/4/6 Steuerkreuz, 5 A, 0 B, 1 X, 3 Y, 7 LB, 9 RB, + RT, − LT, * Start, / View.
 
@@ -565,6 +567,7 @@ Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committ
 | `DHCharacter` | FPS-Controller, Gunplay, Slide, Looten, Bauen, Tod mit Rucksack-Drop |
 | `DHTypes` | Waffen-Tabelle (Schaden, RPM, Rückstoß, Spread …), Anbauteile (`GMods`, `ApplyMods`), Items, Bauteile |
 | `DHSurvivalComponent` | Gesundheit, Hunger, Durst, Ausdauer, Blutung, Infektion |
+| `DHSaveGame` | Spielstand des Solo-Laufs (Stadt, Uhr, Basis, Überlebender, Fortschritt), Weiterspielen im Hauptmenü |
 | `DHInventoryComponent` | Inventar mit Stapeln |
 | `DHLootContainer` | Kisten, Container, Kofferräume, Medizin- und Militärkisten mit Loot-Tabellen |
 | `DHBuildable` | Barrikaden mit HP, Stachelfallen, Claymores und Geschütztürme. In `DHBuildableBase.cpp` stehen die Basis-Teile: Türen, Fenster, Treppen, Lagerfeuer, Truhe, Bett, das Stromnetz, Fallen und Beete |

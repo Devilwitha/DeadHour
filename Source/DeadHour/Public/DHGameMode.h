@@ -9,6 +9,7 @@ class ADHCityGenerator;
 class ADHHordeDirector;
 class ADHCharacter;
 class ADHPlayerState;
+class UDHSaveGame;
 
 /**
  * Runs the 24h loop:
@@ -28,12 +29,14 @@ public:
 	ADHGameMode();
 
 	virtual void StartPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void RestartPlayer(AController* NewPlayer) override;
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
 	/** Always pick a start: the spot cached at login predates the city (it is the world origin). */
 	virtual bool ShouldSpawnAtStartSpot(AController* Player) override { return false; }
 	virtual void PostLogin(APlayerController* NewPlayer) override;
+	virtual void HandleMatchHasStarted() override;
 
 	/** Real seconds each phase lasts. Tweak in DefaultGame.ini under [/Script/DeadHour.DHGameMode]. */
 	UPROPERTY(Config, EditAnywhere, Category = "Cycle") float DaySeconds = 720.f;
@@ -59,6 +62,9 @@ public:
 	void Announce(const FString& Text, const FLinearColor& Color);
 
 	ADHHordeDirector* GetDirector() const { return Director; }
+
+	/** Solo: saves the run now if it can be (alive, not over the main menu, not during the horde). */
+	void SaveRun();
 
 protected:
 	static EDHPhase PhaseForTime(float Hours);
@@ -89,4 +95,17 @@ protected:
 
 	UPROPERTY() ADHCityGenerator* City = nullptr;
 	UPROPERTY() ADHHordeDirector* Director = nullptr;
+
+	// ---------------- solo save (DHSaveGame) ----------------
+	/** The run being continued ("?continue"), until the survivor has it back. */
+	UPROPERTY() UDHSaveGame* Loaded = nullptr;
+	int32 RunSeed = 0;
+	float AutosaveTimer = 0.f;
+	bool bTestRun = false;
+	FDelegateHandle BackgroundHandle;
+	FDelegateHandle DeactivateHandle;
+	bool CanSaveRun() const;
+	/** bCheckpoint: midnight, saved as a few seconds before the horde so a continued run fights it from the start. */
+	void WriteRun(bool bCheckpoint);
+	void OnAppBackground();
 };

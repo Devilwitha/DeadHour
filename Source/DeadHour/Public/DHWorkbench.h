@@ -27,6 +27,8 @@ public:
 	/** True if a workbench is within UseRange of Location. */
 	static bool IsNearAny(const UWorld* World, const FVector& Location);
 	static ADHWorkbench* Spawn(UWorld* World, const FTransform& Xform);
+	/** Built by a player (the solo save keeps it), not one of the town's. */
+	bool bPlayerBuilt = false;
 
 	UPROPERTY(VisibleAnywhere) UBoxComponent* Box;
 	UPROPERTY(VisibleAnywhere) UStaticMeshComponent* Top;

@@ -14,6 +14,8 @@ struct DEADHOUR_API FDHUserSettings
 	float Sensitivity = 1.f;
 	float Fov = 90.f;
 	float Volume = 1.f;
+	/** Menu music, on top of the master volume. */
+	float MusicVolume = 0.6f;
 	bool bInvertY = false;
 	bool bFullscreen = false;
 	/** Touch controls (phones and tablets, or -touch on PC). */
@@ -88,7 +90,7 @@ public:
 	virtual FNavigationReply OnNavigation(const FGeometry& MyGeometry, const FNavigationEvent& InNavigationEvent) override;
 
 private:
-	TSharedRef<SWidget> MakeButton(const FText& Label, FOnClicked OnClicked, bool bPrimary = false);
+	TSharedRef<SWidget> MakeButton(const TAttribute<FText>& Label, FOnClicked OnClicked, bool bPrimary = false);
 	TSharedRef<SWidget> MakeSlider(const FText& Label, TFunction<float()> Get, TFunction<void(float)> Set, TFunction<FText()> ValueText);
 	TSharedRef<SWidget> MakeCheck(const FText& Label, TFunction<bool()> Get, TFunction<void(bool)> Set);
 	/** "Label   < Value >" row for a list of options. */
@@ -128,4 +130,8 @@ private:
 	EDHMenuPage CurrentPage = EDHMenuPage::Main;
 	/** Page settings returns to. */
 	EDHMenuPage SettingsReturn = EDHMenuPage::Main;
+	/** Main menu: a saved solo run can be continued (and "new game" asks twice before it is replaced). */
+	bool bHasRun = false;
+	bool bConfirmNew = false;
+	FText RunInfo;
 };

@@ -84,9 +84,13 @@ public:
 	void MenuMainMenu();
 	/** Fresh solo run without the main menu. */
 	void MenuRestart();
+	/** Main menu: continue the saved solo run. */
+	void MenuContinue();
 	void MenuQuit();
 	/** Pushes sensitivity / FOV / invert from the settings to the pawn. */
 	void ApplyUserSettings();
+	/** Menu music over the main menu and the game over screen: starts, fades out or follows the music volume. */
+	void UpdateMenuMusic();
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void AcknowledgePossession(APawn* P) override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -164,4 +168,7 @@ protected:
 	bool bTouchShown = false;
 	TSharedPtr<SDHMenu> Menu;
 	TSharedPtr<SWidget> MenuContainer;
+	UPROPERTY(Transient) TObjectPtr<class UAudioComponent> MenuMusicComp;
+	bool bMenuMusicFading = false;
+	void OnMenuMusicFinished(UAudioComponent* Comp);
 };

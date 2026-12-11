@@ -13,12 +13,15 @@
 #include "DHTrader.h"
 #include "DHBarrel.h"
 #include "DHBuildable.h"
+#include "DHSaveGame.h"
 
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "TimerManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/CoreDelegates.h"
 
 ADHGameMode::ADHGameMode()
 {
@@ -39,16 +42,28 @@ void ADHGameMode::StartPlay()
 
 	Director = GetWorld()->SpawnActor<ADHHordeDirector>(ADHHordeDirector::StaticClass(), FTransform::Identity, Params);
 
+	// test runs leave the player's saved run alone (unless -DHSaveTest)
+	bTestRun = (FCString::Stristr(FCommandLine::Get(), TEXT("DHSeq=")) || FCString::Stristr(FCommandLine::Get(), TEXT("DHTest="))) && !FParse::Param(FCommandLine::Get(), TEXT("DHSaveTest"));
+	// main menu "continue": the saved run's city, clock and survivor
+	if (GetNetMode() == NM_Standalone && UGameplayStatics::HasOption(OptionsString, TEXT("continue")))
+	{
+		Loaded = UDHSaveGame::LoadRun();
+	}
 	City = GetWorld()->SpawnActor<ADHCityGenerator>(ADHCityGenerator::StaticClass(), FTransform::Identity, Params);
 	if (City)
 	{
 		// "-CitySeed=1234" on the command line replays a city (testing, bug reports)
 		int32 Seed = CitySeed;
 		FParse::Value(FCommandLine::Get(), TEXT("CitySeed="), Seed);
+		if (Loaded)
+		{
+			Seed = Loaded->Seed;
+		}
 		if (Seed == 0)
 		{
 			Seed = FMath::RandRange(1, 999999);
 		}
+		RunSeed = Seed;
 		UE_LOG(LogTemp, Log, TEXT("City seed %d"), Seed);
 		// test runs replay the same spawn point and rolls
 		if (FCString::Stristr(FCommandLine::Get(), TEXT("DHSeq=")) || FCString::Stristr(FCommandLine::Get(), TEXT("DHTest=")))
@@ -64,24 +79,128 @@ void ADHGameMode::StartPlay()
 		}
 	}
 
+	const float StartHour = Loaded ? FMath::Fmod(Loaded->TimeOfDay, 24.f) : StartTimeOfDay;
 	if (ADHGameState* GS = GetGameState<ADHGameState>())
 	{
-		GS->TimeOfDay = StartTimeOfDay;
-		GS->Phase = PhaseForTime(StartTimeOfDay);
+		GS->TimeOfDay = StartHour;
+		GS->Phase = PhaseForTime(StartHour);
 		GS->HoursPerSecond = HoursPerSecondFor(GS->Phase);
 		// building is allowed around the clock (the base game is part of the day)
 		GS->bBuildingAllowed = true;
+		if (Loaded)
+		{
+			GS->DayNumber = FMath::Max(1, Loaded->DayNumber);
+			GS->NightEvent = Loaded->NightEvent;
+			LastEvent = Loaded->NightEvent;
+		}
 	}
 	// a clear sky to start with; test runs keep it (their tokens set the weather)
-	SetWeather(EDHWeather::Clear, true);
-	const bool bTestRun = FCString::Stristr(FCommandLine::Get(), TEXT("DHSeq=")) || FCString::Stristr(FCommandLine::Get(), TEXT("DHTest="));
-	WeatherUntil = bTestRun ? 1e9f : FMath::FRandRange(150.f, 260.f);
-	if (PhaseForTime(StartTimeOfDay) == EDHPhase::Day)
+	SetWeather(Loaded ? Loaded->Weather : EDHWeather::Clear, true);
+	WeatherUntil = (FCString::Stristr(FCommandLine::Get(), TEXT("DHSeq=")) || FCString::Stristr(FCommandLine::Get(), TEXT("DHTest="))) ? 1e9f : FMath::FRandRange(150.f, 260.f);
+	if (Loaded)
+	{
+		AirdropHour = Loaded->AirdropHour;
+	}
+	else if (PhaseForTime(StartHour) == EDHPhase::Day)
 	{
 		ScheduleAirdrop();
 	}
+	if (GetNetMode() == NM_Standalone && !bTestRun)
+	{
+		// Android closes apps in the background without asking: save on the way out
+		BackgroundHandle = FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddUObject(this, &ADHGameMode::OnAppBackground);
+		DeactivateHandle = FCoreDelegates::ApplicationWillDeactivateDelegate.AddUObject(this, &ADHGameMode::OnAppBackground);
+	}
 
 	Super::StartPlay();
+}
+
+void ADHGameMode::EndPlay(const EEndPlayReason::Type Reason)
+{
+	// (the menus save before they leave: by now the world is coming apart)
+	FCoreDelegates::ApplicationWillEnterBackgroundDelegate.Remove(BackgroundHandle);
+	FCoreDelegates::ApplicationWillDeactivateDelegate.Remove(DeactivateHandle);
+	Super::EndPlay(Reason);
+}
+
+void ADHGameMode::HandleMatchHasStarted()
+{
+	// the first players spawn before the world's BeginPlay: a base rebuilt then would be reset by it
+	Super::HandleMatchHasStarted();
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	ADHCharacter* Char = PC ? Cast<ADHCharacter>(PC->GetPawn()) : nullptr;
+	if (!Loaded || !Char)
+	{
+		Loaded = nullptr;
+		return;
+	}
+	// continue the saved run: everything they had, where they were
+	Loaded->ApplySurvivor(Char);
+	if (ADHPlayerController* DHPC = Cast<ADHPlayerController>(PC))
+	{
+		DHPC->ClientNotify(TEXT("Run continued."), FLinearColor(0.6f, 0.9f, 1.f));
+	}
+	// the interior loot spawns half a second after the city
+	TWeakObjectPtr<UDHSaveGame> Save = Loaded;
+	FTimerHandle Handle;
+	GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this, Save]()
+	{
+		if (Save.IsValid())
+		{
+			Save->ApplyContainers(GetWorld());
+		}
+		Loaded = nullptr;
+		AutosaveTimer = 0.f;
+	}), 1.2f, false);
+}
+
+void ADHGameMode::OnAppBackground()
+{
+	SaveRun();
+}
+
+bool ADHGameMode::CanSaveRun() const
+{
+	if (GetNetMode() != NM_Standalone || bTestRun || Loaded || !GetWorld())
+	{
+		return false;
+	}
+	const ADHPlayerController* PC = Cast<ADHPlayerController>(GetWorld()->GetFirstPlayerController());
+	const ADHCharacter* Char = PC ? Cast<ADHCharacter>(PC->GetPawn()) : nullptr;
+	// over the main menu the run has not started (the saved one must not be overwritten by a fresh city)
+	return Char && !Char->bDead && !PC->IsMainMenuOpen();
+}
+
+void ADHGameMode::SaveRun()
+{
+	const ADHGameState* GS = GetGameState<ADHGameState>();
+	if (GS && GS->Phase != EDHPhase::Horde)
+	{
+		WriteRun(false);
+	}
+}
+
+void ADHGameMode::WriteRun(bool bCheckpoint)
+{
+	if (!CanSaveRun())
+	{
+		return;
+	}
+	const ADHCharacter* Char = Cast<ADHCharacter>(GetWorld()->GetFirstPlayerController()->GetPawn());
+	UDHSaveGame* Save = NewObject<UDHSaveGame>(this);
+	Save->CaptureWorld(GetWorld(), Char);
+	Save->Seed = RunSeed;
+	Save->AirdropHour = AirdropHour;
+	if (bCheckpoint)
+	{
+		// a few seconds of dusk left, then the horde comes again
+		Save->TimeOfDay = 23.85f;
+	}
+	AutosaveTimer = 0.f;
+	if (!Save->WriteRun())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Saving the run failed"));
+	}
 }
 
 bool ADHGameMode::IsSoloRun() const
@@ -225,6 +344,14 @@ void ADHGameMode::Tick(float DeltaSeconds)
 
 	TickWeather(DeltaSeconds);
 
+	// solo autosave (the horde is covered by the checkpoint taken at midnight)
+	AutosaveTimer += DeltaSeconds;
+	if (AutosaveTimer >= 30.f)
+	{
+		AutosaveTimer = 0.f;
+		SaveRun();
+	}
+
 	BaseTimer += DeltaSeconds;
 	if (BaseTimer >= 1.f)
 	{
@@ -313,6 +440,7 @@ void ADHGameMode::EnterPhase(EDHPhase NewPhase)
 		}
 		ScheduleAirdrop();
 		GS->MulticastBanner(FString::Printf(TEXT("DAY %d"), GS->DayNumber), TEXT("The city has been restocked. Loot, earn cash, upgrade your guns."), FLinearColor(1.f, 0.9f, 0.5f));
+		SaveRun();
 		break;
 
 	case EDHPhase::Dusk:
@@ -346,6 +474,8 @@ void ADHGameMode::EnterPhase(EDHPhase NewPhase)
 	}
 
 	case EDHPhase::Horde:
+		// checkpoint: a continued run starts this night over
+		WriteRun(true);
 		if (Director)
 		{
 			Director->BeginHorde(GS->DayNumber, GS->NightEvent);
@@ -398,8 +528,8 @@ void ADHGameMode::RestartPlayer(AController* NewPlayer)
 		{
 			Char->GiveStarterKit();
 			ADHPlayerState* PS = NewPlayer->GetPlayerState<ADHPlayerState>();
-			// wake up next to your bed
-			if (AActor* Bed = PS ? PS->SpawnBed.Get() : nullptr)
+			// wake up next to your bed (a continued run puts them back in HandleMatchHasStarted)
+			if (AActor* Bed = (PS && !Loaded) ? PS->SpawnBed.Get() : nullptr)
 			{
 				const FVector Side = Bed->GetActorRightVector() * 110.f;
 				for (const FVector& Spot : { Bed->GetActorLocation() + Side, Bed->GetActorLocation() - Side, Bed->GetActorLocation() + Bed->GetActorForwardVector() * 110.f })
@@ -469,6 +599,8 @@ void ADHGameMode::OnPlayerKilled(AController* Victim, AController* Killer, ADHCh
 
 	if (IsSoloRun())
 	{
+		// permadeath: no continuing this run
+		UDHSaveGame::DeleteRun();
 		// the run is over: the game over screen shows the record
 		if (ADHPlayerController* PC = Cast<ADHPlayerController>(Victim))
 		{

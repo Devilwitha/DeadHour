@@ -8,6 +8,7 @@
 #include "DHGameState.h"
 #include "DHHordeDirector.h"
 #include "DHTracer.h"
+#include "DHSaveGame.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/SkeletalMesh.h"
 
@@ -96,6 +97,47 @@ void ADHBuildable::BeginPlay()
 	FacingDir = GetActorForwardVector().GetSafeNormal2D();
 	AimYaw = ShownYaw = GetActorRotation().Yaw;
 	ApplyVisuals();
+}
+
+void ADHBuildable::SaveTo(FDHSavedPiece& Out) const
+{
+	Out.Piece = Piece;
+	Out.Xform = GetActorTransform();
+	Out.Health = Health;
+	Out.HealthScale = HealthScale;
+	Out.Ammo = Ammo;
+	Out.bOn = bOn;
+	Out.Store = Store;
+	Out.Crops = Crops;
+	Out.CropGrowth = CropGrowth;
+	Out.CropWater = CropWater;
+	Out.Stash = Stash;
+}
+
+void ADHBuildable::LoadFrom(const FDHSavedPiece& In)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	Health = FMath::Clamp(In.Health, 1.f, MaxHealth);
+	if (IsTurret())
+	{
+		Ammo = FMath::Clamp(In.Ammo, 0, MaxAmmo);
+	}
+	bOn = In.bOn;
+	Store = FMath::Clamp(In.Store, 0.f, FMath::Max(MaxStore(), In.Store));
+	if (IsPlanter() && In.Crops.Num() == Crops.Num())
+	{
+		Crops = In.Crops;
+		if (In.CropGrowth.Num() == Crops.Num()) CropGrowth = In.CropGrowth;
+		if (In.CropWater.Num() == Crops.Num()) CropWater = In.CropWater;
+	}
+	Stash = In.Stash;
+	// what a client would see from replication
+	ApplyVisuals();
+	UpdateStateVisuals();
+	UpdateCropVisuals();
 }
 
 void ADHBuildable::OnRep_Piece()

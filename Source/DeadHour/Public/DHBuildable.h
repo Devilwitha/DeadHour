@@ -13,6 +13,7 @@ class UAudioComponent;
 class ADHZombie;
 class ADHCharacter;
 class UDHFireComponent;
+struct FDHSavedPiece;
 
 /** What the base pieces see once a second (sun, wind, rain). */
 struct FDHBaseContext
@@ -107,6 +108,10 @@ public:
 	static void ServerTickBase(UWorld* World, float Dt);
 	/** Server: test setups (gives planters a head start). */
 	void DebugGrow(float Growth);
+	/** Solo save: what this piece holds (health, belt, fuel, crops, chest). */
+	void SaveTo(FDHSavedPiece& Out) const;
+	/** Solo save: restores it right after spawning. */
+	void LoadFrom(const FDHSavedPiece& In);
 
 	int32 StashCount(EDHItem Item) const;
 	void StashAdd(EDHItem Item, int32 Count);

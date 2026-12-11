@@ -3306,7 +3306,10 @@ void ADHCharacter::ServerBuild_Implementation(EDHBuildPiece Piece, FVector_NetQu
 	if (Piece == EDHBuildPiece::Workbench)
 	{
 		// a weapon workbench of your own (the same as the ones in town)
-		ADHWorkbench::Spawn(GetWorld(), FTransform(Rot, Location - FVector(0.f, 0.f, Def.Size.Z * 0.5f)));
+		if (ADHWorkbench* Bench = ADHWorkbench::Spawn(GetWorld(), FTransform(Rot, Location - FVector(0.f, 0.f, Def.Size.Z * 0.5f))))
+		{
+			Bench->bPlayerBuilt = true;
+		}
 		return;
 	}
 
