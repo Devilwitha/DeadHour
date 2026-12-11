@@ -171,4 +171,7 @@ protected:
 	UPROPERTY(Transient) TObjectPtr<class UAudioComponent> MenuMusicComp;
 	bool bMenuMusicFading = false;
 	void OnMenuMusicFinished(UAudioComponent* Comp);
+	/** Phones: leaving the app (a call, the notification shade) pauses the solo game. */
+	void OnAppDeactivate();
+	FDelegateHandle DeactivateHandle;
 };

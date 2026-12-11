@@ -30,6 +30,7 @@
 #include "Engine/World.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/CoreDelegates.h"
 #include "Containers/Ticker.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/Engine.h"
@@ -71,6 +72,10 @@ void ADHPlayerController::BeginPlay()
 		if (GetNetMode() == NM_Standalone && !GetWorld()->URL.HasOption(TEXT("nomenu")) && !bTesting)
 		{
 			OpenMenu(EDHMenuPage::Main);
+		}
+		if (FDHUserSettings::IsMobile())
+		{
+			DeactivateHandle = FCoreDelegates::ApplicationWillDeactivateDelegate.AddUObject(this, &ADHPlayerController::OnAppDeactivate);
 		}
 #if !UE_BUILD_SHIPPING
 		// "-DHBench" on the command line: jump straight into the weapon editor (testing)
@@ -2118,8 +2123,19 @@ bool ADHPlayerController::IsMainMenuOpen() const
 	return Menu.IsValid() && Menu->IsOverMainMenu();
 }
 
+void ADHPlayerController::OnAppDeactivate()
+{
+	// back in the game the pause menu waits instead of the horde
+	const ADHCharacter* Char = Cast<ADHCharacter>(GetPawn());
+	if (GetNetMode() == NM_Standalone && !Menu.IsValid() && Char && !Char->bDead)
+	{
+		OpenMenu(EDHMenuPage::Pause);
+	}
+}
+
 void ADHPlayerController::EndPlay(const EEndPlayReason::Type Reason)
 {
+	FCoreDelegates::ApplicationWillDeactivateDelegate.Remove(DeactivateHandle);
 	if (Menu.IsValid() && GEngine && GEngine->GameViewport && MenuContainer.IsValid())
 	{
 		GEngine->GameViewport->RemoveViewportWidgetContent(MenuContainer.ToSharedRef());
