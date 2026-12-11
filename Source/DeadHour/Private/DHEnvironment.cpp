@@ -1,13 +1,38 @@
 #include "DHEnvironment.h"
 
+#include "DHAssetSettings.h"
 #include "DHGameState.h"
 
+#include "Camera/PlayerCameraManager.h"
+#include "Components/AudioComponent.h"
 #include "Components/DirectionalLightComponent.h"
+#include "Components/SceneCaptureComponent2D.h"
+#include "Components/VolumetricCloudComponent.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialParameterCollectionInstance.h"
+#include "Particles/ParticleSystem.h"
+#include "Particles/ParticleSystemComponent.h"
+#include "Scalability.h"
+#include "Sound/SoundBase.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/World.h"
+
+static TAutoConsoleVariable<int32> CVarRainMask(TEXT("dh.RainMask"), 1, TEXT("1: rain stays out from under roofs (top-down depth capture), 0: rain everywhere"));
+
+namespace
+{
+	/** The rain mask: 40 m around the camera, from 25 m above it. */
+	constexpr float MaskWidth = 4096.f;
+	constexpr float MaskHeight = 2500.f;
+	constexpr float MaskDepthRange = 10000.f;
+}
 
 ADHEnvironment::ADHEnvironment()
 {
@@ -46,10 +71,291 @@ ADHEnvironment::ADHEnvironment()
 	PostProcess->Settings.AutoExposureMinBrightness = 0.8f;
 	PostProcess->Settings.bOverride_AutoExposureMaxBrightness = true;
 	PostProcess->Settings.AutoExposureMaxBrightness = 3.f;
+	PostProcess->Settings.bOverride_AutoExposureBias = true;
+	PostProcess->Settings.AutoExposureBias = 0.f;
 	PostProcess->Settings.bOverride_VignetteIntensity = true;
 	PostProcess->Settings.VignetteIntensity = 0.5f;
 	PostProcess->Settings.bOverride_ColorSaturation = true;
 	PostProcess->Settings.ColorSaturation = FVector4(0.85f, 0.85f, 0.85f, 1.f); // washed-out post-apocalyptic grade
+
+	Clouds = CreateDefaultSubobject<UVolumetricCloudComponent>(TEXT("Clouds"));
+	Clouds->SetupAttachment(RootComponent);
+	Clouds->SetVisibility(false); // switched on in SetupWeather where the hardware can afford it
+
+	RainDepth = CreateDefaultSubobject<USceneCaptureComponent2D>(TEXT("RainDepth"));
+	RainDepth->SetupAttachment(RootComponent);
+	RainDepth->SetUsingAbsoluteLocation(true);
+	RainDepth->SetUsingAbsoluteRotation(true);
+	// straight down, image right = +X and image down = +Y, as the rain materials read it
+	RainDepth->SetWorldRotation(FRotator(-90.f, -90.f, 0.f));
+	RainDepth->ProjectionType = ECameraProjectionMode::Orthographic;
+	RainDepth->OrthoWidth = MaskWidth;
+	RainDepth->CaptureSource = ESceneCaptureSource::SCS_SceneDepth;
+	RainDepth->bCaptureEveryFrame = false;
+	RainDepth->bCaptureOnMovement = false;
+	RainDepth->ShowFlags.SetParticles(false);
+	RainDepth->ShowFlags.SetSkeletalMeshes(false);
+	RainDepth->ShowFlags.SetFog(false);
+	RainDepth->ShowFlags.SetAtmosphere(false);
+	RainDepth->ShowFlags.SetTranslucency(false);
+	RainDepth->ShowFlags.SetDynamicShadows(false);
+	RainDepth->ShowFlags.SetPostProcessing(false);
+}
+
+void ADHEnvironment::BeginPlay()
+{
+	Super::BeginPlay();
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		SetupWeather();
+	}
+}
+
+void ADHEnvironment::SetupWeather()
+{
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	const bool bMobile = GetWorld()->GetFeatureLevel() < ERHIFeatureLevel::SM5;
+
+	RainParams = DHAssets::Load(Art->RainParameters);
+	if (UTextureRenderTarget2D* Target = DHAssets::Load(Art->RainDepthTarget))
+	{
+		const int32 Res = bMobile ? 256 : 512;
+		Target->RenderTargetFormat = RTF_R16f;
+		Target->ClearColor = FLinearColor(60000.f, 0.f, 0.f, 0.f); // nothing above anywhere until the first capture
+		Target->ResizeTarget(Res, Res);
+		RainDepth->TextureTarget = Target;
+	}
+
+	auto MakeRain = [this](UParticleSystem* Template) -> UParticleSystemComponent*
+	{
+		if (!Template)
+		{
+			return nullptr;
+		}
+		UParticleSystemComponent* FX = NewObject<UParticleSystemComponent>(this);
+		FX->bAutoActivate = false;
+		FX->bAutoDestroy = false;
+		FX->SetUsingAbsoluteLocation(true);
+		FX->SetUsingAbsoluteRotation(true);
+		FX->SetTemplate(Template);
+		FX->RegisterComponent();
+		return FX;
+	};
+	RainFX = MakeRain(DHAssets::Load(Art->RainFX));
+	HeavyFX = MakeRain(DHAssets::Load(Art->HeavyRainFX));
+	MistFX = MakeRain(DHAssets::Load(Art->StormRainFX));
+	bMobileWeather = bMobile;
+
+	auto MakeLoop = [this](USoundBase* Sound) -> UAudioComponent*
+	{
+		UAudioComponent* Audio = Sound ? UGameplayStatics::CreateSound2D(this, Sound, 1.f, 1.f, 0.f, nullptr, false, false) : nullptr;
+		if (Audio)
+		{
+			Audio->bAutoDestroy = false;
+		}
+		return Audio;
+	};
+	RainSound = MakeLoop(DHAssets::Load(Art->RainSound));
+	WindSound = MakeLoop(DHAssets::Load(Art->WindSound));
+
+	// volumetric clouds cost too much on phones and on low settings
+	UMaterialInterface* CloudMat = DHAssets::Load(Art->CloudMaterial);
+	if (CloudMat && !bMobile && Scalability::GetQualityLevels().EffectsQuality >= 2)
+	{
+		CloudMID = UMaterialInstanceDynamic::Create(CloudMat, this);
+		Clouds->SetMaterial(CloudMID);
+		Clouds->SetVisibility(true);
+	}
+	bWeatherReady = true;
+}
+
+void ADHEnvironment::UpdateRainMask(const FVector& CameraLocation, bool bForce)
+{
+	UTextureRenderTarget2D* Target = Cast<UTextureRenderTarget2D>(RainDepth->TextureTarget);
+	if (!Target)
+	{
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (!bForce && FVector::DistSquared(CameraLocation, LastMaskCapture) < FMath::Square(150.f) && Now < MaskCaptureTimer)
+	{
+		return;
+	}
+	LastMaskCapture = CameraLocation;
+	if (CVarRainMask.GetValueOnGameThread() == 0)
+	{
+		if (UMaterialParameterCollectionInstance* Params = RainParams ? GetWorld()->GetParameterCollectionInstance(RainParams) : nullptr)
+		{
+			Params->SetVectorParameterValue(TEXT("CaptureLocation"), FLinearColor(1e7f, 1e7f, 0.f, 0.f)); // the mask covers nothing
+		}
+		return;
+	}
+	MaskCaptureTimer = Now + 1.5f; // also now and then for doors, walls and roofs that were built or broken
+	// snapped to whole texels so roof edges do not crawl as you walk
+	const float Texel = MaskWidth / FMath::Max(1, Target->SizeX);
+	const FVector At(FMath::GridSnap(CameraLocation.X, Texel), FMath::GridSnap(CameraLocation.Y, Texel), CameraLocation.Z + MaskHeight);
+	RainDepth->SetWorldLocation(At);
+	RainDepth->CaptureScene();
+	if (UMaterialParameterCollectionInstance* Params = RainParams ? GetWorld()->GetParameterCollectionInstance(RainParams) : nullptr)
+	{
+		Params->SetVectorParameterValue(TEXT("CaptureLocation"), FLinearColor(At.X, At.Y, At.Z, 0.f));
+		Params->SetScalarParameterValue(TEXT("OrthoScale"), MaskWidth);
+		Params->SetScalarParameterValue(TEXT("DepthRange"), MaskDepthRange);
+		Params->SetScalarParameterValue(TEXT("DepthMaskResolution"), (float)Target->SizeX);
+		Params->SetScalarParameterValue(TEXT("PuddleBlurDistance"), 1.5f);
+		Params->SetScalarParameterValue(TEXT("UseCollisionFloorLevel"), 0.f);
+	}
+}
+
+void ADHEnvironment::TickWeather(float DeltaSeconds, const ADHGameState* GS, const FVector& CameraLocation)
+{
+	if (!bWeatherReady || !GS)
+	{
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	const float Rain = GS->Rain;
+
+	// under a roof? (rain and wind sound muffled)
+	IndoorCheckTimer -= DeltaSeconds;
+	if (IndoorCheckTimer <= 0.f)
+	{
+		IndoorCheckTimer = 0.25f;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(DHRoofCheck), false);
+		if (const APlayerController* PC = GetWorld()->GetFirstPlayerController())
+		{
+			Params.AddIgnoredActor(PC->GetPawn());
+		}
+		// straight up and four ways slanted: a skylight or a window does not make a room outdoors
+		static const FVector Rays[] = { FVector(0.f, 0.f, 1.f), FVector(0.57f, 0.f, 0.82f), FVector(-0.57f, 0.f, 0.82f), FVector(0.f, 0.57f, 0.82f), FVector(0.f, -0.57f, 0.82f) };
+		int32 Covered = 0;
+		for (const FVector& Ray : Rays)
+		{
+			FHitResult Hit;
+			Covered += GetWorld()->LineTraceSingleByChannel(Hit, CameraLocation, CameraLocation + Ray * 3000.f, ECC_Visibility, Params) ? 1 : 0;
+		}
+		IndoorTarget = FMath::Clamp((Covered - 1) / 3.f, 0.f, 1.f);
+	}
+	Indoor = FMath::FInterpConstantTo(Indoor, IndoorTarget, DeltaSeconds, 2.f);
+
+	// rain around the camera: amount, slant with the wind, brightness with the light
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	const bool bRaining = Rain > 0.05f;
+	const FVector WindDir = FVector(0.8f, 0.6f, 0.f);
+	const float Light = FMath::Clamp(SkyLight->Intensity, 0.05f, 0.8f);
+	auto Run = [&CameraLocation](UParticleSystemComponent* FX, bool bOn)
+	{
+		if (!FX)
+		{
+			return false;
+		}
+		FX->SetWorldLocation(CameraLocation);
+		if (bOn && !FX->IsActive())
+		{
+			FX->Activate(true);
+		}
+		else if (!bOn && FX->IsActive())
+		{
+			FX->Deactivate();
+		}
+		return bOn;
+	};
+	if (Run(HeavyFX, bRaining))
+	{
+		HeavyFX->SetFloatParameter(TEXT("RainDensity"), Rain * (bMobileWeather ? 3500.f : 20000.f));
+		HeavyFX->SetVectorParameter(TEXT("RainVelocity"), WindDir * GS->Wind * 1400.f + FVector(0.f, 0.f, -4000.f));
+		HeavyFX->SetColorParameter(TEXT("RainColor"), FLinearColor(Light, Light * 1.03f, Light * 1.08f));
+	}
+	if (Run(RainFX, bRaining))
+	{
+		RainFX->SetFloatParameter(TEXT("SplashDensity"), Rain * (bMobileWeather ? 40.f : 120.f));
+		RainFX->SetColorParameter(TEXT("RainColor"), FLinearColor(Light, Light * 1.03f, Light * 1.08f));
+	}
+	const float MistAmount = FMath::Max(GS->Mist, GS->Weather == EDHWeather::Storm ? Rain : 0.f);
+	if (Run(MistFX, MistAmount > 0.25f))
+	{
+		MistFX->SetFloatParameter(TEXT("MistDensity"), MistAmount * (bMobileWeather ? 2.f : 5.f));
+		MistFX->SetVectorParameter(TEXT("MistVelocity"), WindDir * (80.f + GS->Wind * 600.f));
+	}
+	if (bRaining)
+	{
+		UpdateRainMask(CameraLocation, false);
+	}
+
+	// rain and wind loops
+	auto Loop = [](UAudioComponent* Audio, float Volume)
+	{
+		if (!Audio)
+		{
+			return;
+		}
+		if (Volume > 0.01f)
+		{
+			if (!Audio->IsPlaying())
+			{
+				Audio->Play();
+			}
+			Audio->SetVolumeMultiplier(Volume);
+		}
+		else if (Audio->IsPlaying())
+		{
+			Audio->Stop();
+		}
+	};
+	const float Muffle = FMath::Lerp(1.f, 0.35f, Indoor);
+	Loop(RainSound, Rain * Muffle);
+	Loop(WindSound, FMath::Clamp((GS->Wind - 0.3f) / 0.7f, 0.f, 1.f) * 0.7f * Muffle);
+
+	// thunder: close strikes flash first, the clap follows (sound is slower than light); far ones only rumble
+	if (GS->Weather == EDHWeather::Storm && Rain > 0.6f)
+	{
+		if (NextThunder <= 0.f)
+		{
+			NextThunder = Now + FMath::FRandRange(3.f, 8.f);
+		}
+		else if (Now >= NextThunder)
+		{
+			NextThunder = Now + FMath::FRandRange(8.f, 22.f);
+			const float Delay = FMath::FRandRange(0.2f, 4.f);
+			bThunderFar = Delay > 2.5f;
+			FlashStart = bThunderFar ? -10.f : Now;
+			ThunderAt = Now + Delay;
+			ThunderVolume = FMath::Lerp(1.f, 0.5f, Delay / 4.f);
+			UE_LOG(LogTemp, Log, TEXT("DHTest thunder in %.1f s%s"), Delay, bThunderFar ? TEXT(" (far)") : TEXT(""));
+		}
+	}
+	else
+	{
+		NextThunder = 0.f;
+	}
+	if (ThunderAt > 0.f && Now >= ThunderAt)
+	{
+		ThunderAt = -1.f;
+		USoundBase* Clap = nullptr;
+		if (bThunderFar && !Art->DistantThunderSound.IsNull())
+		{
+			Clap = DHAssets::Load(Art->DistantThunderSound);
+		}
+		else if (Art->ThunderSounds.Num() > 0)
+		{
+			Clap = DHAssets::Load(Art->ThunderSounds[FMath::RandHelper(Art->ThunderSounds.Num())]);
+		}
+		if (Clap)
+		{
+			UGameplayStatics::PlaySound2D(this, Clap, ThunderVolume * FMath::Lerp(1.f, 0.6f, Indoor));
+		}
+	}
+
+	// cloud cover and colour
+	if (CloudMID)
+	{
+		const float Overcast = GS->Cloud;
+		// scattered clouds, then big masses, and only rain closes the sky completely
+		CloudMID->SetScalarParameterValue(TEXT("CloudsFill"), FMath::Lerp(0.35f, 0.6f, FMath::Min(Overcast / 0.75f, 1.f)) + 0.35f * FMath::Max(0.f, (Overcast - 0.75f) / 0.25f));
+		CloudMID->SetScalarParameterValue(TEXT("MaxCloudCover"), 0.9f);
+		CloudMID->SetScalarParameterValue(TEXT("Cloud Density"), FMath::Lerp(0.2f, 0.45f, Overcast));
+		CloudMID->SetVectorParameterValue(TEXT("CloudColor"), FMath::Lerp(FLinearColor::White, FLinearColor(0.32f, 0.34f, 0.37f), FMath::Max(Rain, Overcast * 0.5f)));
+	}
 }
 
 void ADHEnvironment::Tick(float DeltaSeconds)
@@ -58,6 +364,14 @@ void ADHEnvironment::Tick(float DeltaSeconds)
 
 	const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
 	const float T = GS ? GS->TimeOfDay : 12.f;
+	FVector CameraLocation = FVector::ZeroVector;
+	if (const APlayerController* PC = GetWorld()->GetFirstPlayerController())
+	{
+		if (PC->PlayerCameraManager)
+		{
+			CameraLocation = PC->PlayerCameraManager->GetCameraLocation();
+		}
+	}
 	const bool bDay = T >= 6.f && T < 18.f;
 
 	// Day: sun from horizon (6h) over zenith (12h) to horizon (18h). Night: a dim blue moon on the same arc.
@@ -87,6 +401,45 @@ void ADHEnvironment::Tick(float DeltaSeconds)
 		Fog->SetFogDensity(0.045f);
 		Fog->SetFogInscatteringColor(FLinearColor(0.02f, 0.03f, 0.05f));
 	}
+
+	// weather: clouds dim the sun and grey the sky, rain and mist thicken the air
+	if (GS)
+	{
+		const float Overcast = FMath::Clamp(GS->Cloud, 0.f, 1.f);
+		const float Wet = FMath::Max(GS->Rain, GS->Mist);
+		Sun->SetIntensity(Sun->Intensity * (1.f - (bDay ? 0.8f : 0.85f) * Overcast));
+		// an overcast sky is a big soft lamp: less sun, but the sky light keeps rooms readable
+		SkyLight->SetIntensity(SkyLight->Intensity * (1.f + 0.5f * Overcast));
+		if (bDay)
+		{
+			Sun->SetLightColor(FMath::Lerp(Sun->GetLightColor(), FLinearColor(0.75f, 0.8f, 0.88f), Overcast * 0.6f));
+			// rain clouds make a dark grey day, mist a pale one
+			FLinearColor Air = FMath::Lerp(FLinearColor(0.45f, 0.5f, 0.55f), FLinearColor(0.2f, 0.22f, 0.24f), Overcast);
+			Air = FMath::Lerp(Air, FLinearColor(0.36f, 0.38f, 0.4f), GS->Mist);
+			Fog->SetFogInscatteringColor(Air);
+			// outside, the eye does not brighten a dark sky all the way up again (inside it still adapts)
+			PostProcess->Settings.AutoExposureMinBrightness = FMath::Max(PostProcess->Settings.AutoExposureMinBrightness, 0.55f * Overcast * (1.f - Indoor));
+			PostProcess->Settings.AutoExposureMinBrightness *= 1.f - 0.6f * Overcast * Indoor;
+		}
+		Fog->SetFogDensity(Fog->FogDensity + 0.012f * Overcast + 0.02f * GS->Rain + 0.5f * GS->Mist);
+		Fog->SetStartDistance(FMath::Lerp(1200.f, 150.f, GS->Mist));
+		Sky->SetRayleighScatteringScale(0.0331f * (1.f - 0.5f * Overcast));
+		Sky->SetMieScatteringScale(FMath::Lerp(0.003996f, 0.01f, Overcast));
+		Sky->SetSkyLuminanceFactor(FMath::Lerp(FLinearColor::White, FLinearColor(0.5f, 0.52f, 0.55f), Overcast));
+		PostProcess->Settings.AutoExposureBias = -0.7f * Overcast * (bDay ? 1.f : 0.3f) * (1.f - 0.6f * Indoor);
+		const float Saturation = 0.85f - 0.18f * Wet;
+		PostProcess->Settings.ColorSaturation = FVector4(Saturation, Saturation, Saturation, 1.f);
+
+		// lightning: two quick flickers
+		const float SinceFlash = GetWorld()->GetTimeSeconds() - FlashStart;
+		if (SinceFlash >= 0.f && SinceFlash < 0.6f)
+		{
+			const float Flash = SinceFlash < 0.08f ? 1.f : SinceFlash < 0.16f ? 0.25f : SinceFlash < 0.26f ? 0.85f : (1.f - (SinceFlash - 0.26f) / 0.34f) * 0.5f;
+			SkyLight->SetIntensity(SkyLight->Intensity + Flash * 2.5f);
+			Fog->SetFogInscatteringColor(FMath::Lerp(Fog->FogInscatteringLuminance, FLinearColor(0.6f, 0.65f, 0.8f), Flash * 0.6f));
+		}
+	}
+	TickWeather(DeltaSeconds, GS, CameraLocation);
 
 	// Horde night gets a red tinted fog
 	if (GS && GS->Phase == EDHPhase::Horde)

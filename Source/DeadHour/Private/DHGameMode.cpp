@@ -71,6 +71,10 @@ void ADHGameMode::StartPlay()
 		// building is allowed around the clock (the base game is part of the day)
 		GS->bBuildingAllowed = true;
 	}
+	// a clear sky to start with; test runs keep it (their tokens set the weather)
+	SetWeather(EDHWeather::Clear, true);
+	const bool bTestRun = FCString::Stristr(FCommandLine::Get(), TEXT("DHSeq=")) || FCString::Stristr(FCommandLine::Get(), TEXT("DHTest="));
+	WeatherUntil = bTestRun ? 1e9f : FMath::FRandRange(150.f, 260.f);
 	if (PhaseForTime(StartTimeOfDay) == EDHPhase::Day)
 	{
 		ScheduleAirdrop();
@@ -217,6 +221,8 @@ void ADHGameMode::Tick(float DeltaSeconds)
 	{
 		EnterPhase(NewPhase);
 	}
+
+	TickWeather(DeltaSeconds);
 
 	BaseTimer += DeltaSeconds;
 	if (BaseTimer >= 1.f)
@@ -576,6 +582,105 @@ EDHNightEvent ADHGameMode::RollNightEvent(int32 Night)
 	Pool.Remove(LastEvent);
 	LastEvent = Pool[FMath::RandRange(0, Pool.Num() - 1)];
 	return LastEvent;
+}
+
+// ----------------------------------------------------------------------------
+// Weather
+// ----------------------------------------------------------------------------
+
+void ADHGameMode::SetWeather(EDHWeather NewWeather, bool bInstant)
+{
+	ADHGameState* GS = GetGameState<ADHGameState>();
+	if (!GS)
+	{
+		return;
+	}
+	float Duration = 120.f;
+	switch (NewWeather)
+	{
+	case EDHWeather::Clear:
+		TargetCloud = 0.12f; TargetRain = 0.f; TargetWind = FMath::FRandRange(0.15f, 0.4f); TargetMist = 0.f;
+		Duration = FMath::FRandRange(120.f, 240.f);
+		break;
+	case EDHWeather::Cloudy:
+		TargetCloud = 0.7f; TargetRain = 0.f; TargetWind = FMath::FRandRange(0.35f, 0.6f); TargetMist = 0.f;
+		Duration = FMath::FRandRange(90.f, 180.f);
+		break;
+	case EDHWeather::Rain:
+		TargetCloud = 0.9f; TargetRain = FMath::FRandRange(0.45f, 0.7f); TargetWind = FMath::FRandRange(0.35f, 0.6f); TargetMist = 0.1f;
+		Duration = FMath::FRandRange(90.f, 180.f);
+		break;
+	case EDHWeather::Storm:
+		TargetCloud = 1.f; TargetRain = 1.f; TargetWind = FMath::FRandRange(0.8f, 1.f); TargetMist = 0.15f;
+		Duration = FMath::FRandRange(70.f, 140.f);
+		break;
+	case EDHWeather::Fog:
+		TargetCloud = 0.55f; TargetRain = 0.f; TargetWind = 0.05f; TargetMist = 0.85f;
+		Duration = FMath::FRandRange(90.f, 160.f);
+		break;
+	default:
+		break;
+	}
+	if (GS->Weather != NewWeather && !bInstant)
+	{
+		if (NewWeather == EDHWeather::Storm) Announce(TEXT("A storm is rolling in"), FLinearColor(0.7f, 0.8f, 1.f));
+		if (NewWeather == EDHWeather::Fog)   Announce(TEXT("Fog is rising"), FLinearColor(0.8f, 0.85f, 0.9f));
+	}
+	GS->Weather = NewWeather;
+	WeatherUntil = GetWorld()->GetTimeSeconds() + Duration;
+	if (bInstant)
+	{
+		GS->Cloud = TargetCloud;
+		GS->Rain = TargetRain;
+		GS->Wind = TargetWind;
+		GS->Mist = TargetMist;
+	}
+	UE_LOG(LogTemp, Log, TEXT("DHTest weather: %s for %.0f s"), *DHData::WeatherName(NewWeather), Duration);
+}
+
+EDHWeather ADHGameMode::RollWeather() const
+{
+	const ADHGameState* GS = GetGameState<ADHGameState>();
+	const EDHWeather Now = GS ? GS->Weather : EDHWeather::Clear;
+	const float Hour = GS ? GS->TimeOfDay : 12.f;
+	// clouds come before rain, rain before storms; mist mostly in the early hours
+	float Weights[(int32)EDHWeather::MAX] = { 3.f, 2.5f, 1.2f, 0.25f, 0.3f };
+	if (Now == EDHWeather::Cloudy) { Weights[(int32)EDHWeather::Rain] = 2.5f; Weights[(int32)EDHWeather::Storm] = 0.8f; }
+	if (Now == EDHWeather::Rain)   { Weights[(int32)EDHWeather::Storm] = 1.2f; Weights[(int32)EDHWeather::Cloudy] = 2.f; }
+	if (Now == EDHWeather::Storm)  { Weights[(int32)EDHWeather::Rain] = 2.5f; Weights[(int32)EDHWeather::Storm] = 0.f; }
+	if (Hour >= 3.f && Hour < 10.f) { Weights[(int32)EDHWeather::Fog] = 2.f; }
+	if (Now != EDHWeather::Clear) { Weights[(int32)Now] *= 0.4f; }
+	float Total = 0.f;
+	for (float W : Weights) Total += W;
+	float Pick = FMath::FRandRange(0.f, Total);
+	for (int32 i = 0; i < (int32)EDHWeather::MAX; ++i)
+	{
+		Pick -= Weights[i];
+		if (Pick <= 0.f)
+		{
+			return (EDHWeather)i;
+		}
+	}
+	return EDHWeather::Clear;
+}
+
+void ADHGameMode::TickWeather(float DeltaSeconds)
+{
+	ADHGameState* GS = GetGameState<ADHGameState>();
+	if (!GS)
+	{
+		return;
+	}
+	if (GetWorld()->GetTimeSeconds() >= WeatherUntil)
+	{
+		SetWeather(RollWeather());
+	}
+	// the sky closes in first, then it starts to rain; it clears up after the rain stops
+	GS->Cloud = FMath::FInterpConstantTo(GS->Cloud, FMath::Max(TargetCloud, GS->Rain), DeltaSeconds, 0.02f);
+	const float RainGoal = (TargetRain > 0.f && GS->Cloud < 0.6f) ? 0.f : TargetRain;
+	GS->Rain = FMath::FInterpConstantTo(GS->Rain, RainGoal, DeltaSeconds, 0.025f);
+	GS->Wind = FMath::FInterpConstantTo(GS->Wind, TargetWind, DeltaSeconds, 0.02f);
+	GS->Mist = FMath::FInterpConstantTo(GS->Mist, TargetMist, DeltaSeconds, 0.015f);
 }
 
 void ADHGameMode::Announce(const FString& Text, const FLinearColor& Color)

@@ -269,6 +269,10 @@ void ADHHUD::DrawTopBar(ADHGameState* GS, float W, float S)
 	{
 		Sub += FString::Printf(TEXT("    Infected nearby: %d"), GS->ZombiesAlive);
 	}
+	if (GS->Weather != EDHWeather::Clear)
+	{
+		Sub += TEXT("    ") + DHData::WeatherName(GS->Weather);
+	}
 	if ((GS->Phase == EDHPhase::Day || GS->Phase == EDHPhase::Dusk) && GS->ReadyCount > 0)
 	{
 		Sub += FString::Printf(TEXT("    Ready %d/%d"), GS->ReadyCount, FMath::Max(1, GS->LivingPlayers));

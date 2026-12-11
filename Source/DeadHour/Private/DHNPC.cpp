@@ -733,7 +733,8 @@ void ADHDeer::Think(float Now)
 	{
 		if (It->bDead) continue;
 		const float D = FVector::Dist(MyLoc, It->GetActorLocation());
-		const float Sense = It->bIsCrouched ? 700.f : (It->GetVelocity().Size2D() > 450.f ? 2600.f : 1800.f);
+		const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
+		const float Sense = (It->bIsCrouched ? 700.f : (It->GetVelocity().Size2D() > 450.f ? 2600.f : 1800.f)) * (GS ? GS->SenseFactor() : 1.f);
 		if (D < Sense && D < ThreatDist)
 		{
 			Threat = *It;
@@ -946,7 +947,8 @@ AActor* ADHBandit::FindTarget(float& OutDist) const
 	{
 		if (It->bDead) continue;
 		const float D = FVector::Dist(MyLoc, It->GetActorLocation());
-		const float Range = It->bIsCrouched ? 2800.f : 4500.f;
+		const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
+		const float Range = (It->bIsCrouched ? 2800.f : 4500.f) * (GS ? GS->SenseFactor() : 1.f);
 		if (D < Range && D < BestDist && CanSee(*It))
 		{
 			Best = *It;

@@ -733,6 +733,16 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 				TestGS->Rain = FMath::Clamp(FCString::Atof(*P.RightChop(4)) / 100.f, 0.f, 1.f);
 			}
 		}
+		else if (P.StartsWith(TEXT("w")) && (P == TEXT("wclear") || P == TEXT("wcloudy") || P == TEXT("wrain") || P == TEXT("wstorm") || P == TEXT("wfog")))
+		{
+			// the weather, right away
+			const EDHWeather W = P == TEXT("wcloudy") ? EDHWeather::Cloudy : P == TEXT("wrain") ? EDHWeather::Rain
+				: P == TEXT("wstorm") ? EDHWeather::Storm : P == TEXT("wfog") ? EDHWeather::Fog : EDHWeather::Clear;
+			if (ADHGameMode* TestGM = GetWorld()->GetAuthGameMode<ADHGameMode>())
+			{
+				TestGM->SetWeather(W, true);
+			}
+		}
 	}
 	if (Weapon == EDHWeaponId::P90 && Mods.Optic == EDHMod::None)
 	{

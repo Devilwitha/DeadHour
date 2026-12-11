@@ -52,6 +52,8 @@ public:
 	void RollContracts(ADHPlayerState* PS);
 	/** Debug: force tonight's event. */
 	void ForceNightEvent(EDHNightEvent Event) { ForcedEvent = Event; }
+	/** Switches the weather; Rain, Wind, Cloud and Mist blend over to it unless bInstant. */
+	void SetWeather(EDHWeather NewWeather, bool bInstant = false);
 	/** A player pressed [N]: skip to the next phase once everyone alive is ready. */
 	void SetReady(AController* Player, bool bReady);
 	void Announce(const FString& Text, const FLinearColor& Color);
@@ -76,6 +78,14 @@ protected:
 	bool bNightCleared = false;
 	/** Base pieces (power, crops, fires) update once a second. */
 	float BaseTimer = 0.f;
+
+	void TickWeather(float DeltaSeconds);
+	EDHWeather RollWeather() const;
+	float WeatherUntil = 0.f;
+	float TargetRain = 0.f;
+	float TargetWind = 0.3f;
+	float TargetCloud = 0.15f;
+	float TargetMist = 0.f;
 
 	UPROPERTY() ADHCityGenerator* City = nullptr;
 	UPROPERTY() ADHHordeDirector* Director = nullptr;

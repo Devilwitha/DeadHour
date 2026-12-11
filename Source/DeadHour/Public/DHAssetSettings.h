@@ -13,6 +13,9 @@ class USoundBase;
 class UMaterialInterface;
 class UNiagaraSystem;
 class UAnimSequence;
+class UParticleSystem;
+class UTextureRenderTarget2D;
+class UMaterialParameterCollection;
 
 /** Optional art for one weapon. Leave empty to keep the placeholder gun. */
 USTRUCT(BlueprintType)
@@ -345,6 +348,24 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Melee") TSoftObjectPtr<USoundBase> MeleeHitSound;
 
 	// ---------- NPCs ----------
+	/** Rain around the camera: drops with splashes close by (spawn parameter "SplashDensity"), the curtain further
+	 *  out ("RainDensity", "RainVelocity", "RainColor"), and drifting mist for storms and fog ("MistDensity",
+	 *  "MistVelocity"). */
+	UPROPERTY(Config, EditAnywhere, Category = "Weather") TSoftObjectPtr<UParticleSystem> RainFX;
+	UPROPERTY(Config, EditAnywhere, Category = "Weather") TSoftObjectPtr<UParticleSystem> HeavyRainFX;
+	UPROPERTY(Config, EditAnywhere, Category = "Weather") TSoftObjectPtr<UParticleSystem> StormRainFX;
+	/** The rain materials hide drops under roofs: a top-down depth capture goes into this target, and the
+	 *  capture's place, width and depth range into this parameter collection (EasySky V2 layout). */
+	UPROPERTY(Config, EditAnywhere, Category = "Weather") TSoftObjectPtr<UTextureRenderTarget2D> RainDepthTarget;
+	UPROPERTY(Config, EditAnywhere, Category = "Weather") TSoftObjectPtr<UMaterialParameterCollection> RainParameters;
+	/** Volumetric clouds (not on phones); their cover follows the weather. */
+	UPROPERTY(Config, EditAnywhere, Category = "Weather") TSoftObjectPtr<UMaterialInterface> CloudMaterial;
+	UPROPERTY(Config, EditAnywhere, Category = "Weather") TSoftObjectPtr<USoundBase> RainSound;
+	UPROPERTY(Config, EditAnywhere, Category = "Weather") TSoftObjectPtr<USoundBase> WindSound;
+	/** Close thunder claps, and a distant rumble. */
+	UPROPERTY(Config, EditAnywhere, Category = "Weather") TArray<TSoftObjectPtr<USoundBase>> ThunderSounds;
+	UPROPERTY(Config, EditAnywhere, Category = "Weather") TSoftObjectPtr<USoundBase> DistantThunderSound;
+
 	UPROPERTY(Config, EditAnywhere, Category = "NPC") FDHNPCVisual Deer;
 	UPROPERTY(Config, EditAnywhere, Category = "NPC") FDHNPCVisual Bandit;
 

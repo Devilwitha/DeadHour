@@ -223,6 +223,21 @@ enum class EDHNightEvent : uint8
 	MAX UMETA(Hidden)
 };
 
+/** The weather, rolled by the server every few minutes and blended in over a minute or so. */
+UENUM(BlueprintType)
+enum class EDHWeather : uint8
+{
+	Clear,
+	Cloudy,
+	/** Fills rain barrels, waters planters, dims the sun and masks noise and sight. */
+	Rain,
+	/** A downpour with thunder and strong wind. */
+	Storm,
+	/** Mist: you see the infected late, and they see you late. */
+	Fog,
+	MAX UMETA(Hidden)
+};
+
 /** Daily contracts: small goals with a cash and XP reward. */
 UENUM(BlueprintType)
 enum class EDHContractKind : uint8
@@ -596,6 +611,7 @@ namespace DHData
 	DEADHOUR_API int32 XPForLevel(int32 Level);
 	DEADHOUR_API FString TierName(uint8 Tier);
 	DEADHOUR_API FString NightEventName(EDHNightEvent Event);
+	DEADHOUR_API FString WeatherName(EDHWeather Weather);
 	DEADHOUR_API FString NightEventText(EDHNightEvent Event);
 	/** "Kill 25 infected" style line for the HUD. */
 	DEADHOUR_API FString ContractText(const FDHContract& C);

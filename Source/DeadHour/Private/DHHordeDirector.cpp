@@ -411,6 +411,11 @@ void ADHHordeDirector::EndHorde()
 
 void ADHHordeDirector::ReportNoise(const FVector& Location, float Radius)
 {
+	// rain drowns out a part of every noise
+	if (const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>())
+	{
+		Radius *= 1.f - 0.3f * GS->Rain;
+	}
 	for (const TWeakObjectPtr<ADHNPC>& W : NPCs)
 	{
 		if (ADHNPC* N = W.Get())

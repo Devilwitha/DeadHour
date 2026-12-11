@@ -268,4 +268,49 @@ for tex_path in unreal.EditorAssetLibrary.list_assets(SAI + "Textures/Deer", rec
         unreal.EditorAssetLibrary.save_loaded_asset(tex, False)
         log("capped " + tex_path)
 
+# 7) Weather from EasySky V2: rain (with the top-down depth mask that keeps it out from under roofs), clouds,
+#    moon and stars, rain, wind and thunder sounds. Its C++ module is Win64-only, so the project does not enable
+#    the plugin: the files the game uses are copied from the installed plugin into /Game/DeadHour/Weather/ESky,
+#    a CoreRedirect in DefaultEngine.ini points the old /EasySkyV2/ paths there, and every copy is re-saved so its
+#    references point to the copies. The 8K star map is capped for the cook.
+import glob, os, shutil
+ESKY = "/Game/DeadHour/Weather/ESky/"
+ESKY_FILES = [
+    "Particles/PS_Rain", "Particles/PS_HeavyRain", "Particles/PS_RainWind",
+    "Materials/Rain_Mat", "Materials/RainImpact_Mat", "Materials/RainCloud_Mat", "Materials/MaterialParameters",
+    "Materials/MaterialFunctions/DepthMask_Func", "Materials/MaterialFunctions/Masking_Func",
+    "Textures/DepthBuffer", "Textures/Rain_Dif", "Textures/RainImpact_Dif", "Textures/RainCloud_Dif",
+    "Materials/VolumetricCloud_Inst", "Materials/VolumetricCloud_Mat", "Textures/CloudsMask01", "Textures/CloudsMask02",
+    "VolumetricClouds/T_VolumeNoiseShape128",
+    "Materials/SkyAtmosphere_Mat", "Materials/MaterialFunctions/Atan2UVCoordinates_Func", "Materials/MaterialFunctions/MoonFlare_Func",
+    "Materials/MaterialFunctions/Moon_Func", "Materials/MaterialFunctions/ProjectTexture_Func", "Textures/Moon_DifA", "Textures/Moon_Nrm",
+    "Textures/Stars_Dif", "Models/SkySphere",
+    "Sounds/RainLoop", "Sounds/RainLoop_Cue", "Sounds/WinterWind", "Sounds/WinterWind_Cue", "Sounds/ThunderLight01", "Sounds/ThunderLight01_Cue",
+] + ["Sounds/Thunder0%d%s" % (i, s) for i in range(1, 7) for s in ("", "_Cue")]
+plugin_content = glob.glob(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.engine_plugins_dir()), "Marketplace", "EasySky*", "Content"))
+project_content = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())
+copied = []
+if plugin_content:
+    for rel in ESKY_FILES:
+        src = os.path.join(plugin_content[0], rel + ".uasset")
+        dst = os.path.join(project_content, "DeadHour", "Weather", "ESky", rel + ".uasset")
+        if os.path.exists(src) and not os.path.exists(dst):
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copyfile(src, dst)
+            for extra in (".uexp", ".ubulk"):
+                if os.path.exists(src[:-7] + extra):
+                    shutil.copyfile(src[:-7] + extra, dst[:-7] + extra)
+            copied.append(rel)
+if copied:
+    unreal.AssetRegistryHelpers.get_asset_registry().scan_paths_synchronous([ESKY], True)
+    for rel in copied:
+        if unreal.load_asset(ESKY + rel):
+            unreal.EditorAssetLibrary.save_asset(ESKY + rel, False)
+    log("copied %d EasySky files" % len(copied))
+stars = unreal.load_asset(ESKY + "Textures/Stars_Dif") if exists(ESKY + "Textures/Stars_Dif") else None
+if stars and stars.get_editor_property("max_texture_size") != 2048:
+    stars.set_editor_property("max_texture_size", 2048)
+    unreal.EditorAssetLibrary.save_loaded_asset(stars, False)
+    log("capped the star map")
+
 log("done")

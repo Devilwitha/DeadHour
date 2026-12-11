@@ -563,7 +563,8 @@ void ADHZombie::Think()
 		{
 			// roaming infected notice you when they see you, or hear you right next to them;
 			// crouching makes you harder to notice
-			const float Sense = It->bIsCrouched ? 0.55f : 1.f;
+			const ADHGameState* WeatherGS = GetWorld()->GetGameState<ADHGameState>();
+			const float Sense = (It->bIsCrouched ? 0.55f : 1.f) * (WeatherGS ? WeatherGS->SenseFactor() : 1.f);
 			if (D > 2200.f * Sense || (D > 900.f * Sense && !CanSee(*It)))
 			{
 				continue;

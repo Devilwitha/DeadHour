@@ -962,7 +962,7 @@ void ADHBuildable::ServerTickBase(UWorld* World, float Dt)
 	{
 		Ctx.Rain = GS->Rain;
 		Ctx.Wind = GS->Wind;
-		Ctx.Sun = DHBase::SunFactor(GS->TimeOfDay, GS->Rain);
+		Ctx.Sun = DHBase::SunFactor(GS->TimeOfDay, FMath::Max(GS->Rain, GS->Cloud * 0.75f)); // clouds shade the panels too
 	}
 	TArray<ADHBuildable*> Nodes, Planters, Sprinklers;
 	for (TActorIterator<ADHBuildable> It(World); It; ++It)

@@ -701,6 +701,18 @@ namespace DHData
 		}
 	}
 
+	FString WeatherName(EDHWeather Weather)
+	{
+		switch (Weather)
+		{
+		case EDHWeather::Cloudy: return TEXT("Cloudy");
+		case EDHWeather::Rain:   return TEXT("Rain");
+		case EDHWeather::Storm:  return TEXT("Storm");
+		case EDHWeather::Fog:    return TEXT("Fog");
+		default:                 return TEXT("Clear");
+		}
+	}
+
 	FString NightEventName(EDHNightEvent Event)
 	{
 		switch (Event)

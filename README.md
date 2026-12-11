@@ -123,7 +123,7 @@ Gebaut wird jederzeit, nicht nur am Abend. Der Baumodus (**B**) hat fünf Katego
 
 **Strom:** Alle Strom-Teile, die höchstens 12 m auseinander stehen, bilden ein Netz. Jede Sekunde wird zusammengezählt, was die Erzeuger liefern und die Verbraucher brauchen. Überschuss lädt die Batterien (je 20 000 Ws), fehlt Strom, entladen sie sich. Sind sie leer, fallen alle Verbraucher des Netzes aus.
 - **Generator:** 120 W. **F** füllt Benzin nach (ein Kanister reicht 2 Minuten, der Tank fasst zehn) und schaltet ihn ein oder aus. Er ist laut und lockt Zombies an.
-- **Solarzelle:** bis 60 W, je nach Sonnenstand, bei Regen weniger, nachts nichts.
+- **Solarzelle:** bis 60 W, je nach Sonnenstand, bei Wolken und Regen weniger, nachts nichts.
 - **Windrad:** 14–45 W, je nach Wind. Der Rotor dreht sich mit.
 - **Verbraucher** (mit **F** ein- und ausschalten): Laterne 10 W (Licht im Umkreis von 17 m), Sprinkler 10 W, Elektrozaun 30 W, Flammenfalle 40 W.
 - **Flammenfalle:** Spuckt Feuer auf Zombies bis 4,7 m vor ihr und setzt sie in Brand.
@@ -151,6 +151,20 @@ Samen findest du in Kisten, Kofferräumen und Regalen. Der Händler verkauft sie
 | Claymore | 3 Schrott, 1 Elektronik | ja |
 | Geschützturm | 10 Schrott, 4 Elektronik | ja |
 | 2 Schrott | 1 Elektronik | nein |
+
+## Wetter
+
+Alle paar Minuten würfelt der Server neues Wetter, und es zieht innerhalb etwa einer Minute auf: erst kommen die Wolken, dann der Regen.
+
+| Wetter | Was passiert |
+|---|---|
+| **Klar** | Blauer Himmel mit einzelnen Wolken, wenig Wind |
+| **Bewölkt** | Dichte Wolkendecke, die Sonne wird schwächer, Solarzellen liefern weniger |
+| **Regen** | Grauer Tag, Regen mit Spritzern auf dem Boden. Regentonnen füllen sich schneller, Beete werden gegossen. Zombies, Banditen und Hirsche sehen dich 25 % später, Schüsse hört man weniger weit |
+| **Sturm** | Starkregen, schräg im Wind, ziehende Nebelschwaden, Blitz und Donner (je näher der Einschlag, desto kürzer die Pause bis zum Knall). Windräder laufen auf Hochtouren |
+| **Nebel** | Vor allem morgens. Dichte Luft, du siehst die Zombies erst spät, sie dich aber auch |
+
+Unter Dächern regnet es nicht: Eine Tiefenaufnahme von oben zeigt den Regen-Materialien, wo etwas über den Tropfen ist. Drinnen klingen Regen und Wind gedämpft. Oben im HUD steht das aktuelle Wetter. Regen, Wolken, Donner, Wind und Regengeräusch stammen aus EasySky V2.
 
 ## Nacht-Events
 
@@ -314,6 +328,7 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 | `base`, `basetest`, `open` | Baut eine ganze Basis vor dir (Wände, Tür, Fenster, Treppe, Bett, Truhe, Lagerfeuer, Werkbank, Generator mit Benzin, Solar, Windrad, Batterie, Laternen, Beete in allen Stufen, Sprinkler, Fallen). `basetest` stellt dazu eingefrorene Zombies vor die Fallen und schreibt Türtest, Stromnetz, Beete und Opfer ins Log. `open` öffnet die Tür |
 | `craftscreen`, `chestscreen`, `closescreen` | Öffnet das Crafting / die nächste Truhe / schließt die Seite |
 | `hour13`, `rain80`, `right140` (beliebige Zahl) | Stellt die Uhrzeit / den Regen in Prozent / versetzt dich 1,4 m nach rechts |
+| `wclear`, `wcloudy`, `wrain`, `wstorm`, `wfog` | Stellt das Wetter sofort um. In Testläufen bleibt es sonst klar. Mit `-ExecCmds="dh.RainMask 0"` fällt der Regen auch unter Dächern (zum Vergleich) |
 
 Beispiel: `-DHTest=sniper,scope,ads`, `-DHTest=ak,reddot,night,live` oder `-DHTest=lmg,deploy,night,eventblood,day6`.
 
@@ -416,6 +431,9 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Melee | `Melee Weapons` → Eintrag pro Waffe (Knife, FireAxe, …) | Static Mesh, `Grip Rotation` und `Grip Offset` an `First Person Weapon Bone`, `Scale` |
 | Melee | `Melee Swing Anim`, `Melee Idle Anim`, `Melee Swing Start` / `End`, `Melee Swing Sound`, `Melee Hit Sound` | Additiver Schlag über einer Grundpose, welcher Teil davon läuft, Schwung- und Treffer-Sound |
 | Weapons | `Hit Marker Sound`, `Kill Confirm Sound` | Hitmarker-„Tick“ und Kill-Sound |
+| Weather | `Rain FX`, `Heavy Rain FX`, `Storm Rain FX` | Regen nah mit Spritzern (Parameter `SplashDensity`), Regenvorhang weiter weg (`RainDensity`, `RainVelocity`, `RainColor`), Nebelschwaden (`MistDensity`, `MistVelocity`) |
+| Weather | `Rain Depth Target`, `Rain Parameters` | Render Target und Parameter-Collection der Regen-Maske (Aufbau wie in EasySky V2) |
+| Weather | `Cloud Material`, `Rain Sound`, `Wind Sound`, `Thunder Sounds`, `Distant Thunder Sound` | Volumenwolken (nicht auf Handys und bei niedrigen Effekten), Regen- und Wind-Schleife, nahe und ferne Donner |
 | NPC | `Deer`, `Bandit` | Modell und Platz in der Kapsel, `Gear` (Slots mit Auswahl und Chance), `Tints` (Farbe über den Material-Parameter `Tint`), `Gun` an `Hand Socket`, `Horns` an `Horns Socket` (Hirschbulle), Animationen für Stehen, Grasen, Zielen, Gehen, Laufen, Sprint, Seitwärts, Angriff, Nachladen und Treffer mit den Geschwindigkeiten, bei denen die Füße nicht rutschen, Schuss- und Ruf-Sound, Mündungsfeuer |
 | Zombies | `Zombie Meshes` (mehrere möglich), `Zombie Anim Class` | Zombie-Modelle und ihr Animation Blueprint, jeder Zombie bekommt zufällig eines davon |
 | Weapons | `Mod Visuals`, `Weapon Skins`, `Craft Sound` | Modelle der Anbauteile (Mesh und Socket an der Waffe), Lackierungen 1–3 (ersetzen Material-Slot 0), Werkbank-Sound |
@@ -464,6 +482,7 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Hirsche | `SKM_Deer`, `SM_Deer_Horns_01`, Idle, Grasen, Gehen, Trab, Galopp, Angriff, Treffer (Wurzel festgehalten) | Smart AI, von `Scripts/SetupAssets.py` nach `/Game/DeadHour/NPC` kopiert, die 4K-Texturen auf 1024 begrenzt |
 | Banditen | `SKM_Manny` mit Gewehr-Animationen (Idle, Zielen, Joggen in vier Richtungen, Schuss, Nachladen, zwei Treffer) / Riot-Helm, G4- und Mega-Rucksack, Papp-Rüstung (Helm, Brust, Arme, Beine, Füße) | Smart AI / Survival Game Kit V2, kopiert nach `/Game/DeadHour/NPC`. Gesteuert werden sie von der eigenen C++-KI, weil die Behavior Trees des Packs ein Navmesh brauchen, das die generierte Stadt nicht hat |
 | Rucksack (Beute) | `SM_G4Backpack_01` | Survival Game Kit V2 |
+| Wetter | `PS_Rain`, `PS_HeavyRain`, `PS_RainWind` mit `Rain_Mat` und der Tiefenmaske, `VolumetricCloud_Inst`, `RainLoop`, `WinterWind`, `Thunder01`–`06`, `ThunderLight01` | EasySky V2. Das Plugin bleibt aus, weil sein C++-Modul nur für Win64 gebaut ist. `Scripts/SetupAssets.py` kopiert die Dateien aus dem installierten Plugin (Fab → *Install to Engine*) nach `/Game/DeadHour/Weather/ESky`, ein CoreRedirect in `Config/DefaultEngine.ini` biegt die alten `/EasySkyV2/`-Pfade dorthin um, und jede Kopie wird neu gespeichert |
 | Autowracks | `BP_BusinessSedan`, `BP_SUV`, `BP_BoxVan` (Karosserie, Räder, Scheiben) | Prop Vehicle Pack (`/Game/PropVehiclePack`) |
 | Basis-Bauteile | Wände, Tür- und Fensterrahmen, Boden, Treppe, Türblatt, Lagerfeuer, Truhe, Bett, Laterne, Bau- und Feuer-Sounds | Survival Game Kit V2 |
 | Strom | Generator (mit Sound), Solarzelle, Windrad mit Rotor, Batterie, Flammenfalle | Player Electricity System (`/Game/PlayerElectricitySystem`) |
@@ -485,7 +504,7 @@ Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committ
 
 | Datei | Inhalt |
 |---|---|
-| `DHGameMode` | 24h-Zyklus, Phasen, Respawn, Spawn-Schutz, Kill-Feed |
+| `DHGameMode` | 24h-Zyklus, Phasen, Wetter (Würfeln und Überblenden), Respawn, Spawn-Schutz, Kill-Feed |
 | `DHCharacter` | FPS-Controller, Gunplay, Slide, Looten, Bauen, Tod mit Rucksack-Drop |
 | `DHTypes` | Waffen-Tabelle (Schaden, RPM, Rückstoß, Spread …), Anbauteile (`GMods`, `ApplyMods`), Items, Bauteile |
 | `DHSurvivalComponent` | Gesundheit, Hunger, Durst, Ausdauer, Blutung, Infektion |
@@ -506,7 +525,7 @@ Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committ
 | `DHDamageTypes` | Schadensarten für Nahkampf und Explosionen |
 | `DHEditorLibrary` | Editor-Helfer für Skripte, z. B. Sockets an Skeletal Meshes setzen |
 | `DHCityGenerator` | Prozedurale Stadt aus instanzierten Meshes |
-| `DHEnvironment` | Sonne und Mond, Himmel, Nebel (bei der Horde rot), Stimmung der Nacht-Events |
+| `DHEnvironment` | Sonne und Mond, Himmel, Nebel (bei der Horde rot), Stimmung der Nacht-Events, Wetter: Wolken, Regen mit Dach-Maske, Nebelschwaden, Blitz und Donner, Regen- und Wind-Geräusch |
 | `DHHUD` | Canvas-HUD, Touch-Layout (Feuer-Cluster, Item-Leiste) und das Waffen-Editor-Panel. In `DHHUDScreens.cpp` stehen Inventar, Karte und Minimap |
 | `DHWorkbench` | Werkbank (Platzhalter-Tisch oder eigenes Modell) |
 | `DHAssetSettings` | Projekteinstellung „Dead Hour Assets“ für eigene Modelle, Animationen und Sounds |
@@ -518,5 +537,4 @@ Die Werte für Waffen, Perks, Zombies und den Händler änderst du in `Source/De
 
 ## Nächste Schritte
 - Third-Person-Animationen mit Waffe für die anderen Spieler
-- Wetter
 - Dedizierter Server und Matchmaking (EOS)

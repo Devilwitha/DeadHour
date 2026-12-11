@@ -43,6 +43,14 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly) float Rain = 0.f;
 	/** Weather: 0 calm .. 1 storm (wind turbines). */
 	UPROPERTY(Replicated, BlueprintReadOnly) float Wind = 0.5f;
+	/** The weather the server rolled; Rain, Wind, Cloud and Mist blend towards it. */
+	UPROPERTY(Replicated, BlueprintReadOnly) EDHWeather Weather = EDHWeather::Clear;
+	/** Weather: 0 blue sky .. 1 overcast (dims the sun and the solar panels). */
+	UPROPERTY(Replicated, BlueprintReadOnly) float Cloud = 0.15f;
+	/** Weather: 0 clear air .. 1 thick mist. */
+	UPROPERTY(Replicated, BlueprintReadOnly) float Mist = 0.f;
+	/** How far anyone sees and hears in this weather: 1 when clear, less in rain and mist. */
+	float SenseFactor() const { return 1.f - 0.25f * Rain - 0.4f * Mist; }
 
 	/** Kill feed / phase announcements to everyone. */
 	UFUNCTION(NetMulticast, Reliable)
