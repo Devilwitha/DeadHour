@@ -294,8 +294,23 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Zombies") FName ZombieTintParameter;
 	/** One is picked at random per zombie. */
 	UPROPERTY(Config, EditAnywhere, Category = "Zombies") TArray<FLinearColor> ZombieTints;
+	/** Voices, one picked at random each time and pitched by type (Brutes and bosses deeper, Runners and Screamers
+	 *  higher): moans of a shambling one (also heard far off at night), short hard growls of one that chases you, a
+	 *  snarl with every swing, a cry when hit, the last breath. */
 	UPROPERTY(Config, EditAnywhere, Category = "Zombies") TArray<TSoftObjectPtr<USoundBase>> ZombieGrowls;
+	UPROPERTY(Config, EditAnywhere, Category = "Zombies") TArray<TSoftObjectPtr<USoundBase>> ZombieChaseGrowls;
+	UPROPERTY(Config, EditAnywhere, Category = "Zombies") TArray<TSoftObjectPtr<USoundBase>> ZombieAttackVoices;
+	UPROPERTY(Config, EditAnywhere, Category = "Zombies") TArray<TSoftObjectPtr<USoundBase>> ZombiePainSounds;
+	UPROPERTY(Config, EditAnywhere, Category = "Zombies") TArray<TSoftObjectPtr<USoundBase>> ZombieDeathSounds;
+	/** The Screamer's call, the Behemoth's roar, the Matriarch's shriek (carry far), the Spitter's retch. */
+	UPROPERTY(Config, EditAnywhere, Category = "Zombies") TArray<TSoftObjectPtr<USoundBase>> ZombieScreams;
+	UPROPERTY(Config, EditAnywhere, Category = "Zombies") TArray<TSoftObjectPtr<USoundBase>> BossRoars;
+	UPROPERTY(Config, EditAnywhere, Category = "Zombies") TArray<TSoftObjectPtr<USoundBase>> MatriarchShrieks;
+	UPROPERTY(Config, EditAnywhere, Category = "Zombies") TArray<TSoftObjectPtr<USoundBase>> SpitterSounds;
+	/** The swoosh of a swing, under the snarl. */
 	UPROPERTY(Config, EditAnywhere, Category = "Zombies") TSoftObjectPtr<USoundBase> ZombieAttackSound;
+	/** Steps of the infected near you (FootstepSounds when empty), heavier for Brutes and bosses. */
+	UPROPERTY(Config, EditAnywhere, Category = "Zombies") TArray<TSoftObjectPtr<USoundBase>> ZombieStepSounds;
 	/** Played for everyone when the midnight horde starts. */
 	UPROPERTY(Config, EditAnywhere, Category = "Zombies") TSoftObjectPtr<USoundBase> HordeStartSound;
 
@@ -483,6 +498,24 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TSoftObjectPtr<USoundBase> NightAmbience;
 	/** Now and then somewhere 20 to 40 m around the player (rattling metal ...). At night far-off zombie growls join in. */
 	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TArray<TSoftObjectPtr<USoundBase>> AmbientOneShots;
+	/** Your own survivor: a grunt when hurt, the heartbeat at low health, panting when out of breath. */
+	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TArray<TSoftObjectPtr<USoundBase>> PlayerHurtSounds;
+	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TSoftObjectPtr<USoundBase> HeartbeatSound;
+	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TArray<TSoftObjectPtr<USoundBase>> BreathSounds;
+	/** Foley: eating, drinking, bandage or medkit, dropping a bag, mounting and removing an attachment, harvesting,
+	 *  landing from a jump or fall, an empty gun, drawing a weapon, raising and lowering the sights. */
+	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TSoftObjectPtr<USoundBase> EatSound;
+	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TSoftObjectPtr<USoundBase> DrinkSound;
+	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TSoftObjectPtr<USoundBase> MedicalSound;
+	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TSoftObjectPtr<USoundBase> DropSound;
+	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TSoftObjectPtr<USoundBase> AttachSound;
+	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TSoftObjectPtr<USoundBase> DetachSound;
+	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TSoftObjectPtr<USoundBase> HarvestSound;
+	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TSoftObjectPtr<USoundBase> LandSound;
+	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TSoftObjectPtr<USoundBase> DryFireSound;
+	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TSoftObjectPtr<USoundBase> EquipSound;
+	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TSoftObjectPtr<USoundBase> AimInSound;
+	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TSoftObjectPtr<USoundBase> AimOutSound;
 
 	// ---------- helpers ----------
 	const FDHWeaponVisual* FindWeapon(EDHWeaponId Id) const;
@@ -500,5 +533,10 @@ namespace DHAssets
 	DEADHOUR_API FTransform FitMesh(const UStaticMesh* Mesh, const FVector& Size, bool bUniform);
 
 	/** Plays a sound in the world with a sensible 3D falloff, even if the asset has no attenuation set. */
-	DEADHOUR_API void PlaySound3D(const UObject* WorldContext, USoundBase* Sound, const FVector& Location, float FalloffDistance = 3000.f, float Volume = 1.f);
+	DEADHOUR_API void PlaySound3D(const UObject* WorldContext, USoundBase* Sound, const FVector& Location, float FalloffDistance = 3000.f, float Volume = 1.f, float Pitch = 1.f);
+	/** Not in the world (your own body, the UI). Both log to LogDHSound at Verbose (-LogCmds="LogDHSound Verbose"). */
+	DEADHOUR_API void PlaySound2D(const UObject* WorldContext, USoundBase* Sound, float Volume = 1.f, float Pitch = 1.f);
+
+	/** One of Sounds at random, null when there are none. */
+	DEADHOUR_API USoundBase* LoadRandom(const TArray<TSoftObjectPtr<USoundBase>>& Sounds);
 }

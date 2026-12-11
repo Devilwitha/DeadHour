@@ -368,7 +368,8 @@ void ADHEnvironment::TickWeather(float DeltaSeconds, const ADHGameState* GS, con
 			{
 				const float Dist = bMoan ? FMath::FRandRange(4500.f, 7000.f) : FMath::FRandRange(1800.f, 4000.f);
 				const FVector At = CameraLocation + FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f).Vector() * Dist;
-				DHAssets::PlaySound3D(this, DHAssets::Load(Pool[FMath::RandHelper(Pool.Num())]), At, bMoan ? 9000.f : 5000.f, (bMoan ? 0.55f : 0.5f) * Muffle);
+				DHAssets::PlaySound3D(this, DHAssets::Load(Pool[FMath::RandHelper(Pool.Num())]), At, bMoan ? 9000.f : 5000.f, (bMoan ? 0.55f : 0.5f) * Muffle,
+					bMoan ? FMath::FRandRange(0.8f, 1.1f) : 1.f);
 			}
 		}
 	}

@@ -5,6 +5,8 @@
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundBase.h"
 
+DEFINE_LOG_CATEGORY_STATIC(LogDHSound, Log, All);
+
 UDHAssetSettings::UDHAssetSettings()
 {
 	CategoryName = TEXT("Game");
@@ -49,7 +51,7 @@ namespace DHAssets
 		return FTransform(Rot, Offset, Scale);
 	}
 
-	void PlaySound3D(const UObject* WorldContext, USoundBase* Sound, const FVector& Location, float FalloffDistance, float Volume)
+	void PlaySound3D(const UObject* WorldContext, USoundBase* Sound, const FVector& Location, float FalloffDistance, float Volume, float Pitch)
 	{
 		if (!Sound || !WorldContext)
 		{
@@ -67,6 +69,22 @@ namespace DHAssets
 			Att->Attenuation.bSpatialize = true;
 			Att->Attenuation.FalloffDistance = Key * 500.f;
 		}
-		UGameplayStatics::PlaySoundAtLocation(WorldContext, Sound, Location, Volume, 1.f, 0.f, Sound->AttenuationSettings ? nullptr : Att);
+		UE_LOG(LogDHSound, Verbose, TEXT("3D %s vol %.2f pitch %.2f falloff %.0f"), *Sound->GetName(), Volume, Pitch, FalloffDistance);
+		UGameplayStatics::PlaySoundAtLocation(WorldContext, Sound, Location, Volume, Pitch, 0.f, Sound->AttenuationSettings ? nullptr : Att);
+	}
+
+	void PlaySound2D(const UObject* WorldContext, USoundBase* Sound, float Volume, float Pitch)
+	{
+		if (!Sound || !WorldContext)
+		{
+			return;
+		}
+		UE_LOG(LogDHSound, Verbose, TEXT("2D %s vol %.2f pitch %.2f"), *Sound->GetName(), Volume, Pitch);
+		UGameplayStatics::PlaySound2D(WorldContext, Sound, Volume, Pitch);
+	}
+
+	USoundBase* LoadRandom(const TArray<TSoftObjectPtr<USoundBase>>& Sounds)
+	{
+		return Sounds.Num() > 0 ? Load(Sounds[FMath::RandHelper(Sounds.Num())]) : nullptr;
 	}
 }

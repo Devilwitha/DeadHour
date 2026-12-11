@@ -136,8 +136,18 @@ protected:
 	UFUNCTION(NetMulticast, Unreliable) void MulticastScream();
 	/** Slim infected: a hit reaction when a heavy hit makes them stumble. */
 	UFUNCTION(NetMulticast, Unreliable) void MulticastFlinch();
+	/** A cry when a hit does not kill (the server sends at most one a second or so). */
+	UFUNCTION(NetMulticast, Unreliable) void MulticastPain();
 	bool bHasCustomMesh = false;
 	float NextGrowlTime = 0.f;
+	float NextPainTime = 0.f;
+	/** Client: was running at someone last frame (the first chase growl comes right away), distance to the next step. */
+	bool bWasChasing = false;
+	float StrideLeft = 0.f;
+	/** Client: its voice, pitched by type and a little by zombie, if it is close enough and the horde's voice budget allows. */
+	float VoicePitch() const;
+	void PlayVoice(const TArray<TSoftObjectPtr<USoundBase>>& Pool, float Falloff, float Volume, int32 MaxVoices, float Pitch = 0.f);
+	void TickSounds(float Now, float DeltaSeconds);
 	void Think();
 	void ThinkSpecial(float Now, float Dist, bool bSees, FVector& Desired);
 	void Die(AController* Killer);

@@ -42,6 +42,24 @@
 
 namespace
 {
+	/** Keeps a horde from turning into a wall of noise: at most Max sounds started within the last Window seconds. */
+	struct FDHSoundBudget
+	{
+		TArray<float> Recent;
+		bool Take(float Now, int32 Max, float Window)
+		{
+			Recent.RemoveAll([Now, Window](float T) { return T > Now || Now - T > Window; }); // (T > Now: a new world)
+			if (Recent.Num() >= Max)
+			{
+				return false;
+			}
+			Recent.Add(Now);
+			return true;
+		}
+	};
+	FDHSoundBudget GVoices;
+	FDHSoundBudget GSteps;
+
 	// gore zombie: where each EDHLimb starts, where its piece ends, how thick it is (model units)
 	struct FDHLimbInfo { const TCHAR* Bone; const TCHAR* Tip; float Radius; };
 	const FDHLimbInfo GLimbs[(int32)EDHLimb::Num] =
@@ -379,17 +397,9 @@ void ADHZombie::Tick(float DeltaSeconds)
 		}
 	}
 
-	// growls (client side, only near the local player)
-	if (GetNetMode() != NM_DedicatedServer && Now > NextGrowlTime)
+	if (GetNetMode() != NM_DedicatedServer)
 	{
-		NextGrowlTime = Now + FMath::FRandRange(4.f, 12.f);
-		const TArray<TSoftObjectPtr<USoundBase>>& Growls = UDHAssetSettings::Get()->ZombieGrowls;
-		APlayerController* LocalPC = GetWorld()->GetFirstPlayerController();
-		APawn* LocalPawn = LocalPC ? LocalPC->GetPawn() : nullptr;
-		if (Growls.Num() > 0 && LocalPawn && FVector::DistSquared(LocalPawn->GetActorLocation(), GetActorLocation()) < FMath::Square(2500.f))
-		{
-			DHAssets::PlaySound3D(this, DHAssets::Load(Growls[FMath::RandRange(0, Growls.Num() - 1)]), GetActorLocation(), 2500.f, IsBoss() ? 1.f : 0.8f);
-		}
+		TickSounds(Now, DeltaSeconds);
 	}
 
 	// bloater: belly pulses, fast when the fuse is lit
@@ -1009,7 +1019,107 @@ void ADHZombie::MulticastAttackFX_Implementation()
 			PlayAnimMontage(Montage, IsBoss() ? 0.7f : 1.f);
 		}
 	}
-	DHAssets::PlaySound3D(this, DHAssets::Load(Art->ZombieAttackSound), GetActorLocation(), IsBoss() ? 4000.f : 2000.f);
+	// the snarl (the Spitter retches up its acid), the swoosh under it
+	PlayVoice(Type == EDHZombieType::Spitter && Art->SpitterSounds.Num() > 0 ? Art->SpitterSounds : Art->ZombieAttackVoices, IsBoss() ? 4000.f : 2200.f, 1.f, 12);
+	NextGrowlTime = FMath::Max(NextGrowlTime, GetWorld()->GetTimeSeconds() + 1.5f);
+	DHAssets::PlaySound3D(this, DHAssets::Load(Art->ZombieAttackSound), GetActorLocation(), IsBoss() ? 4000.f : 2000.f, 0.7f, IsBoss() ? 0.7f : FMath::FRandRange(0.9f, 1.1f));
+}
+
+void ADHZombie::MulticastPain_Implementation()
+{
+	if (GetNetMode() == NM_DedicatedServer || bDead || !HasLimb(EDHLimb::Head))
+	{
+		return;
+	}
+	PlayVoice(UDHAssetSettings::Get()->ZombiePainSounds, IsBoss() ? 4000.f : 2200.f, 0.9f, 12);
+	NextGrowlTime = FMath::Max(NextGrowlTime, GetWorld()->GetTimeSeconds() + 1.5f);
+}
+
+float ADHZombie::VoicePitch() const
+{
+	float Base = 1.f;
+	switch (Type)
+	{
+	case EDHZombieType::Runner:    Base = 1.1f;  break;
+	case EDHZombieType::Brute:     Base = 0.8f;  break;
+	case EDHZombieType::Spitter:   Base = 1.05f; break;
+	case EDHZombieType::Bloater:   Base = 0.85f; break;
+	case EDHZombieType::Screamer:  Base = 1.15f; break;
+	case EDHZombieType::Armored:   Base = 0.92f; break;
+	case EDHZombieType::Boss:      Base = 0.7f;  break;
+	case EDHZombieType::Leaper:    Base = 1.12f; break;
+	case EDHZombieType::Matriarch: Base = 0.9f;  break;
+	default: break;
+	}
+	// every zombie its own voice (stable on this machine), and never quite the same twice
+	const float Own = 0.93f + 0.14f * (float)((GetUniqueID() * 2654435761u) >> 24) / 255.f;
+	return Base * Own * FMath::FRandRange(0.97f, 1.03f);
+}
+
+void ADHZombie::PlayVoice(const TArray<TSoftObjectPtr<USoundBase>>& Pool, float Falloff, float Volume, int32 MaxVoices, float Pitch)
+{
+	if (GetNetMode() == NM_DedicatedServer || Pool.Num() == 0)
+	{
+		return;
+	}
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const FVector Ear = PC && PC->PlayerCameraManager ? PC->PlayerCameraManager->GetCameraLocation() : FVector::ZeroVector;
+	if (!PC || FVector::DistSquared(Ear, GetActorLocation()) > FMath::Square(Falloff))
+	{
+		return;
+	}
+	if (!GVoices.Take(GetWorld()->GetTimeSeconds(), MaxVoices, 1.2f))
+	{
+		return;
+	}
+	const FVector Mouth = GetActorLocation() + FVector(0.f, 0.f, 60.f * GetActorScale3D().Z);
+	DHAssets::PlaySound3D(this, DHAssets::LoadRandom(Pool), Mouth, Falloff, Volume, Pitch > 0.f ? Pitch : VoicePitch());
+}
+
+void ADHZombie::TickSounds(float Now, float DeltaSeconds)
+{
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	const float Speed = GetVelocity().Size2D();
+
+	// voice: moans while it shambles, short hard growls while it runs at you - the first one right when it starts
+	const bool bChasing = Speed > 220.f && Art->ZombieChaseGrowls.Num() > 0;
+	if (bChasing && !bWasChasing && NextGrowlTime > Now + 0.6f)
+	{
+		NextGrowlTime = Now + FMath::FRandRange(0.1f, 0.6f);
+	}
+	bWasChasing = bChasing;
+	if (Now > NextGrowlTime)
+	{
+		NextGrowlTime = Now + (bChasing ? FMath::FRandRange(2.5f, 6.f) : FMath::FRandRange(4.f, 12.f));
+		const bool bRetch = Type == EDHZombieType::Spitter && Art->SpitterSounds.Num() > 0 && FMath::FRand() < 0.3f;
+		PlayVoice(bRetch ? Art->SpitterSounds : bChasing ? Art->ZombieChaseGrowls : Art->ZombieGrowls,
+			IsBoss() ? 4000.f : 2500.f, IsBoss() ? 1.f : bChasing ? 0.85f : 0.7f, 8);
+	}
+
+	// steps of the ones close to you, so a runner coming up behind you can be heard
+	if (Speed > 50.f && GetCharacterMovement()->IsMovingOnGround())
+	{
+		const float Size = GetActorScale3D().X;
+		StrideLeft -= Speed * DeltaSeconds;
+		if (StrideLeft <= 0.f)
+		{
+			StrideLeft = (Speed > 300.f ? 210.f : 140.f) * Size;
+			const TArray<TSoftObjectPtr<USoundBase>>& Steps = Art->ZombieStepSounds.Num() > 0 ? Art->ZombieStepSounds : Art->FootstepSounds;
+			const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+			const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+			if (Steps.Num() > 0 && Pawn && FVector::DistSquared(Pawn->GetActorLocation(), GetActorLocation()) < FMath::Square(1600.f) && GSteps.Take(Now, 6, 0.25f))
+			{
+				const bool bHeavy = IsBoss() || Type == EDHZombieType::Brute || Size > 1.3f;
+				const float Volume = bHeavy ? 0.7f : Speed > 300.f ? 0.45f : 0.25f;
+				const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+				DHAssets::PlaySound3D(this, DHAssets::LoadRandom(Steps), Feet, bHeavy ? 2000.f : 1500.f, Volume, bHeavy ? FMath::FRandRange(0.65f, 0.75f) : FMath::FRandRange(0.88f, 1.02f));
+			}
+		}
+	}
+	else
+	{
+		StrideLeft = FMath::Min(StrideLeft, 40.f);
+	}
 }
 
 void ADHZombie::MulticastFlinch_Implementation()
@@ -1045,15 +1155,15 @@ void ADHZombie::MulticastScream_Implementation()
 			PlayAnimMontage(Montage, Scream ? 1.f : 0.5f);
 		}
 	}
-	// a long, loud growl that carries far
-	const TArray<TSoftObjectPtr<USoundBase>>& Growls = Art->ZombieGrowls;
-	if (Growls.Num() > 0)
+	// a long, loud call that carries far: the Screamer's scream, the Behemoth's roar, the Matriarch's shriek
+	// (a pitched growl if those are not set up)
+	const TArray<TSoftObjectPtr<USoundBase>>& Own = Type == EDHZombieType::Boss ? Art->BossRoars : Type == EDHZombieType::Matriarch ? Art->MatriarchShrieks : Art->ZombieScreams;
+	const bool bOwn = Own.Num() > 0;
+	if (USoundBase* Sound = DHAssets::LoadRandom(bOwn ? Own : Art->ZombieGrowls))
 	{
-		if (USoundBase* Sound = DHAssets::Load(Growls[FMath::RandRange(0, Growls.Num() - 1)]))
-		{
-			UGameplayStatics::PlaySoundAtLocation(this, Sound, GetActorLocation(), 1.f, IsBoss() ? 0.55f : 1.6f);
-		}
+		DHAssets::PlaySound3D(this, Sound, GetActorLocation(), IsBoss() ? 12000.f : 9000.f, 1.f, bOwn ? FMath::FRandRange(0.95f, 1.05f) : IsBoss() ? 0.55f : 1.6f);
 	}
+	NextGrowlTime = FMath::Max(NextGrowlTime, GetWorld()->GetTimeSeconds() + 3.f);
 	// the local player sees a warning
 	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
 	{
@@ -1104,6 +1214,13 @@ float ADHZombie::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 	}
 	const float Applied = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 	Health -= Applied;
+	// a cry now and then (not one for every pellet of a shotgun blast)
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (Health > 0.f && Applied >= 4.f && Now >= NextPainTime)
+	{
+		NextPainTime = Now + FMath::FRandRange(0.7f, 1.2f);
+		MulticastPain();
+	}
 	bLastHitHead = bHead;
 	bLastHitMelee = DamageEvent.DamageTypeClass == UDHMeleeDamage::StaticClass();
 	bLastHitBlast = bBlast;
@@ -1360,6 +1477,20 @@ void ADHZombie::OnRep_Dead()
 		return;
 	}
 	DHFX::Corpse(GetMesh(), IsBoss() ? 150.f : 75.f);
+	// the last breath (not from a bloater that bursts, not without a head, not for a body that was already lying here)
+	if (GetNetMode() != NM_DedicatedServer && Type != EDHZombieType::Bloater && HasLimb(EDHLimb::Head) && GetGameTimeSinceCreation() > 0.5f)
+	{
+		const UDHAssetSettings* Art = UDHAssetSettings::Get();
+		const TArray<TSoftObjectPtr<USoundBase>>& BossCry = Type == EDHZombieType::Boss ? Art->BossRoars : Art->MatriarchShrieks;
+		if (IsBoss() && BossCry.Num() > 0)
+		{
+			PlayVoice(BossCry, 9000.f, 1.f, 20, FMath::FRandRange(0.8f, 0.85f));
+		}
+		else
+		{
+			PlayVoice(Art->ZombieDeathSounds, 2500.f, 0.9f, 14);
+		}
+	}
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	GetCharacterMovement()->DisableMovement();
 	if (BurnFX)

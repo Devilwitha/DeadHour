@@ -746,4 +746,35 @@ for src in ["AmbientLooping/Wind_Breeze05", "AmbientLooping/WindExterior02"] +  
 if ambience_copied:
     log("copied ambience: " + ", ".join(ambience_copied))
 
+# 14) Voices: none of the packs has any (infected, bosses, the survivor) or a horde siren, so Scripts/GenerateSounds.py
+#     synthesizes them into Saved/GeneratedAudio (run it with a normal Python that has numpy). They are imported into
+#     /Game/DeadHour/Audio/Generated; a WAV newer than its asset is imported again.
+import os
+GEN_DIR = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()), "GeneratedAudio")
+GEN = "/Game/DeadHour/Audio/Generated"
+gen_content = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "DeadHour", "Audio", "Generated")
+if os.path.isdir(GEN_DIR):
+    tasks = []
+    for f in sorted(os.listdir(GEN_DIR)):
+        if not f.lower().endswith(".wav"):
+            continue
+        name = f[:-4]
+        asset_file = os.path.join(gen_content, name + ".uasset")
+        wav = os.path.join(GEN_DIR, f)
+        if os.path.exists(asset_file) and os.path.getmtime(asset_file) >= os.path.getmtime(wav):
+            continue
+        task = unreal.AssetImportTask()
+        task.set_editor_property("filename", wav)
+        task.set_editor_property("destination_path", GEN)
+        task.set_editor_property("destination_name", name)
+        task.set_editor_property("replace_existing", True)
+        task.set_editor_property("automated", True)
+        task.set_editor_property("save", True)
+        tasks.append(task)
+    if tasks:
+        unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
+        log("imported %d generated sounds into %s" % (len(tasks), GEN))
+else:
+    log("no generated sounds: run Scripts/GenerateSounds.py first")
+
 log("done")

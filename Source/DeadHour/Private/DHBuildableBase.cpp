@@ -686,7 +686,8 @@ void ADHBuildable::Use(ADHCharacter* User)
 			Inv->Add(EDHItem::Water, Water);
 			OnRep_Crops();
 			BaseTell(User, Water > 0 ? FString::Printf(TEXT("Harvested: +%d food, +%d water and seeds"), Food, Water) : FString::Printf(TEXT("Harvested: +%d food and seeds"), Food));
-			DHAssets::PlaySound3D(this, DHAssets::Load(UDHAssetSettings::Get()->PickupSound), GetActorLocation(), 1200.f, 0.6f);
+			const UDHAssetSettings* Art = UDHAssetSettings::Get();
+			DHAssets::PlaySound3D(this, DHAssets::Load(Art->HarvestSound.IsNull() ? Art->PickupSound : Art->HarvestSound), GetActorLocation(), 1200.f, 0.7f);
 			return;
 		}
 		// 2) plant the empty slots with the seeds you have most of

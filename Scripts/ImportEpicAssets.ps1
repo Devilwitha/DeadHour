@@ -35,6 +35,11 @@ if ($Fps) { Copy-Pack (Join-Path $Fps.FullName "data\Content\FPS") "FPS" "FPS Mu
 else      { Copy-Pack (Join-Path $env:USERPROFILE "Documents\Unreal Projects\FPSMultiplayerTemplate6\Content\FPS") "FPS" "FPS Multiplayer Template 6" }
 Copy-Pack (Join-Path $VaultDir "FPSWeaponPackVol2\data\Content\FPSWeaponPackVol2") "FPSWeaponPackVol2" "FPS Weapon Pack Vol 2"
 
+# Zombie and survivor voices: synthesized with a normal Python that has numpy (SetupAssets.py imports them)
+$Py = Get-Command python -ErrorAction SilentlyContinue
+if ($Py) { & $Py.Source -I (Join-Path $PSScriptRoot "GenerateSounds.py") | Select-Object -Last 1 }
+else     { Write-Warning "No python found: run Scripts/GenerateSounds.py (needs numpy), then Scripts/SetupAssets.py again" }
+
 # Montage, material usage flags, ...
 $Cmd = Join-Path $EngineDir "Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
 $UProject = Join-Path $Project "DeadHour.uproject"

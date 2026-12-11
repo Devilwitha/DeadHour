@@ -19,6 +19,13 @@ class ADHBuildable;
 class ADHPlayerState;
 class UDHFPAnimInstance;
 class UNiagaraSystem;
+class USoundBase;
+
+/** Small sounds everyone near a survivor hears (ADHCharacter::MulticastFoley). */
+namespace DHFoley
+{
+	enum : uint8 { Eat, Drink, Medical, Drop, Attach, Detach };
+}
 
 /**
  * First person survivor.
@@ -36,6 +43,7 @@ public:
 
 	virtual void PostInitializeComponents() override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void Landed(const FHitResult& Hit) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
@@ -341,6 +349,8 @@ protected:
 	UFUNCTION(Server, Reliable) void ServerDropItem(EDHItem Item);
 	UFUNCTION(Server, Reliable) void ServerInstallMod(uint8 WeaponSlot, EDHModSlot Slot, uint8 Value);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastCraftFX();
+	/** One of DHFoley: eating, drinking, a bandage, dropping a bag, an attachment going on or off. */
+	UFUNCTION(NetMulticast, Unreliable) void MulticastFoley(uint8 Kind);
 	UFUNCTION(Server, Reliable) void ServerThrowGrenade(FVector_NetQuantize Start, FVector_NetQuantizeNormal Dir, EDHItem Item);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastMeleeHit(FVector_NetQuantize At, FVector_NetQuantizeNormal Dir, bool bFlesh);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastThrowFX();
@@ -385,6 +395,13 @@ private:
 	float BobTime = 0.f;
 	/** Distance walked since the last footstep sound. */
 	float StrideLeft = 0.f;
+	/** Local: heartbeat at low health, panting when out of breath. */
+	float NextHeartbeatTime = 0.f;
+	float NextBreathTime = 0.f;
+	int32 BreathIndex = 0;
+	void TickBodySounds(float Now);
+	/** Local, not in the world: the click of an empty gun, drawing a weapon, raising the sights. */
+	void PlayLocal(const TSoftObjectPtr<USoundBase>& Sound, float Volume) const;
 	/** The body plays the bandit's rifle animations (UDHNPCAnimInstance), see bPlayerRifleAnims. */
 	bool bRifleBody = false;
 	bool bBodyReloading = false;

@@ -412,6 +412,12 @@ void ADHPlayerController::ClientDamaged_Implementation(float Amount, FVector_Net
 	{
 		Char->Rumble(0.3f + DamageFlashAmount * 0.6f, 0.2f);
 	}
+	// a grunt, louder for a hard hit (not one for every pellet or every lick of fire)
+	if (Amount >= 3.f && DamageFlashTime >= NextHurtSoundTime)
+	{
+		NextHurtSoundTime = DamageFlashTime + FMath::FRandRange(0.5f, 0.9f);
+		DHAssets::PlaySound2D(this, DHAssets::LoadRandom(UDHAssetSettings::Get()->PlayerHurtSounds), FMath::Clamp(0.5f + Amount / 60.f, 0.5f, 1.f), FMath::FRandRange(0.95f, 1.05f));
+	}
 }
 
 // ============================================================================

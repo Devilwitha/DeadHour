@@ -113,6 +113,7 @@ public:
 	bool bHitHead = false;
 	float DamageFlashTime = -10.f;
 	float DamageFlashAmount = 0.f;
+	float NextHurtSoundTime = 0.f;
 	/** Last hit with a direction: the HUD points at it for a moment. */
 	FVector DamageFrom = FVector::ZeroVector;
 	float DamageFromTime = -10.f;

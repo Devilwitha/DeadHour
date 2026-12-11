@@ -668,6 +668,10 @@ void ADHCharacter::AimPressed()
 		return;
 	}
 	StopSprintInternal();
+	if (!bAiming)
+	{
+		PlayLocal(UDHAssetSettings::Get()->AimInSound, 0.35f);
+	}
 	bAiming = true;
 	UpdateMoveSpeed();
 	ServerSetAim(true);
@@ -678,6 +682,10 @@ void ADHCharacter::AimReleased()
 	if (bAimToggled)
 	{
 		return; // touch toggle keeps ADS
+	}
+	if (bAiming)
+	{
+		PlayLocal(UDHAssetSettings::Get()->AimOutSound, 0.3f);
 	}
 	bAiming = false;
 	UpdateMoveSpeed();
@@ -794,6 +802,7 @@ void ADHCharacter::Tick(float DeltaSeconds)
 		TickWeaponVisual(DeltaSeconds);
 		TickBuildGhost();
 		TickInteractTrace();
+		TickBodySounds(GetWorld()->GetTimeSeconds());
 		if (bEditorOpen && (GetActiveWeaponId() == EDHWeaponId::None || !ADHWorkbench::IsNearAny(GetWorld(), GetActorLocation())))
 		{
 			CloseWeaponEditor(); // walked away or lost the weapon
@@ -804,6 +813,44 @@ void ADHCharacter::Tick(float DeltaSeconds)
 			ViewPressTime = -1.f;
 			ReadyPressed();
 		}
+	}
+}
+
+void ADHCharacter::TickBodySounds(float Now)
+{
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	// the heart pounds when health runs low, faster and louder the closer you are to death
+	const float Pct = Survival->Health / FMath::Max(1.f, Survival->MaxHealthRep);
+	if (Pct < 0.3f && Now >= NextHeartbeatTime)
+	{
+		const float Danger = 1.f - Pct / 0.3f;
+		NextHeartbeatTime = Now + FMath::Lerp(1.1f, 0.6f, Danger);
+		DHAssets::PlaySound2D(this, DHAssets::Load(Art->HeartbeatSound), FMath::Lerp(0.45f, 0.9f, Danger), FMath::Lerp(1.f, 1.12f, Danger));
+	}
+	// panting when out of breath
+	if (Survival->Stamina < 25.f && Now >= NextBreathTime && Art->BreathSounds.Num() > 0)
+	{
+		NextBreathTime = Now + FMath::FRandRange(1.5f, 1.9f);
+		DHAssets::PlaySound2D(this, DHAssets::Load(Art->BreathSounds[BreathIndex++ % Art->BreathSounds.Num()]),
+			FMath::GetMappedRangeValueClamped(FVector2D(25.f, 0.f), FVector2D(0.3f, 0.6f), Survival->Stamina), FMath::FRandRange(0.96f, 1.04f));
+	}
+}
+
+void ADHCharacter::PlayLocal(const TSoftObjectPtr<USoundBase>& Sound, float Volume) const
+{
+	DHAssets::PlaySound2D(this, DHAssets::Load(Sound), Volume);
+}
+
+void ADHCharacter::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+	// feet hitting the ground after a jump or a fall, louder the harder you land
+	const float Fall = -GetCharacterMovement()->Velocity.Z;
+	if (GetNetMode() != NM_DedicatedServer && Fall > 300.f)
+	{
+		const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+		DHAssets::PlaySound3D(this, DHAssets::Load(UDHAssetSettings::Get()->LandSound), Feet, 1200.f,
+			FMath::GetMappedRangeValueClamped(FVector2D(300.f, 1200.f), FVector2D(0.3f, 1.f), Fall));
 	}
 }
 
@@ -884,6 +931,7 @@ void ADHCharacter::TickFire(float DeltaSeconds)
 			if (MagAmmo[ActiveSlot] <= 0)
 			{
 				ReleaseTrigger();
+				PlayLocal(UDHAssetSettings::Get()->DryFireSound, 0.7f); // click
 				ReloadPressed();
 			}
 			else if (Now - LastFireTime >= 60.f / W.RPM)
@@ -2052,6 +2100,7 @@ void ADHCharacter::SelectSlot(uint8 Slot)
 	PreviewMods = Mods[Slot];
 	LastFireTime = GetWorld()->GetTimeSeconds() - 60.f / CurrentWeapon().RPM + 0.35f; // swap delay
 	ApplyWeaponVisuals();
+	PlayLocal(UDHAssetSettings::Get()->EquipSound, 0.6f);
 	ServerSelectSlot(Slot);
 }
 
@@ -2232,6 +2281,7 @@ void ADHCharacter::ServerUseItem_Implementation(EDHItem Item)
 		Inventory->Add(Item, 1); // not usable, give it back
 		return;
 	}
+	MulticastFoley(Item == EDHItem::Water ? DHFoley::Drink : Item == EDHItem::Food || Item == EDHItem::RawMeat ? DHFoley::Eat : DHFoley::Medical);
 	if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
 	{
 		PC->ClientNotify(Msg, FLinearColor(0.6f, 1.f, 0.6f));
@@ -2991,6 +3041,7 @@ void ADHCharacter::ServerDropItem_Implementation(EDHItem Item)
 	{
 		ADHLootContainer::SpawnBag(GetWorld(), At, { FDHItemStack(Item, Count) });
 	}
+	MulticastFoley(DHFoley::Drop);
 	if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
 	{
 		PC->ClientNotify(FString::Printf(TEXT("Dropped %dx %s - it lies in a backpack at your feet"), Count, *DHData::ItemName(Item)), FLinearColor(0.85f, 0.85f, 0.85f));
@@ -3041,7 +3092,14 @@ void ADHCharacter::ServerInstallMod_Implementation(uint8 WeaponSlot, EDHModSlot 
 		MagAmmo[WeaponSlot] = Modded.MagSize;
 	}
 	ApplyWeaponVisuals();
-	MulticastCraftFX();
+	if (Slot == EDHModSlot::Tier || Slot == EDHModSlot::Skin)
+	{
+		MulticastCraftFX();
+	}
+	else
+	{
+		MulticastFoley(Value == 0 ? DHFoley::Detach : DHFoley::Attach);
+	}
 
 	const FString Weap = DHData::GetWeapon(Weapon).Name;
 	if (Slot == EDHModSlot::Tier)
@@ -3065,6 +3123,31 @@ void ADHCharacter::MulticastCraftFX_Implementation()
 		DHAssets::PlaySound3D(this, DHAssets::Load(UDHAssetSettings::Get()->CraftSound), GetActorLocation(), 1500.f);
 	}
 	if (IsLocallyControlled())
+	{
+		KickBack = 4.f; // small jolt of the held gun
+	}
+}
+
+void ADHCharacter::MulticastFoley_Implementation(uint8 Kind)
+{
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	const TSoftObjectPtr<USoundBase>* Sound = nullptr;
+	switch (Kind)
+	{
+	case DHFoley::Eat:     Sound = &Art->EatSound; break;
+	case DHFoley::Drink:   Sound = &Art->DrinkSound; break;
+	case DHFoley::Medical: Sound = &Art->MedicalSound; break;
+	case DHFoley::Drop:    Sound = &Art->DropSound; break;
+	case DHFoley::Attach:  Sound = Art->AttachSound.IsNull() ? &Art->CraftSound : &Art->AttachSound; break;
+	case DHFoley::Detach:  Sound = Art->DetachSound.IsNull() ? &Art->CraftSound : &Art->DetachSound; break;
+	default: return;
+	}
+	DHAssets::PlaySound3D(this, DHAssets::Load(*Sound), GetActorLocation(), 1200.f, 0.8f);
+	if ((Kind == DHFoley::Attach || Kind == DHFoley::Detach) && IsLocallyControlled())
 	{
 		KickBack = 4.f; // small jolt of the held gun
 	}

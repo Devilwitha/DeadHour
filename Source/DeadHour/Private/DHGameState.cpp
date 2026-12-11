@@ -55,10 +55,7 @@ void ADHGameState::MulticastHordeStart_Implementation()
 	{
 		return;
 	}
-	if (USoundBase* Sound = DHAssets::Load(UDHAssetSettings::Get()->HordeStartSound))
-	{
-		UGameplayStatics::PlaySound2D(this, Sound);
-	}
+	DHAssets::PlaySound2D(this, DHAssets::Load(UDHAssetSettings::Get()->HordeStartSound));
 }
 
 void ADHGameState::MulticastAnnounce_Implementation(const FString& Text, FLinearColor Color)
