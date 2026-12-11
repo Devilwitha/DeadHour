@@ -196,4 +196,37 @@ if not exists(FIRE) and exists(FIRE_TEX):
     unreal.EditorAssetLibrary.save_asset(FIRE)
     log("created " + FIRE)
 
+# 5) Survival Game Kit V2 guns (M4A4, M1982): copied into /Game/DeadHour/Weapons so only these two get cooked
+#    (the kit's skeletal folder holds 190 MB of other meshes), with the sockets the game uses. Mesh space as the
+#    other guns: Y down the barrel, Z up. The kit's fire animations (bolt, pump) are copied along.
+SGK = "/Game/SurvivalGameKitV2/"
+DHW = "/Game/DeadHour/Weapons/"
+for src, dst in [("Meshes/Skeletal/SK_M4A4", "SK_M4A4_DH"), ("Meshes/Skeletal/SK_M1982", "SK_M1982_DH"),
+                 ("Animations/Sequences/Rifle/A_Fire_M4A4", "A_Fire_M4A4_DH"), ("Animations/Sequences/Shotgun/A_Fire_M1982", "A_Fire_M1982_DH")]:
+    if exists(SGK + src) and not exists(DHW + dst):
+        unreal.EditorAssetLibrary.duplicate_asset(SGK + src, DHW + dst)
+        unreal.EditorAssetLibrary.save_asset(DHW + dst)
+        log("copied " + dst)
+SGK_SOCKETS = {
+    "SK_M4A4_DH": ("M4A1_Main_Dummy", [
+        ("aimSocket", (0, 4.0, 16.0), AIM), ("optic", (0, 12.05, 13.33), RAIL),
+        ("muzzle", (0, 53.2, 9.81), RAIL), ("muzzleFlash", (0, 54.2, 9.81), AIM),
+        ("bulletCaseSocket", (-2.33, 11.48, 10.64), SHELL), ("accessory", (-2.6, 32.0, 9.8), UNDER)]),
+    # the M1982's barrel runs 1.39 cm to the side of the mesh origin
+    "SK_M1982_DH": ("M1982_Main_Dummy", [
+        ("aimSocket", (1.39, 12.17, 14.0), AIM), ("optic", (1.39, 12.17, 12.07), RAIL),
+        ("muzzle", (1.39, 55.3, 10.2), RAIL), ("muzzleFlash", (1.39, 56.2, 10.2), AIM),
+        ("bulletCaseSocket", (-0.92, 16.58, 10.43), SHELL), ("accessory", (-1.0, 34.0, 8.5), UNDER)]),
+}
+for rel, (bone, sockets) in SGK_SOCKETS.items():
+    if not exists(DHW + rel):
+        continue
+    mesh = unreal.load_asset(DHW + rel)
+    changed = False
+    for name, loc, rot in sockets:
+        changed |= unreal.DHEditorLibrary.set_mesh_socket(mesh, name, bone, unreal.Vector(*loc), unreal.Rotator(pitch=rot[0], yaw=rot[1], roll=rot[2]))
+    if changed:
+        unreal.EditorAssetLibrary.save_loaded_asset(mesh, False)
+        log("sockets on " + rel)
+
 log("done")

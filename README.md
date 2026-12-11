@@ -56,11 +56,13 @@ Mit **N** (Gamepad: View halten) meldest du dich bereit. Sind alle Spieler berei
 | Ab Nacht | Waffen |
 |---|---|
 | 1 | SMG-11 ($450), MP7 ($650), M870 ($750) |
-| 2 | M45A1 ($550), SMG-90 ($1000), M4 Carbine ($1100) |
-| 3 | Shot-12 Slug ($1250), KA-5C ($1300), Shot-12 ($1400), M249 LMG ($1800) |
+| 2 | M45A1 ($550), M1982 ($950), SMG-90 ($1000), M4 Carbine ($1100) |
+| 3 | Shot-12 Slug ($1250), KA-5C ($1300), M4A4 ($1450), Shot-12 ($1400), M249 LMG ($1800) |
 | 4 | KA Val ($1500), R700 ($1600), Mk11 DMR ($1700), KA-5C GL ($2000) |
 
 Ab Nacht 2 verkauft der Händler außerdem **Claymores** (2 Stück für $300) und **Geschütztürme** ($1200), siehe unten.
+
+**M4A4 und M1982** (aus dem Survival Game Kit): Die M4A4 ist das genaueste 5,56-Gewehr (31 Schaden, 800 Schuss pro Minute, wenig Rückstoß) und kommt mit Red Dot. Die M1982 ist eine Pump-Schrotflinte mit Pistolengriff, 7 Patronen und engerer Streuung als die M870. Bei beiden bewegt sich beim Schuss der Verschluss bzw. der Vorderschaft. Die M4A4 liegt in Militärkisten, Waffenschränken und im Abwurf, die M1982 in Kofferräumen und Waffenschränken.
 
 **M249 LMG:** Ein leichtes MG mit 100 Schuss im Gurt, 750 Schuss pro Minute und 5,56-Munition. Es feuert stark und streut aus der Hüfte, dafür lädt es langsam nach (4,4 s). Es passt kein Schalldämpfer darauf. Manchmal liegt eins in Militärkisten oder im Versorgungsabwurf.
 
@@ -277,7 +279,7 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 
 | Token | Wirkung |
 |---|---|
-| `rifle` (Standard), `smg`, `shotgun`, `pistol`, `sniper`, `ak`, `val`, `p90`, `mac`, `shot12`, `lmg`, `gl`, `m45`, `dmr`, `slug` | Waffe (dazu 6 40-mm-Granaten) |
+| `rifle` (Standard), `smg`, `shotgun`, `pistol`, `sniper`, `ak`, `val`, `p90`, `mac`, `shot12`, `lmg`, `gl`, `m45`, `dmr`, `slug`, `m4a4`, `m1982` | Waffe (dazu 6 40-mm-Granaten) |
 | `reddot`, `prism`, `scope`, `supp`, `laser`, `tier1` bis `tier3` | Anbauteile und Upgrade-Stufe |
 | `ads`, `fire` | Zielt dauerhaft / schießt jede Sekunde |
 | `cash`, `levelup`, `perks`, `shop` | +$5000 / zwei Level / Perk-Auswahl öffnen / zum nächsten Händler und Shop öffnen |
@@ -398,6 +400,7 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Weapons | `Impact FX`, `Flesh Impact FX`, `Impact Sound` | Einschläge in Wände und in Körper |
 | UI | `Menu Music`, `Menu Click Sound` | Musik im Hauptmenü und Klick-Sound der Buttons |
 | Weapons | `Weapons` → Eintrag pro Waffe (Rifle, SMG, …) | Static oder Skeletal Mesh, Position in der Hand, `Muzzle Socket`, Schuss- und Nachlade-Sound |
+| Weapons | `Weapons` → `Gun Fire Anim` | Animation auf dem Skelett der Waffe bei jedem Schuss (Verschluss, Pumpe) |
 | Throwables | `Molotov Mesh`, `Flashbang Mesh`, `Smoke Grenade Mesh`, die drei Sounds, `Smoke FX` | Modelle der Wurfwaffen, Glas, Blitz und Zischen, Partikel der Rauchwolke |
 | Melee | `Melee Weapons` → Eintrag pro Waffe (Knife, FireAxe, …) | Static Mesh, `Grip Rotation` und `Grip Offset` an `First Person Weapon Bone`, `Scale` |
 | Melee | `Melee Swing Anim`, `Melee Idle Anim`, `Melee Swing Start` / `End`, `Melee Swing Sound`, `Melee Hit Sound` | Additiver Schlag über einer Grundpose, welcher Teil davon läuft, Schwung- und Treffer-Sound |
@@ -444,6 +447,7 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Container / Bauteile | LargeBox, Dumpster, Medkit, AmmoBox / Container (Metallwand), Jersey Barrier (Sandsäcke), Claymore | FPS Multiplayer Template 6 |
 | Geschützturm / Fässer | `SKM_MachineGun_03` auf einem Dreibein mit `SM_Ammo_Box`, `SM_ExplosiveBarrel`, Claymore-Sound | FPS Multiplayer Template 6 |
 | M249 LMG | MachineGun mit FPP-Set MG | FPS Multiplayer Template 6 (`/Game/FPS/Animations/FPP/MG`) |
+| M4A4, M1982 | `SK_M4A4`, `SK_M1982` mit `A_Fire_M4A4` / `A_Fire_M1982` (Verschluss, Pumpe), Nachlade-Sound `SC_M1982Reload`, Arme mit den FPP-Sets AR und Shotgun | Survival Game Kit V2, von `Scripts/SetupAssets.py` nach `/Game/DeadHour/Weapons` kopiert (mit Sockets), damit nur diese zwei Waffen gekocht werden |
 | Anbauteile / Lackierungen | RedDot, PrismScope, SniperScope, Suppressor, Laser / MI_Skin_01–03 | FPS Multiplayer Template 6 |
 | Autowracks | `BP_BusinessSedan`, `BP_SUV`, `BP_BoxVan` (Karosserie, Räder, Scheiben) | Prop Vehicle Pack (`/Game/PropVehiclePack`) |
 | Basis-Bauteile | Wände, Tür- und Fensterrahmen, Boden, Treppe, Türblatt, Lagerfeuer, Truhe, Bett, Laterne, Bau- und Feuer-Sounds | Survival Game Kit V2 |

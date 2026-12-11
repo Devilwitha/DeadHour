@@ -27,6 +27,8 @@ namespace DHData
 		{ EDHWeaponId::M45,     TEXT("M45A1"),   EDHItem::AmmoPistol, 44.f, 2.6f, 380.f, false, 7, 1.5f,  1, 1.6f, 0.22f, 1.40f, 0.30f, 7000.f,  72.f, 0.12f, 2600.f, FLinearColor(0.18f, 0.17f, 0.15f) },
 		{ EDHWeaponId::DMR,     TEXT("Mk11 DMR"), EDHItem::AmmoSniper, 58.f, 2.3f, 300.f, false, 15, 2.5f, 1, 3.6f, 0.06f, 1.80f, 0.35f, 35000.f, 50.f, 0.26f, 6500.f, FLinearColor(0.16f, 0.17f, 0.12f), 1 },
 		{ EDHWeaponId::Slug,    TEXT("Shot-12 Slug"), EDHItem::AmmoShotgun, 105.f, 1.8f, 190.f, false, 8, 2.8f, 1, 2.6f, 0.30f, 3.00f, 0.70f, 12000.f, 68.f, 0.22f, 6000.f, FLinearColor(0.12f, 0.11f, 0.10f), 3 },
+		{ EDHWeaponId::M4A4,    TEXT("M4A4"),    EDHItem::AmmoRifle,  31.f, 2.1f, 800.f, true, 30, 2.0f,  1, 2.8f, 0.15f, 0.48f, 0.26f, 27000.f, 60.f, 0.21f, 5000.f, FLinearColor(0.11f, 0.10f, 0.08f) },
+		{ EDHWeaponId::M1982,   TEXT("M1982"),   EDHItem::AmmoShotgun,17.f, 1.5f, 70.f, false,  7, 3.2f,  8, 4.2f, 2.6f, 2.6f, 0.60f, 4200.f,  74.f, 0.22f, 6000.f, FLinearColor(0.20f, 0.14f, 0.08f) },
 	};
 	static_assert(UE_ARRAY_COUNT(GWeapons) == (int32)EDHWeaponId::MAX, "Weapon table out of sync");
 
@@ -276,10 +278,12 @@ namespace DHData
 		{ TEXT("M45A1"),               550, EDHItem::None,          0, EDHWeaponId::M45,         false, 2 },
 		{ TEXT("MP7"),                 650, EDHItem::None,          0, EDHWeaponId::SMG,         false, 1 },
 		{ TEXT("M870 Shotgun"),        750, EDHItem::None,          0, EDHWeaponId::Shotgun,     false, 1 },
+		{ TEXT("M1982 Shotgun"),       950, EDHItem::None,          0, EDHWeaponId::M1982,       false, 2 },
 		{ TEXT("SMG-90"),             1000, EDHItem::None,          0, EDHWeaponId::P90,         false, 2 },
 		{ TEXT("M4 Carbine"),         1100, EDHItem::None,          0, EDHWeaponId::Rifle,       false, 2 },
 		{ TEXT("Shot-12 Slug"),       1250, EDHItem::None,          0, EDHWeaponId::Slug,        false, 3 },
 		{ TEXT("KA-5C"),              1300, EDHItem::None,          0, EDHWeaponId::AK,          false, 3 },
+		{ TEXT("M4A4"),               1450, EDHItem::None,          0, EDHWeaponId::M4A4,        false, 3 },
 		{ TEXT("Shot-12"),            1400, EDHItem::None,          0, EDHWeaponId::AutoShotgun, false, 3 },
 		{ TEXT("KA Val"),             1500, EDHItem::None,          0, EDHWeaponId::Val,         false, 4 },
 		{ TEXT("R700 Sniper"),        1600, EDHItem::None,          0, EDHWeaponId::Sniper,      false, 4 },
@@ -407,7 +411,7 @@ namespace DHData
 		{
 		case EDHMod::PrismScope:  return Weapon != EDHWeaponId::Pistol && Weapon != EDHWeaponId::Mac && Weapon != EDHWeaponId::M45;
 		case EDHMod::SniperScope: return Weapon == EDHWeaponId::Rifle || Weapon == EDHWeaponId::Sniper || Weapon == EDHWeaponId::AK || Weapon == EDHWeaponId::Val
-			|| Weapon == EDHWeaponId::GL || Weapon == EDHWeaponId::DMR;
+			|| Weapon == EDHWeaponId::GL || Weapon == EDHWeaponId::DMR || Weapon == EDHWeaponId::M4A4;
 		case EDHMod::Suppressor:  return Weapon != EDHWeaponId::LMG;
 		default:                  return true;
 		}
@@ -556,6 +560,8 @@ namespace DHData
 		case EDHItem::FireAxe:       return TEXT("Fire Axe");
 		case EDHItem::Sledgehammer:  return TEXT("Sledgehammer");
 		case EDHItem::Pickaxe:       return TEXT("Pickaxe");
+		case EDHItem::WeaponM4A4:    return TEXT("M4A4");
+		case EDHItem::WeaponM1982:   return TEXT("M1982 Shotgun");
 		default:                     return TEXT("?");
 		}
 	}
@@ -664,6 +670,8 @@ namespace DHData
 		case EDHItem::WeaponM45:     return EDHWeaponId::M45;
 		case EDHItem::WeaponDMR:     return EDHWeaponId::DMR;
 		case EDHItem::WeaponSlug:    return EDHWeaponId::Slug;
+		case EDHItem::WeaponM4A4:    return EDHWeaponId::M4A4;
+		case EDHItem::WeaponM1982:   return EDHWeaponId::M1982;
 		default:                     return EDHWeaponId::None;
 		}
 	}
@@ -687,6 +695,8 @@ namespace DHData
 		case EDHWeaponId::M45:     return EDHItem::WeaponM45;
 		case EDHWeaponId::DMR:     return EDHItem::WeaponDMR;
 		case EDHWeaponId::Slug:    return EDHItem::WeaponSlug;
+		case EDHWeaponId::M4A4:    return EDHItem::WeaponM4A4;
+		case EDHWeaponId::M1982:   return EDHItem::WeaponM1982;
 		default:                   return EDHItem::None;
 		}
 	}

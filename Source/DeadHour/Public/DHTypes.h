@@ -78,6 +78,8 @@ enum class EDHItem : uint8
 	FireAxe,
 	Sledgehammer,
 	Pickaxe,
+	WeaponM4A4,
+	WeaponM1982,
 	MAX UMETA(Hidden)
 };
 
@@ -104,6 +106,10 @@ enum class EDHWeaponId : uint8
 	DMR,
 	/** Shot-12 firing slugs that punch through a line of infected. */
 	Slug,
+	/** Survival Game Kit M4A4: accurate 5.56 rifle that ships with a red dot. */
+	M4A4,
+	/** Survival Game Kit M1982: pump shotgun with a tight spread and 7 shells. */
+	M1982,
 	MAX UMETA(Hidden)
 };
 

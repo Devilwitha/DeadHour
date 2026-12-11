@@ -692,6 +692,8 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		else if (P == TEXT("m45")) Weapon = EDHWeaponId::M45;
 		else if (P == TEXT("dmr")) Weapon = EDHWeaponId::DMR;
 		else if (P == TEXT("slug")) Weapon = EDHWeaponId::Slug;
+		else if (P == TEXT("m4a4")) Weapon = EDHWeaponId::M4A4;
+		else if (P == TEXT("m1982")) Weapon = EDHWeaponId::M1982;
 		else if (P.StartsWith(TEXT("day")))
 		{
 			if (ADHGameState* TestGS = GetWorld()->GetGameState<ADHGameState>())

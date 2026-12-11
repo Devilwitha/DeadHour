@@ -68,6 +68,10 @@ namespace
 		{
 			M.Optic = EDHMod::PrismScope;
 		}
+		else if (Id == EDHWeaponId::M4A4)
+		{
+			M.Optic = EDHMod::RedDot;
+		}
 		return M;
 	}
 }
@@ -914,7 +918,7 @@ void ADHCharacter::FireOnce()
 	AddLook(Yaw, Pitch);
 	RecoilDebt = FMath::Min(RecoilDebt + Pitch * 0.5f, 12.f);
 	Bloom = FMath::Min(Bloom + (bAiming ? 0.12f : 0.55f), 4.f);
-	const bool bHeavy = W.Id == EDHWeaponId::Sniper || W.Id == EDHWeaponId::Shotgun || W.Id == EDHWeaponId::Slug || W.Id == EDHWeaponId::DMR;
+	const bool bHeavy = W.Id == EDHWeaponId::Sniper || W.Id == EDHWeaponId::Shotgun || W.Id == EDHWeaponId::Slug || W.Id == EDHWeaponId::DMR || W.Id == EDHWeaponId::M1982;
 	KickBack = FMath::Min(KickBack + (bHeavy ? 9.f : 3.5f), 12.f);
 	MuzzleFlashTimer = 0.04f;
 
@@ -1076,6 +1080,14 @@ void ADHCharacter::SpawnFireFX(bool bFirstPerson) const
 		if (Gun->DoesSocketExist(V->ShellSocket))
 		{
 			UNiagaraFunctionLibrary::SpawnSystemAttached(Shell, Gun, V->ShellSocket, FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::SnapToTarget, true);
+		}
+	}
+	// the gun's own moving parts: bolt, pump
+	if (USkeletalMeshComponent* Skel = Cast<USkeletalMeshComponent>(Gun))
+	{
+		if (UAnimSequence* Cycle = DHAssets::Load(V->GunFireAnim))
+		{
+			Skel->PlayAnimation(Cycle, false);
 		}
 	}
 }

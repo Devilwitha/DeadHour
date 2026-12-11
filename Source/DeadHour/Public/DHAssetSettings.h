@@ -52,6 +52,8 @@ struct FDHWeaponVisual
 	UPROPERTY(EditAnywhere, Category = "Weapon") FName MuzzleFlashSocket = TEXT("muzzleFlash");
 	UPROPERTY(EditAnywhere, Category = "Weapon") TSoftObjectPtr<UNiagaraSystem> ShellEjectFX;
 	UPROPERTY(EditAnywhere, Category = "Weapon") FName ShellSocket = TEXT("bulletCaseSocket");
+	/** Played on the gun's own skeleton with every shot (bolt or pump moving), skeletal guns only. */
+	UPROPERTY(EditAnywhere, Category = "Weapon") TSoftObjectPtr<UAnimSequence> GunFireAnim;
 };
 
 /** Model of a melee weapon and how the first person arms hold it. */
