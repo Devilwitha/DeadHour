@@ -7,8 +7,16 @@
 
 class UStaticMeshComponent;
 class UPointLightComponent;
+class USkeletalMeshComponent;
+class UMaterialInterface;
 class ADHCharacter;
 class ADHBuildable;
+
+/** Body parts of the gore zombie, in the order of UDHAssetSettings::GoreZombieLimbs. Cutting one takes the parts below along. */
+enum class EDHLimb : uint8
+{
+	Head, ArmL, ForeArmL, HandL, ArmR, ForeArmR, HandR, LegL, KneeL, FootL, LegR, KneeR, FootR, Num
+};
 
 /**
  * Infected. Lightweight steering AI (no navmesh needed) so hundreds can run at once:
@@ -42,6 +50,10 @@ public:
 	UPROPERTY(VisibleAnywhere) UPointLightComponent* Glow;
 
 	UPROPERTY(ReplicatedUsing = OnRep_Type) EDHZombieType Type = EDHZombieType::Shambler;
+	/** Gore zombie: limbs shot off, one bit per EDHLimb. Declared before bDead so clients cut before the ragdoll starts. */
+	UPROPERTY(ReplicatedUsing = OnRep_Severed) uint16 Severed = 0;
+	/** Where the last cut piece flies (cm/s). */
+	UPROPERTY(Replicated) FVector_NetQuantize10 SeverPush = FVector::ZeroVector;
 	UPROPERTY(ReplicatedUsing = OnRep_Dead) bool bDead = false;
 	/** Bloater about to blow. */
 	UPROPERTY(Replicated) bool bFuseLit = false;
@@ -57,6 +69,11 @@ public:
 
 	bool IsHorde() const { return bHorde; }
 	bool IsBoss() const { return Type == EDHZombieType::Boss || Type == EDHZombieType::Matriarch; }
+	/** Server: cut a limb and everything below it off; Push throws the piece. No-op without the gore model. */
+	void Sever(EDHLimb Limb, const FVector& Push);
+	bool IsGore() const { return bGore; }
+	bool HasLimb(EDHLimb Limb) const { return (Severed & (1 << (int32)Limb)) == 0; }
+
 	/** Server: Blood Moon makes them faster. */
 	void BoostSpeed(float Scale) { MoveSpeed *= Scale; }
 	float GetHealthPct() const { return MaxHealth > 0.f ? FMath::Clamp(Health / MaxHealth, 0.f, 1.f) : 0.f; }
@@ -67,7 +84,29 @@ public:
 protected:
 	UFUNCTION() void OnRep_Type();
 	UFUNCTION() void OnRep_Dead();
+	UFUNCTION() void OnRep_Severed(uint16 OldSevered);
 	void ApplyVisuals();
+
+	// ---------- gore zombie ----------
+	/** Whole body (one mesh) until the first cut, then the torso plus one follower per part. */
+	bool bGore = false;
+	UPROPERTY(Transient) TArray<USkeletalMeshComponent*> PartComps;
+	UPROPERTY(Transient) USkeletalMeshComponent* Shirt = nullptr;
+	UPROPERTY(Transient) UMaterialInterface* SkinMat = nullptr;
+	UPROPERTY(Transient) UMaterialInterface* ClothesMat = nullptr;
+	/** Bits already cut on this machine (visuals). */
+	uint16 ShownSevered = 0;
+	/** Damage each limb has taken (server). */
+	float LimbDamage[(int32)EDHLimb::Num] = {};
+	void ApplyGoreVisuals();
+	void ApplyGoreMaterials(USkeletalMeshComponent* C) const;
+	void FitGoreHitboxes();
+	void BuildParts();
+	void ShowSevered();
+	/** Server: the limb a shot along Dir that touched At went through, Num for the torso. */
+	EDHLimb LimbAlongShot(const FVector& At, const FVector& Dir) const;
+	/** Server: cuts, maiming and gibbing after a hit. */
+	void HandleLimbHit(EDHLimb Limb, float Applied, const FVector& Dir, bool bBlast, const AActor* Causer, bool bKilled);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastAttackFX();
 	UFUNCTION(NetMulticast, Unreliable) void MulticastScream();
 	bool bHasCustomMesh = false;

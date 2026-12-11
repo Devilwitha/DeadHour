@@ -8,7 +8,7 @@ public class DeadHour : ModuleRules
 		PublicIncludePaths.Add(ModuleDirectory + "/Public");
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
-			"Core", "CoreUObject", "Engine", "InputCore", "AIModule", "DeveloperSettings", "Niagara", "Slate", "SlateCore", "ApplicationCore"
+			"Core", "CoreUObject", "Engine", "InputCore", "AIModule", "DeveloperSettings", "Niagara", "Slate", "SlateCore", "ApplicationCore", "PhysicsCore"
 		});
 	}
 }

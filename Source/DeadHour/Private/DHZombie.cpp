@@ -5,6 +5,7 @@
 #include "DHDamageTypes.h"
 #include "DHExplosion.h"
 #include "DHGameMode.h"
+#include "DHGib.h"
 #include "DHGameState.h"
 #include "DHHordeDirector.h"
 #include "DHInventoryComponent.h"
@@ -19,6 +20,9 @@
 #include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
+#include "PhysicsEngine/PhysicsAsset.h"
 #include "Sound/SoundBase.h"
 
 #include "AIController.h"
@@ -31,6 +35,64 @@
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
+
+namespace
+{
+	// gore zombie: where each EDHLimb starts, where its piece ends, how thick it is (model units)
+	struct FDHLimbInfo { const TCHAR* Bone; const TCHAR* Tip; float Radius; };
+	const FDHLimbInfo GLimbs[(int32)EDHLimb::Num] =
+	{
+		{ TEXT("head"),       nullptr,             12.f },
+		{ TEXT("upperarm_l"), TEXT("middle_02_l"), 9.f },
+		{ TEXT("lowerarm_l"), TEXT("middle_02_l"), 8.f },
+		{ TEXT("hand_l"),     TEXT("middle_02_l"), 6.f },
+		{ TEXT("upperarm_r"), TEXT("middle_02_r"), 9.f },
+		{ TEXT("lowerarm_r"), TEXT("middle_02_r"), 8.f },
+		{ TEXT("hand_r"),     TEXT("middle_02_r"), 6.f },
+		{ TEXT("thigh_l"),    TEXT("ball_l"),      12.f },
+		{ TEXT("calf_l"),     TEXT("ball_l"),      9.f },
+		{ TEXT("foot_l"),     TEXT("ball_l"),      7.f },
+		{ TEXT("thigh_r"),    TEXT("ball_r"),      12.f },
+		{ TEXT("calf_r"),     TEXT("ball_r"),      9.f },
+		{ TEXT("foot_r"),     TEXT("ball_r"),      7.f },
+	};
+
+	uint16 LimbBit(int32 Limb) { return (uint16)(1 << Limb); }
+
+	/** The limb and every part below it: upper arm -> forearm -> hand, thigh -> shin -> foot. */
+	uint16 LimbAndBelow(int32 Limb)
+	{
+		if (Limb <= 0)
+		{
+			return LimbBit(0);
+		}
+		const int32 Last = ((Limb - 1) / 3) * 3 + 3;
+		uint16 Bits = 0;
+		for (int32 i = Limb; i <= Last; ++i)
+		{
+			Bits |= LimbBit(i);
+		}
+		return Bits;
+	}
+
+	/** Cut bits whose parent part is still on (the top of each cut). */
+	bool IsTopOfCut(uint16 Bits, int32 Limb)
+	{
+		return Limb == 0 || (Limb - 1) % 3 == 0 || (Bits & LimbBit(Limb - 1)) == 0;
+	}
+
+	/** Bone's component space transform in the reference pose. */
+	FTransform RefPose(const FReferenceSkeleton& Ref, int32 Index)
+	{
+		FTransform T = FTransform::Identity;
+		while (Index != INDEX_NONE)
+		{
+			T = T * Ref.GetRefBonePose()[Index];
+			Index = Ref.GetParentIndex(Index);
+		}
+		return T;
+	}
+}
 
 ADHZombie::ADHZombie()
 {
@@ -85,12 +147,16 @@ ADHZombie::ADHZombie()
 	GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	// hundreds of zombies: only animate what someone can see
 	GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	// far away ones animate at a lower rate
+	GetMesh()->bEnableUpdateRateOptimizations = true;
 }
 
 void ADHZombie::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ADHZombie, Type);
+	DOREPLIFETIME(ADHZombie, Severed);
+	DOREPLIFETIME(ADHZombie, SeverPush);
 	DOREPLIFETIME(ADHZombie, bDead);
 	DOREPLIFETIME(ADHZombie, MeshIndex);
 	DOREPLIFETIME(ADHZombie, bFuseLit);
@@ -123,7 +189,8 @@ void ADHZombie::Init(EDHZombieType InType, bool bInHorde, int32 Night)
 {
 	Type = InType;
 	bHorde = bInHorde;
-	const int32 NumMeshes = UDHAssetSettings::Get()->ZombieMeshes.Num();
+	// the gore zombie reads its skin, clothes and shirt from the bits of MeshIndex
+	const int32 NumMeshes = UDHAssetSettings::Get()->GoreZombieMesh.IsNull() ? UDHAssetSettings::Get()->ZombieMeshes.Num() : 256;
 	MeshIndex = NumMeshes > 0 ? FMath::RandRange(0, NumMeshes - 1) : -1;
 	const FDHZombieDef& Def = DHData::GetZombie(Type);
 	const float NightScale = FMath::Max(0, Night - 1);
@@ -174,8 +241,9 @@ void ADHZombie::ApplyVisuals()
 	Glow->SetVisibility(GlowPower > 0.f);
 
 	const UDHAssetSettings* Art = UDHAssetSettings::Get();
-	USkeletalMesh* Model = Art->ZombieMeshes.IsValidIndex(MeshIndex) ? DHAssets::Load(Art->ZombieMeshes[MeshIndex]) : nullptr;
-	bHasCustomMesh = Model != nullptr;
+	ApplyGoreVisuals();
+	USkeletalMesh* Model = (!bGore && Art->ZombieMeshes.IsValidIndex(MeshIndex)) ? DHAssets::Load(Art->ZombieMeshes[MeshIndex]) : nullptr;
+	bHasCustomMesh = bGore || Model != nullptr;
 
 	// riot vest / swollen belly
 	const bool bExtra = Type == EDHZombieType::Armored || Type == EDHZombieType::Bloater;
@@ -188,6 +256,14 @@ void ADHZombie::ApplyVisuals()
 		Extra->SetRelativeScale3D(bVest ? FVector(0.42f, 0.55f, 0.62f) : FVector(0.62f, 0.62f, 0.58f));
 	}
 
+	if (bGore)
+	{
+		BodyMesh->SetHiddenInGame(true);
+		HeadMesh->SetHiddenInGame(true);
+		ArmL->SetHiddenInGame(true);
+		ArmR->SetHiddenInGame(true);
+		return;
+	}
 	if (bHasCustomMesh)
 	{
 		if (GetMesh()->GetSkeletalMeshAsset() != Model)
@@ -265,6 +341,15 @@ void ADHZombie::Tick(float DeltaSeconds)
 		const float Pulse = 0.5f + 0.5f * FMath::Sin(Now * Rate);
 		Glow->SetIntensity((bFuseLit ? 9000.f : 1500.f) * (0.4f + 0.6f * Pulse));
 		Extra->SetRelativeScale3D(FVector(0.62f) * (1.f + (bFuseLit ? 0.12f : 0.04f) * Pulse));
+	}
+
+	// the gore zombie's run cycle is made for one speed and size: faster and bigger infected play it faster or slower
+	if (bGore && GetNetMode() != NM_DedicatedServer)
+	{
+		const float Top = FMath::Max(UDHAssetSettings::Get()->GoreZombieAnimSpeed, 50.f);
+		const float Size = FMath::Max(GetMesh()->GetComponentScale().X, 0.1f);
+		const float Speed = GetVelocity().Size2D();
+		GetMesh()->GlobalAnimRateScale = FMath::Clamp((Speed > Top ? Speed / Top : 1.f) / Size, 0.4f, 2.4f);
 	}
 
 	// cheap procedural "animation" for the placeholder shapes: arm swing + body sway
@@ -778,7 +863,7 @@ void ADHZombie::MulticastAttackFX_Implementation()
 	const UDHAssetSettings* Art = UDHAssetSettings::Get();
 	if (bHasCustomMesh)
 	{
-		if (UAnimMontage* Montage = DHAssets::Load(Art->ZombieAttackMontage))
+		if (UAnimMontage* Montage = DHAssets::Load(bGore ? Art->GoreZombieAttackMontage : Art->ZombieAttackMontage))
 		{
 			PlayAnimMontage(Montage, IsBoss() ? 0.7f : 1.f);
 		}
@@ -795,9 +880,10 @@ void ADHZombie::MulticastScream_Implementation()
 	const UDHAssetSettings* Art = UDHAssetSettings::Get();
 	if (bHasCustomMesh)
 	{
-		if (UAnimMontage* Montage = DHAssets::Load(Art->ZombieAttackMontage))
+		UAnimMontage* Scream = bGore ? DHAssets::Load(Art->GoreZombieScreamMontage) : nullptr;
+		if (UAnimMontage* Montage = Scream ? Scream : DHAssets::Load(bGore ? Art->GoreZombieAttackMontage : Art->ZombieAttackMontage))
 		{
-			PlayAnimMontage(Montage, 0.5f);
+			PlayAnimMontage(Montage, Scream ? 1.f : 0.5f);
 		}
 	}
 	// a long, loud growl that carries far
@@ -840,10 +926,17 @@ float ADHZombie::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 	}
 	// headshot? (point damage knows the hit component)
 	bool bHead = false;
+	EDHLimb Limb = EDHLimb::Num;
+	FVector ShotDir = FVector::ZeroVector;
 	if (DamageEvent.IsOfType(FPointDamageEvent::ClassID))
 	{
 		const FPointDamageEvent& Point = static_cast<const FPointDamageEvent&>(DamageEvent);
 		bHead = Point.HitInfo.GetComponent() && Point.HitInfo.GetComponent()->ComponentHasTag(TEXT("Head"));
+		ShotDir = Point.ShotDirection.GetSafeNormal();
+		if (bGore)
+		{
+			Limb = bHead ? EDHLimb::Head : LimbAlongShot(Point.HitInfo.ImpactPoint, ShotDir);
+		}
 	}
 	const bool bBlast = DamageEvent.DamageTypeClass == UDHBlastDamage::StaticClass() || Cast<ADHExplosion>(DamageCauser) != nullptr || Cast<ADHProjectile>(DamageCauser) != nullptr;
 	if (Type == EDHZombieType::Armored && !bHead && !bBlast)
@@ -876,6 +969,10 @@ float ADHZombie::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 		{
 			Target = Shooter;
 		}
+	}
+	if (bGore)
+	{
+		HandleLimbHit(Limb, Applied, ShotDir, bBlast, DamageCauser, Health <= 0.f);
 	}
 	if (Health <= 0.f)
 	{
@@ -1012,6 +1109,8 @@ void ADHZombie::OnRep_Dead()
 	GetCharacterMovement()->DisableMovement();
 	BodyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	HeadMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	ArmL->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	ArmR->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Glow->SetIntensity(0.f);
 	if (Type == EDHZombieType::Bloater)
 	{
@@ -1021,7 +1120,24 @@ void ADHZombie::OnRep_Dead()
 	{
 		GetMesh()->SetCollisionProfileName(TEXT("Ragdoll"));
 		GetMesh()->SetSimulatePhysics(true);
+		// some physics assets pin the pelvis (kinematic, for hit reactions): a corpse lets go of everything
+		for (FBodyInstance* Body : GetMesh()->Bodies)
+		{
+			if (Body && !Body->IsInstanceSimulatingPhysics())
+			{
+				Body->SetInstanceSimulatePhysics(true);
+			}
+		}
+		GetMesh()->SetAllBodiesPhysicsBlendWeight(1.f);
 		Extra->SetVisibility(false);
+		// limbs already shot off must not hold the body up
+		for (int32 i = 0; i < (int32)EDHLimb::Num; ++i)
+		{
+			if ((ShownSevered & LimbBit(i)) && IsTopOfCut(ShownSevered, i))
+			{
+				GetMesh()->TermBodiesBelow(GLimbs[i].Bone);
+			}
+		}
 		return;
 	}
 	// topple over
@@ -1030,4 +1146,385 @@ void ADHZombie::OnRep_Dead()
 	ArmL->SetRelativeLocation(FVector(40.f, -30.f, -80.f));
 	ArmR->SetRelativeLocation(FVector(40.f, 30.f, -80.f));
 	Extra->SetVisibility(false);
+}
+
+// ---------- gore zombie ----------
+
+void ADHZombie::ApplyGoreVisuals()
+{
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	USkeletalMesh* Whole = DHAssets::Load(Art->GoreZombieMesh);
+	bGore = Whole != nullptr;
+	if (!bGore)
+	{
+		return;
+	}
+	const int32 Seed = FMath::Max(MeshIndex, 0);
+	SkinMat = Art->GoreZombieSkins.Num() > 0 ? DHAssets::Load(Art->GoreZombieSkins[Seed % Art->GoreZombieSkins.Num()]) : nullptr;
+	ClothesMat = Art->GoreZombieClothes.Num() > 0 ? DHAssets::Load(Art->GoreZombieClothes[(Seed / 4) % Art->GoreZombieClothes.Num()]) : nullptr;
+
+	// still in one piece: the whole body
+	if (PartComps.Num() == 0 && GetMesh()->GetSkeletalMeshAsset() != Whole)
+	{
+		GetMesh()->SetSkeletalMeshAsset(Whole);
+		GetMesh()->SetRelativeTransform(Art->GoreZombieTransform);
+		if (UClass* Anim = DHAssets::LoadClass(Art->GoreZombieAnimClass))
+		{
+			GetMesh()->SetAnimInstanceClass(Anim);
+		}
+		FitGoreHitboxes();
+	}
+	ApplyGoreMaterials(GetMesh());
+	for (USkeletalMeshComponent* Part : PartComps)
+	{
+		if (Part)
+		{
+			ApplyGoreMaterials(Part);
+		}
+	}
+
+	// a shirt on about half of them (the vest and the belly stay bare)
+	const bool bShirt = !Art->GoreZombieShirt.IsNull() && (Seed / 16) % 2 == 0 && Type != EDHZombieType::Armored && Type != EDHZombieType::Bloater;
+	if (bShirt && !Shirt)
+	{
+		if (USkeletalMesh* ShirtMesh = DHAssets::Load(Art->GoreZombieShirt))
+		{
+			Shirt = NewObject<USkeletalMeshComponent>(this);
+			Shirt->SetupAttachment(GetMesh());
+			Shirt->SetSkeletalMeshAsset(ShirtMesh);
+			Shirt->SetLeaderPoseComponent(GetMesh());
+			Shirt->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Shirt->SetGenerateOverlapEvents(false);
+			Shirt->RegisterComponent();
+		}
+	}
+	if (Shirt)
+	{
+		Shirt->SetVisibility(bShirt);
+		ApplyGoreMaterials(Shirt);
+	}
+}
+
+void ADHZombie::ApplyGoreMaterials(USkeletalMeshComponent* C) const
+{
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	if (SkinMat && C->GetMaterialIndex(Art->GoreZombieSkinSlot) != INDEX_NONE)
+	{
+		C->SetMaterialByName(Art->GoreZombieSkinSlot, SkinMat);
+	}
+	if (ClothesMat && C->GetMaterialIndex(Art->GoreZombieClothesSlot) != INDEX_NONE)
+	{
+		C->SetMaterialByName(Art->GoreZombieClothesSlot, ClothesMat);
+	}
+}
+
+void ADHZombie::FitGoreHitboxes()
+{
+	const USkeletalMesh* Model = GetMesh()->GetSkeletalMeshAsset();
+	if (!Model)
+	{
+		return;
+	}
+	const FReferenceSkeleton& Ref = Model->GetRefSkeleton();
+	// a cylinder from Bone towards Tip (plus Extra), riding on Bone
+	auto Fit = [this, &Ref](UStaticMeshComponent* C, FName Bone, FName Tip, float Radius, float Extra)
+	{
+		const int32 B = Ref.FindBoneIndex(Bone);
+		const int32 T = Ref.FindBoneIndex(Tip);
+		if (B == INDEX_NONE || T == INDEX_NONE)
+		{
+			return;
+		}
+		const FVector P = RefPose(Ref, B).InverseTransformPosition(RefPose(Ref, T).GetLocation());
+		const FVector Dir = P.GetSafeNormal();
+		const float Len = P.Size() + Extra;
+		C->SetStaticMesh(DHAssets::Mesh(EDHShape::Cylinder));
+		DHAssets::MakeHitbox(C);
+		C->AttachToComponent(GetMesh(), FAttachmentTransformRules::KeepRelativeTransform, Bone);
+		C->SetRelativeLocationAndRotation(Dir * Len * 0.5f, FRotationMatrix::MakeFromZ(Dir).Rotator());
+		C->SetRelativeScale3D(FVector(Radius * 0.02f, Radius * 0.02f, Len * 0.01f));
+	};
+	// zombies reach out: the body cylinder misses their forearms and hands
+	Fit(ArmL, TEXT("lowerarm_l"), TEXT("hand_l"), 9.f, 16.f);
+	Fit(ArmR, TEXT("lowerarm_r"), TEXT("hand_r"), 9.f, 16.f);
+
+	// the head sphere follows the head bone, centred on the head part
+	const int32 H = Ref.FindBoneIndex(TEXT("head"));
+	if (H != INDEX_NONE)
+	{
+		const FTransform HeadPose = RefPose(Ref, H);
+		FVector Center(10.f, 0.f, 0.f);
+		float Radius = 14.f;
+		const UDHAssetSettings* Art = UDHAssetSettings::Get();
+		if (const USkeletalMesh* HeadPart = Art->GoreZombieLimbs.IsValidIndex((int32)EDHLimb::Head) ? DHAssets::Load(Art->GoreZombieLimbs[(int32)EDHLimb::Head]) : nullptr)
+		{
+			const FBoxSphereBounds Bounds = HeadPart->GetBounds();
+			Center = HeadPose.InverseTransformPosition(Bounds.Origin);
+			Radius = Bounds.BoxExtent.GetMax();
+		}
+		HeadMesh->AttachToComponent(GetMesh(), FAttachmentTransformRules::KeepRelativeTransform, TEXT("head"));
+		HeadMesh->SetRelativeLocationAndRotation(Center, FRotator::ZeroRotator);
+		HeadMesh->SetRelativeScale3D(FVector(Radius * 0.02f));
+	}
+}
+
+void ADHZombie::BuildParts()
+{
+	if (PartComps.Num() > 0)
+	{
+		return;
+	}
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	USkeletalMesh* Torso = DHAssets::Load(Art->GoreZombieTorso);
+	if (!Torso || Art->GoreZombieLimbs.Num() < (int32)EDHLimb::Num)
+	{
+		return;
+	}
+	// the torso takes over the animation; the ragdoll keeps the whole body's physics
+	UPhysicsAsset* WholeBody = GetMesh()->GetPhysicsAsset();
+	GetMesh()->SetSkeletalMeshAsset(Torso);
+	if (WholeBody)
+	{
+		GetMesh()->SetPhysicsAsset(WholeBody, true);
+	}
+	ApplyGoreMaterials(GetMesh());
+	PartComps.SetNum((int32)EDHLimb::Num);
+	for (int32 i = 0; i < (int32)EDHLimb::Num; ++i)
+	{
+		USkeletalMesh* PartMesh = DHAssets::Load(Art->GoreZombieLimbs[i]);
+		if (!PartMesh)
+		{
+			continue;
+		}
+		USkeletalMeshComponent* C = NewObject<USkeletalMeshComponent>(this);
+		C->SetupAttachment(GetMesh());
+		C->SetSkeletalMeshAsset(PartMesh);
+		C->SetLeaderPoseComponent(GetMesh());
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetGenerateOverlapEvents(false);
+		ApplyGoreMaterials(C);
+		C->RegisterComponent();
+		PartComps[i] = C;
+	}
+}
+
+EDHLimb ADHZombie::LimbAlongShot(const FVector& At, const FVector& Dir) const
+{
+	const USkeletalMeshComponent* M = GetMesh();
+	if (Dir.IsNearlyZero() || !M->GetSkeletalMeshAsset())
+	{
+		return EDHLimb::Num;
+	}
+	// every part the shot passes close enough to, the first one along the shot wins; the torso hides what is behind it
+	struct FSeg { EDHLimb Limb; const TCHAR* A; const TCHAR* B; float Radius; };
+	static const FSeg Segs[] =
+	{
+		{ EDHLimb::ArmL, TEXT("upperarm_l"), TEXT("lowerarm_l"), 9.f },  { EDHLimb::ForeArmL, TEXT("lowerarm_l"), TEXT("hand_l"), 8.f },
+		{ EDHLimb::HandL, TEXT("hand_l"), TEXT("middle_02_l"), 7.f },    { EDHLimb::ArmR, TEXT("upperarm_r"), TEXT("lowerarm_r"), 9.f },
+		{ EDHLimb::ForeArmR, TEXT("lowerarm_r"), TEXT("hand_r"), 8.f },  { EDHLimb::HandR, TEXT("hand_r"), TEXT("middle_02_r"), 7.f },
+		{ EDHLimb::LegL, TEXT("thigh_l"), TEXT("calf_l"), 11.f },        { EDHLimb::KneeL, TEXT("calf_l"), TEXT("foot_l"), 9.f },
+		{ EDHLimb::FootL, TEXT("foot_l"), TEXT("ball_l"), 8.f },         { EDHLimb::LegR, TEXT("thigh_r"), TEXT("calf_r"), 11.f },
+		{ EDHLimb::KneeR, TEXT("calf_r"), TEXT("foot_r"), 9.f },         { EDHLimb::FootR, TEXT("foot_r"), TEXT("ball_r"), 8.f },
+		{ EDHLimb::Num, TEXT("pelvis"), TEXT("neck_01"), 22.f },
+	};
+	const float Size = M->GetComponentScale().X;
+	const FVector RayA = At - Dir * 100.f * Size;
+	const FVector RayB = At + Dir * 150.f * Size;
+	EDHLimb Best = EDHLimb::Num;
+	float BestT = TNumericLimits<float>::Max();
+	for (const FSeg& S : Segs)
+	{
+		if (S.Limb != EDHLimb::Num && !HasLimb(S.Limb))
+		{
+			continue;
+		}
+		FVector OnRay, OnSeg;
+		FMath::SegmentDistToSegmentSafe(RayA, RayB, M->GetBoneLocation(S.A), M->GetBoneLocation(S.B), OnRay, OnSeg);
+		if (FVector::Dist(OnRay, OnSeg) > S.Radius * Size)
+		{
+			continue;
+		}
+		const float T = FVector::DotProduct(OnRay - RayA, Dir);
+		if (T < BestT)
+		{
+			BestT = T;
+			Best = S.Limb;
+		}
+	}
+	return Best;
+}
+
+void ADHZombie::HandleLimbHit(EDHLimb Limb, float Applied, const FVector& Dir, bool bBlast, const AActor* Causer, bool bKilled)
+{
+	FVector Push = (Dir.IsNearlyZero() ? -GetActorForwardVector() : Dir) * 380.f + FVector(0.f, 0.f, 260.f);
+	if (bBlast)
+	{
+		const FVector From = (Causer && Causer != this) ? Causer->GetActorLocation() : GetActorLocation() + FMath::VRand() * 100.f;
+		Push = (GetActorLocation() - From).GetSafeNormal2D() * 650.f + FVector(0.f, 0.f, 520.f);
+		if (bKilled)
+		{
+			// torn apart: a few pieces fly
+			static const EDHLimb Tearable[] = { EDHLimb::ArmL, EDHLimb::ForeArmL, EDHLimb::ArmR, EDHLimb::ForeArmR, EDHLimb::LegL, EDHLimb::KneeL, EDHLimb::LegR, EDHLimb::KneeR };
+			const int32 Count = FMath::RandRange(1, 3);
+			for (int32 i = 0; i < Count; ++i)
+			{
+				Sever(Tearable[FMath::RandRange(0, UE_ARRAY_COUNT(Tearable) - 1)], Push + FMath::VRand() * 260.f);
+			}
+			if (FMath::FRand() < 0.3f)
+			{
+				Sever(EDHLimb::Head, Push + FVector(0.f, 0.f, 300.f));
+			}
+		}
+		else if (Applied >= 0.3f * MaxHealth)
+		{
+			Sever(FMath::RandBool() ? EDHLimb::ForeArmL : EDHLimb::ForeArmR, Push);
+		}
+		return;
+	}
+	if (Limb == EDHLimb::Num)
+	{
+		return;
+	}
+	if (Limb == EDHLimb::Head)
+	{
+		// a heavy killing blow takes the head off
+		if (bKilled && (Applied >= 45.f || FMath::FRand() < 0.35f))
+		{
+			Sever(EDHLimb::Head, Push + FVector(0.f, 0.f, 200.f));
+		}
+		return;
+	}
+	LimbDamage[(int32)Limb] += Applied;
+	if (bKilled)
+	{
+		Sever(Limb, Push);
+		return;
+	}
+	// still standing: arms, hands and feet come off once they have taken enough, legs only with the killing blow
+	float Share = 0.f;
+	switch (Limb)
+	{
+	case EDHLimb::ArmL: case EDHLimb::ArmR:         Share = 0.6f; break;
+	case EDHLimb::ForeArmL: case EDHLimb::ForeArmR: Share = 0.4f; break;
+	case EDHLimb::HandL: case EDHLimb::HandR:       Share = 0.25f; break;
+	case EDHLimb::FootL: case EDHLimb::FootR:       Share = 0.35f; break;
+	default: return;
+	}
+	if (LimbDamage[(int32)Limb] >= Share * MaxHealth)
+	{
+		Sever(Limb, Push);
+	}
+}
+
+void ADHZombie::Sever(EDHLimb Limb, const FVector& Push)
+{
+	const int32 L = (int32)Limb;
+	if (!bGore || !HasAuthority() || L < 0 || L >= (int32)EDHLimb::Num || !HasLimb(Limb)
+		|| UDHAssetSettings::Get()->GoreZombieLimbs.Num() < (int32)EDHLimb::Num)
+	{
+		return;
+	}
+	const uint16 Old = Severed;
+	Severed |= LimbAndBelow(L);
+	UE_LOG(LogTemp, Verbose, TEXT("DHZombie %s: limb %d off (dead %d)"), *GetName(), L, bDead ? 1 : 0);
+	SeverPush = Push;
+	if (!bDead)
+	{
+		// maimed: an arm less hits softer, a foot less limps
+		const bool bLeft = Limb == EDHLimb::ArmL || Limb == EDHLimb::ForeArmL;
+		const bool bRight = Limb == EDHLimb::ArmR || Limb == EDHLimb::ForeArmR;
+		const uint16 SideArm = bLeft ? (LimbBit((int32)EDHLimb::ArmL) | LimbBit((int32)EDHLimb::ForeArmL)) : (LimbBit((int32)EDHLimb::ArmR) | LimbBit((int32)EDHLimb::ForeArmR));
+		if ((bLeft || bRight) && (Old & SideArm) == 0)
+		{
+			Damage *= 0.7f;
+		}
+		else if ((Limb == EDHLimb::HandL || Limb == EDHLimb::HandR) && (Old & LimbBit(L)) == 0)
+		{
+			Damage *= 0.9f;
+		}
+		if (Limb == EDHLimb::FootL || Limb == EDHLimb::FootR)
+		{
+			MoveSpeed *= 0.6f;
+		}
+	}
+	ShowSevered();
+	ForceNetUpdate();
+}
+
+void ADHZombie::OnRep_Severed(uint16 OldSevered)
+{
+	ShowSevered();
+}
+
+void ADHZombie::ShowSevered()
+{
+	const uint16 New = Severed & ~ShownSevered;
+	if (New == 0)
+	{
+		return;
+	}
+	// nothing left to shoot at where a part was
+	if (!HasLimb(EDHLimb::ForeArmL)) ArmL->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (!HasLimb(EDHLimb::ForeArmR)) ArmR->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (!HasLimb(EDHLimb::Head))     HeadMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	if (GetNetMode() != NM_DedicatedServer && Art->GoreZombieLimbs.Num() >= (int32)EDHLimb::Num)
+	{
+		TMap<FName, UMaterialInterface*> Mats;
+		Mats.Add(Art->GoreZombieSkinSlot, SkinMat);
+		Mats.Add(Art->GoreZombieClothesSlot, ClothesMat);
+		UNiagaraSystem* Blood = DHAssets::Load(Art->GoreFX);
+		if (!Blood)
+		{
+			Blood = DHAssets::Load(Art->FleshImpactFX);
+		}
+		const FVector Push = SeverPush.IsZero() ? FVector(0.f, 0.f, 300.f) : FVector(SeverPush);
+		// throw the pieces first, from the pose the body has right now; each cut flies as one piece
+		for (int32 i = 0; i < (int32)EDHLimb::Num; ++i)
+		{
+			if ((New & LimbBit(i)) == 0 || !IsTopOfCut(New, i))
+			{
+				continue;
+			}
+			TArray<USkeletalMesh*> Pieces;
+			const uint16 Chain = LimbAndBelow(i) & New;
+			for (int32 b = i; b < (int32)EDHLimb::Num; ++b)
+			{
+				if (Chain & LimbBit(b))
+				{
+					Pieces.Add(DHAssets::Load(Art->GoreZombieLimbs[b]));
+				}
+			}
+			ADHGib::Spawn(GetMesh(), Pieces, GLimbs[i].Bone, GLimbs[i].Tip ? FName(GLimbs[i].Tip) : NAME_None, GLimbs[i].Radius, Mats,
+				Push + FMath::VRand() * 120.f);
+			if (Blood)
+			{
+				UNiagaraFunctionLibrary::SpawnSystemAttached(Blood, GetMesh(), GLimbs[i].Bone, FVector::ZeroVector, FRotator::ZeroRotator,
+					FVector(1.6f), EAttachLocation::SnapToTarget, true, ENCPoolMethod::None);
+			}
+		}
+	}
+	ShownSevered = Severed;
+
+	// the whole body becomes torso + parts, minus what is gone
+	BuildParts();
+	for (int32 i = 0; i < PartComps.Num(); ++i)
+	{
+		if (PartComps[i])
+		{
+			PartComps[i]->SetVisibility(HasLimb((EDHLimb)i));
+		}
+	}
+	// already a ragdoll (the kill arrived first): drop the bodies of the new cuts
+	if (bDead && GetMesh()->IsSimulatingPhysics())
+	{
+		for (int32 i = 0; i < (int32)EDHLimb::Num; ++i)
+		{
+			if ((New & LimbBit(i)) && IsTopOfCut(Severed, i))
+			{
+				GetMesh()->TermBodiesBelow(GLimbs[i].Bone);
+			}
+		}
+	}
 }

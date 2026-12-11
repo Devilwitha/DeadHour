@@ -173,6 +173,32 @@ public:
 	/** Played for everyone when the midnight horde starts. */
 	UPROPERTY(Config, EditAnywhere, Category = "Zombies") TSoftObjectPtr<USoundBase> HordeStartSound;
 
+	// ---------- Gore zombie ----------
+	/** A zombie that comes apart. Worn whole (one mesh) until a limb is shot off, then rebuilt from the torso and the parts
+	 *  below so the cut piece can fly. When set, every infected wears it instead of Zombie Meshes. */
+	UPROPERTY(Config, EditAnywhere, Category = "Gore Zombie") TSoftObjectPtr<USkeletalMesh> GoreZombieMesh;
+	/** Worn over it by about half of them. */
+	UPROPERTY(Config, EditAnywhere, Category = "Gore Zombie") TSoftObjectPtr<USkeletalMesh> GoreZombieShirt;
+	UPROPERTY(Config, EditAnywhere, Category = "Gore Zombie") TSoftClassPtr<UAnimInstance> GoreZombieAnimClass;
+	/** Relative to the capsule (half height 90). */
+	UPROPERTY(Config, EditAnywhere, Category = "Gore Zombie") FTransform GoreZombieTransform = FTransform(FRotator(0.f, -90.f, 0.f), FVector(0.f, 0.f, -90.f), FVector(0.9f));
+	UPROPERTY(Config, EditAnywhere, Category = "Gore Zombie") TSoftObjectPtr<UAnimMontage> GoreZombieAttackMontage;
+	UPROPERTY(Config, EditAnywhere, Category = "Gore Zombie") TSoftObjectPtr<UAnimMontage> GoreZombieScreamMontage;
+	/** Top speed of the walk/run blend space (model units); faster or bigger infected play it faster or slower. */
+	UPROPERTY(Config, EditAnywhere, Category = "Gore Zombie") float GoreZombieAnimSpeed = 240.f;
+	/** One of each is picked per zombie, for the material slots named below. */
+	UPROPERTY(Config, EditAnywhere, Category = "Gore Zombie") TArray<TSoftObjectPtr<UMaterialInterface>> GoreZombieSkins;
+	UPROPERTY(Config, EditAnywhere, Category = "Gore Zombie") TArray<TSoftObjectPtr<UMaterialInterface>> GoreZombieClothes;
+	UPROPERTY(Config, EditAnywhere, Category = "Gore Zombie") FName GoreZombieSkinSlot;
+	UPROPERTY(Config, EditAnywhere, Category = "Gore Zombie") FName GoreZombieClothesSlot;
+	/** The torso the parts hang on; it carries the animation. */
+	UPROPERTY(Config, EditAnywhere, Category = "Gore Zombie") TSoftObjectPtr<USkeletalMesh> GoreZombieTorso;
+	/** The parts, all on the torso's skeleton, in this order: head; left upper arm, forearm, hand; right upper arm, forearm,
+	 *  hand; left thigh, shin, foot; right thigh, shin, foot. */
+	UPROPERTY(Config, EditAnywhere, Category = "Gore Zombie") TArray<TSoftObjectPtr<USkeletalMesh>> GoreZombieLimbs;
+	/** Blood where a limb comes off (empty: Flesh Impact FX). */
+	UPROPERTY(Config, EditAnywhere, Category = "Gore Zombie") TSoftObjectPtr<UNiagaraSystem> GoreFX;
+
 	// ---------- World ----------
 	/** Building models are fitted into the city lots (keep their proportions). */
 	UPROPERTY(Config, EditAnywhere, Category = "World") TArray<TSoftObjectPtr<UStaticMesh>> BuildingMeshes;

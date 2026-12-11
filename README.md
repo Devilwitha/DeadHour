@@ -110,6 +110,8 @@ Jeden Morgen bekommst du drei Aufträge, sie stehen links unter deinen Kills. Zu
 | Armored | 4 | Schutzausrüstung: nimmt nur 30 % Explosionsschaden. Ziel auf den Kopf |
 | Screamer | 5 | Kreischt, sobald er dich sieht. Das lockt die Horde an und macht Zombies in der Nähe rasend. Läuft vor dir weg |
 
+**Zerlegen:** Alle Zombies sind der Big Zombie (vier Hautfarben, vier Hosen, etwa jeder zweite mit Shirt, Größe je nach Art). Treffer zählen pro Körperteil. Hat ein Arm, eine Hand oder ein Fuß genug abbekommen, fliegt das Teil ab und alles darunter mit. Ohne Arm schlägt ein Zombie 30 % schwächer zu, ohne Fuß humpelt er langsamer. Der tödliche Treffer reißt das getroffene Teil ab, auch Bein oder Kopf (ein schwerer Kopftreffer köpft fast immer). Explosionen zerfetzen Zombies in mehrere Teile. Abgerissene Teile fliegen als Physik-Stücke davon, aus dem Stumpf spritzt Blut. Über Arme und Kopf liegen eigene Trefferzonen, die den Knochen folgen.
+
 Bosse kommen jede dritte Nacht mit der zweiten Hälfte der Horde, abwechselnd Behemoth und Matriarchin. Ab Nacht 9 kommen beide zusammen. Jede Nacht haben Zombies 12 % mehr Gesundheit und 6 % mehr Schaden. Tagsüber streifen pro Spieler 14 Zombies in Gruppen von ein bis drei durch die Stadt, jede Nacht einer mehr (bis +6). Die Horde beginnt in der ersten Nacht mit 60 Zombies und wächst jede Nacht um 40 (höchstens 600, davon bis zu 240 gleichzeitig). Tagsüber bemerkt dich ein Zombie erst, wenn er dich sieht oder du ihm sehr nahe kommst. Geduckt fällst du weniger auf. Schüsse locken Zombies aus der Umgebung an, ein Schalldämpfer verringert das.
 
 **Die Stadt:** Ein 7×7-Block-Raster, jeder Block ist ein eigenes Viertel. In der **Mitte liegt eine Militärbasis** mit Sandsackring, vier Baracken, einem dreistöckigen Wachturm mit Dach zum Schießen, Containern und den besten Waffen (M4, R700). Dort ist der PvP-Hotspot. Drumherum stehen die Hochhäuser der Innenstadt (3 bis 7 Etagen, Büros, Wohnungen, Läden, Praxen) mit einem Stadtpark. Weiter außen kommen:
@@ -208,6 +210,7 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 | `ads`, `fire` | Zielt dauerhaft / schießt jede Sekunde |
 | `cash`, `levelup`, `perks`, `shop` | +$5000 / zwei Level / Perk-Auswahl öffnen / zum nächsten Händler und Shop öffnen |
 | `zoo`, `live` | Jede Zombie-Art 10 m vor dir, eingefroren (mit `live` laufen sie los). `live` allein lässt die Zombies in Ruhe |
+| `gore`, `gorefly`, `dummies`, `near` | Sechs Zombies in einer Reihe: ganz, ohne Unterarm, ohne Arm, ohne Kopf, ohne Hand und Fuß, von einer Explosion zerfetzt. `gore` zerlegt sie nach 1 s, `gorefly` kurz vor dem Bild (Teile in der Luft), `dummies` lässt sie ganz (zum Beschießen mit `fire`). `near` stellt die Reihe näher |
 | `night`, `airdrop`, `nade`, `banner`, `gameover` | Sofort zur Horde / Abwurf vor dir / Granate werfen / Banner testen / Game-Over-Bildschirm |
 | `settings`, `scroll400` | Öffnet die Einstellungen, auf Wunsch um 400 Einheiten nach unten gescrollt |
 | `touchsim` | Simuliert Finger über den normalen Touch-Weg: wischt nach rechts, hält dann eine Sekunde FIRE und meldet Drehung und Schüsse |
@@ -300,7 +303,7 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
    ```powershell
    powershell -ExecutionPolicy Bypass -File Scripts\ImportEpicAssets.ps1
    ```
-   Das Skript kopiert Mannequin und Fahrzeuge aus den Engine-Templates, dazu die Fab-Packs aus dem Vault-Cache des Launchers. Danach führt es `Scripts/SetupAssets.py` aus, das die Zombie-Montage anlegt und die Material-Flags für instanzierte Gebäude setzt.
+   Das Skript kopiert Mannequin und Fahrzeuge aus den Engine-Templates, dazu die Fab-Packs aus dem Vault-Cache des Launchers. Danach führt es `Scripts/SetupAssets.py` aus, das die Zombie-Montagen anlegt und die Material-Flags für instanzierte Gebäude setzt.
 2. **Zuweisen:** *Bearbeiten → Projekteinstellungen → Game → **Dead Hour Assets***:
 
 | Bereich | Feld | Was du auswählst |
@@ -322,6 +325,10 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Weapons | `Mod Visuals`, `Weapon Skins`, `Craft Sound` | Modelle der Anbauteile (Mesh und Socket an der Waffe), Lackierungen 1–3 (ersetzen Material-Slot 0), Werkbank-Sound |
 | Zombies | `Zombie Attack Montage`, `Zombie Growls`, `Zombie Attack Sound`, `Horde Start Sound` | Angriffsanimation und Sounds |
 | Zombies | `Zombie Tint Parameter`, `Zombie Tints` | Farbe für menschliche Modelle, damit sie infiziert aussehen (Mannequin: `Paint Tint`) |
+| Gore Zombie | `Gore Zombie Mesh`, `Gore Zombie Shirt`, `Gore Zombie Anim Class`, `Gore Zombie Transform` | Zombie, der sich zerlegen lässt. Ist er gesetzt, tragen ihn alle Zombies statt `Zombie Meshes`. Das Shirt trägt etwa jeder zweite |
+| Gore Zombie | `Gore Zombie Torso`, `Gore Zombie Limbs` | Rumpf und 13 Körperteile auf demselben Skelett (Kopf; linker Oberarm, Unterarm, Hand; rechter Oberarm, Unterarm, Hand; linker Oberschenkel, Unterschenkel, Fuß; rechts genauso). Bis zum ersten Treffer, der etwas abreißt, ist der Zombie ein einziges Mesh |
+| Gore Zombie | `Gore Zombie Skins`, `Gore Zombie Clothes`, `Gore Zombie Skin Slot`, `Gore Zombie Clothes Slot` | Material-Varianten, je Zombie eine pro Slot |
+| Gore Zombie | `Gore Zombie Attack Montage`, `Gore Zombie Scream Montage`, `Gore Zombie Anim Speed`, `Gore FX` | Angriff, Schrei des Screamers, Höchstgeschwindigkeit der Lauf-Animation (schnellere und größere Zombies spielen sie schneller oder langsamer ab), Blut am Stumpf |
 | World | `Building Meshes`, `Car Meshes` | Hochhaus-Modelle (ungenutzt, seit alle Gebäude begehbar sind) und Autowracks als einzelne Meshes (nur ohne `Car Blueprints`) |
 | World | `Prop Meshes` | Requisiten in Originalgröße pro Typ (Lagerhalle, Container, Kran, Gerüst, Laternenkopf, Mülleimer, Busch, Fässer …). Fehlt ein Eintrag, steht dort ein eingefärbter Quader |
 | World | `House Blueprints` | Begehbare Häuser: Blueprints aus Static-Mesh-Teilen, Box-Komponenten gelten als Treppenrampen. Die Stadt zeichnet die Teile instanziert, Türblätter lässt sie weg. Leer = Häuser aus den Bauteilen |
@@ -335,8 +342,9 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 
 | Was | Asset | Herkunft |
 |---|---|---|
-| Spieler / Zombies | `SKM_Manny_Simple`, `SKM_Quinn_Simple` mit `ABP_Unarmed`; Zombies grün / blutrot / grau eingefärbt | UE-5.8-Mannequin (`/Game/Characters`, aus `Engine/Templates/TemplateResources`) |
-| Zombie-Angriff | `AM_Zombie_Attack` (Montage aus `MM_Attack_01`) | `/Game/DeadHour/Anims` |
+| Spieler | `SKM_Manny_Simple`, `SKM_Quinn_Simple` mit `ABP_Unarmed` | UE-5.8-Mannequin (`/Game/Characters`, aus `Engine/Templates/TemplateResources`) |
+| Zombies | `SK_BigZombie` mit `ABP_BigZombie`, Shirt, Körperteile aus `Mesh/BodyParts`, je vier Haut- und Kleidungsmaterialien | Big Zombie (`/Game/BigZombie`) |
+| Zombie-Angriff | `AM_BigZombie_Attack` (aus `Zombie_Attack_TwoArms_01`), `AM_BigZombie_Scream` (aus `Zombie_Scream`) | `/Game/DeadHour/Anims`, angelegt von `Scripts/SetupAssets.py` |
 | First-Person-Arme | `SKM_Manny` mit den FPP-Sets AR, SMG, Shotgun, Pistol, Rifle | FPS Multiplayer Template 6 (`/Game/FPS/Demo`, `/Game/FPS/Animations/FPP`) |
 | Effekte | Mündungsfeuer, Hülsen, `NS_ImpactConcrete`, `SC_BulletImpact_05`, Menümusik `Starter_Music01` | FPS Multiplayer Template 6 |
 | Waffen | AssaultRifle, SMG, Shotgun, Pistol, Mk11 (Sniper) mit MetaSound-Schüssen und Magazin-Sounds | FPS Multiplayer Template 6 (`/Game/FPS`) |
@@ -375,7 +383,8 @@ Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committ
 | `DHLootContainer` | Kisten, Container, Kofferräume, Medizin- und Militärkisten mit Loot-Tabellen |
 | `DHBuildable` | Barrikaden mit HP, Stachelfallen, Claymores und Geschütztürme |
 | `DHBarrel` | Explosive Fässer in der Stadt |
-| `DHZombie` | Zehn Zombie-Arten mit Spezialfähigkeiten, Steering-KI ohne Navmesh, zerstört Barrikaden, Loot-Drops |
+| `DHZombie` | Zehn Zombie-Arten mit Spezialfähigkeiten, Steering-KI ohne Navmesh, zerstört Barrikaden, Loot-Drops, Zerlegen (Trefferzonen pro Körperteil, Umbau auf Rumpf und Teile) |
+| `DHGib` | Abgerissene Körperteile: eingefrorene Pose, eine Physik-Box, höchstens 24 gleichzeitig |
 | `DHHordeDirector` | Umherstreifende Zombies am Tag, die Mitternachtshorde mit Boss-Nächten und Nacht-Events, Lärm-System (Schüsse locken an) |
 | `DHPlayerState` | Geld, XP, Level, Perks, tägliche Aufträge, Punkte und Statistiken |
 | `DHTrader` | Händler-Automat neben den Werkbänken und der tägliche Versorgungsabwurf (`ADHAirdrop`) |
@@ -396,7 +405,6 @@ Die Werte für Waffen, Perks, Zombies und den Händler änderst du in `Source/De
 
 ## Nächste Schritte
 - Third-Person-Animationen mit Waffe für die anderen Spieler
-- Großer Zombie, der sich zerlegen lässt (Gliedmaßen abschießen)
 - Strom: Generatoren, Solarzellen, Batterien, Licht in den Gebäuden
 - Pflanzen anbauen (Beete, Samen, Ernte)
 - Basisbau und Crafting mit den Bauteilen des Survival Game Kit

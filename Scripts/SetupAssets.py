@@ -24,6 +24,19 @@ if not exists(MONTAGE) and exists(ATTACK_ANIM):
     unreal.EditorAssetLibrary.save_asset(MONTAGE)
     log("created " + MONTAGE)
 
+# 1b) The gore zombie's attack (two-armed swipe) and scream (screamer call) as montages on its skeleton
+BZ = "/Game/BigZombie/Animations/"
+for name, anim_path in (("AM_BigZombie_Attack", BZ + "Zombie_Attack_TwoArms_01_fr22"), ("AM_BigZombie_Scream", BZ + "Zombie_Scream_fr87")):
+    path = "/Game/DeadHour/Anims/" + name
+    if not exists(path) and exists(anim_path):
+        anim = unreal.load_asset(anim_path)
+        factory = unreal.AnimMontageFactory()
+        factory.set_editor_property("source_animation", anim)
+        factory.set_editor_property("target_skeleton", anim.get_editor_property("skeleton"))
+        unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, "/Game/DeadHour/Anims", unreal.AnimMontage, factory)
+        unreal.EditorAssetLibrary.save_asset(path)
+        log("created " + path)
+
 # 2) The city draws custom models as instanced static meshes: their materials need that usage flag,
 #    otherwise the engine silently renders them with the default grey material.
 INSTANCED = [

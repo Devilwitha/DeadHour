@@ -16,6 +16,7 @@
 #include "DHBarrel.h"
 #include "DHCityGenerator.h"
 #include "DHLootContainer.h"
+#include "DHDamageTypes.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "TimerManager.h"
@@ -945,6 +946,48 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 			}
 		}
 	}
+	const bool bGoreFly = Parts.Contains(TEXT("gorefly"));
+	const bool bDummies = Parts.Contains(TEXT("dummies")); // the same row left whole, to shoot at
+	if ((bGoreFly || bDummies || Parts.Contains(TEXT("gore"))) && Director)
+	{
+		// six infected in a row, cut up differently: whole, forearm, arm, head, hand + foot, blown apart.
+		// gore: right away (pieces on the ground); gorefly: just before the screenshot (pieces in the air)
+		TArray<TWeakObjectPtr<ADHZombie>> Row;
+		const bool bNear = Parts.Contains(TEXT("near"));
+		for (int32 i = 0; i < 6; ++i)
+		{
+			FVector Ground;
+			if (Director->FindGround(Char->GetActorLocation() + Fwd * (bNear ? 330.f : 480.f) + Right * (i - 2.5f) * (bNear ? 95.f : 135.f), Ground))
+			{
+				if (ADHZombie* Z = Director->SpawnZombie(Ground, false, EDHZombieType::Shambler))
+				{
+					Z->SetActorRotation(FRotator(0.f, (-Fwd).Rotation().Yaw, 0.f));
+					Z->CustomTimeDilation = Parts.Contains(TEXT("live")) ? 1.f : 0.f;
+					Row.Add(Z);
+				}
+			}
+		}
+		TWeakObjectPtr<ADHCharacter> WeakChar = Char;
+		FTimerHandle Handle;
+		if (!bDummies) GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [Row, WeakChar, Fwd]()
+		{
+			const FVector Push = Fwd * 350.f + FVector(0.f, 0.f, 320.f);
+			auto At = [&Row](int32 i) { return Row.IsValidIndex(i) ? Row[i].Get() : nullptr; };
+			if (ADHZombie* Z = At(1)) Z->Sever(EDHLimb::ForeArmL, Push);
+			if (ADHZombie* Z = At(2)) Z->Sever(EDHLimb::ArmR, Push);
+			if (ADHZombie* Z = At(3)) Z->Sever(EDHLimb::Head, Push + FVector(0.f, 0.f, 200.f));
+			if (ADHZombie* Z = At(4)) { Z->Sever(EDHLimb::HandL, Push); Z->Sever(EDHLimb::FootR, Push); }
+			if (ADHZombie* Z = At(5)) Z->CustomTimeDilation = 1.f; // the ragdoll needs time to fall
+			if (ADHZombie* Z = At(5)) UGameplayStatics::ApplyDamage(Z, 99999.f, nullptr, WeakChar.Get(), UDHBlastDamage::StaticClass());
+			for (int32 i = 0; i < Row.Num(); ++i)
+			{
+				if (ADHZombie* Z = At(i))
+				{
+					UE_LOG(LogTemp, Log, TEXT("DHTest gore: %d gore=%d severed=0x%x"), i, Z->IsGore() ? 1 : 0, (int32)Z->Severed);
+				}
+			}
+		}), bGoreFly ? 5.1f : 1.f, false);
+	}
 	if (Parts.Contains(TEXT("deploy")))
 	{
 		// a turret 5 m ahead, a claymore beside it, a few barrels further on
@@ -998,7 +1041,7 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		}
 	}
 	Char->ForceNetUpdate();
-	if (bZoo || Parts.Contains(TEXT("live")))
+	if (bZoo || bGoreFly || bDummies || Parts.Contains(TEXT("gore")) || Parts.Contains(TEXT("live")))
 	{
 		return;
 	}
