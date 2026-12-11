@@ -5,7 +5,7 @@ setlocal
 set UE_ROOT=%~1
 if "%UE_ROOT%"=="" set UE_ROOT=C:\Program Files\Epic Games\UE_5.8
 set PROJECT=%~dp0..\DeadHour.uproject
-set OUT=%~dp0..\Build\Windows
+set OUT=%~dp0..\Build\Packaged\Windows
 
 call "%UE_ROOT%\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun ^
   -project="%PROJECT%" -noP4 -platform=Win64 -clientconfig=Shipping ^

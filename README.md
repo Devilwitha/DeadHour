@@ -164,7 +164,7 @@ Alle paar Minuten würfelt der Server neues Wetter, und es zieht innerhalb etwa 
 | **Sturm** | Starkregen, schräg im Wind, ziehende Nebelschwaden, Blitz und Donner (je näher der Einschlag, desto kürzer die Pause bis zum Knall). Windräder laufen auf Hochtouren |
 | **Nebel** | Vor allem morgens. Dichte Luft, du siehst die Zombies erst spät, sie dich aber auch |
 
-Unter Dächern regnet es nicht: Eine Tiefenaufnahme von oben zeigt den Regen-Materialien, wo etwas über den Tropfen ist. Drinnen klingen Regen und Wind gedämpft. Oben im HUD steht das aktuelle Wetter. Nachts zeigt der Himmel Sterne und den Mond, Wolken verdecken sie. Regen, Wolken, Sternenhimmel, Donner, Wind und Regengeräusch stammen aus EasySky V2.
+Unter Dächern regnet es nicht: Eine Tiefenaufnahme von oben zeigt den Regen-Materialien, wo etwas über den Tropfen ist. Auf dem Handy entfällt diese Aufnahme, dort hört der Regen unter einem Dach um dich herum auf. Drinnen klingen Regen und Wind gedämpft. Oben im HUD steht das aktuelle Wetter. Nachts zeigt der Himmel Sterne und den Mond, Wolken verdecken sie. Regen, Wolken, Sternenhimmel, Donner, Wind und Regengeräusch stammen aus EasySky V2.
 
 ## Nacht-Events
 
@@ -390,11 +390,11 @@ Rechtsklick auf `DeadHour.uproject` → *Generate Visual Studio project files*. 
 ```bat
 Scripts\BuildWindows.bat "C:\Program Files\Epic Games\UE_5.8"
 ```
-Das legt `Build\Windows\Windows\DeadHour.exe` an.
+Das legt `Build\Packaged\Windows\DeadHour.exe` an (rund 2,2 GB mit allen Daten).
 ```bat
 Scripts\BuildAndroid.bat "C:\Program Files\Epic Games\UE_5.8"
 ```
-Das legt `Build\Packaged\Android\DeadHour-Android-Shipping-arm64.apk` an, dazu `Install_DeadHour-Android-Shipping-arm64.bat` zum Installieren per adb. Die APK enthält alle Daten (`bPackageDataInsideApk`) und läuft ab Android 8 (API 26) mit Vulkan oder OpenGL ES 3.1. Installieren kannst du sie per USB oder WLAN-Debugging mit `adb install -r Build\Packaged\Android\DeadHour-Android-Shipping-arm64.apk`. Das AndroidFileServer-Plugin ist abgeschaltet: Die Daten stecken in der APK, und sein Hilfsprojekt bricht in der Launcher-Version von 5.8 den Shipping-Build ab. Auf dem Handy sind Menüs und HUD größer (`Config/Android/AndroidEngine.ini`, `ApplicationScale`), und es sind weniger Zombies unterwegs (höchstens 60 gleichzeitig, tagsüber 6 pro Spieler).
+Das legt `Build\Packaged\Android\DeadHour-Android-Shipping-arm64.apk` an, dazu `Install_DeadHour-Android-Shipping-arm64.bat` zum Installieren per adb. Die APK enthält alle Daten (`bPackageDataInsideApk`) und läuft ab Android 8 (API 26) mit Vulkan oder OpenGL ES 3.1. Installieren kannst du sie per USB oder WLAN-Debugging mit `adb install -r Build\Packaged\Android\DeadHour-Android-Shipping-arm64.apk`. Das AndroidFileServer-Plugin ist abgeschaltet: Die Daten stecken in der APK, und sein Hilfsprojekt bricht in der Launcher-Version von 5.8 den Shipping-Build ab. Auf dem Handy sind Menüs und HUD größer (`Config/Android/AndroidEngine.ini`, `ApplicationScale`), und es sind weniger Zombies unterwegs (höchstens 60 gleichzeitig, tagsüber 6 pro Spieler). Die Fab-Packs liefern 4K-Texturen. Für Android schneidet der Cook alles über 1024 px ab (den Himmel über 2048, siehe `Config/DefaultDeviceProfiles.ini`). Das spart APK-Größe und Grafikspeicher. Das Engine-Plugin NNEDenoiser ist abgeschaltet: Es brachte 98 MB KI-Modelle für den Pathtracer mit, die das Spiel nicht nutzt.
 Auf Linux/macOS: `Scripts/build.sh /pfad/zur/Engine Android`.
 
 ### GitHub Actions
