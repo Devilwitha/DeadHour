@@ -732,4 +732,18 @@ if exists(DECAL_MAT):
         unreal.EditorAssetLibrary.save_asset(path)
         log("decal " + path)
 
+# 13) Ambience: the Procedural Building Generator's wind loops and metal rattles copied into /Game/DeadHour/Audio so they
+#     get cooked (birds come from the always-cooked FPS sound folder).
+AUDIO = "/Game/DeadHour/Audio/"
+PBG_SOUND = "/Game/ProceduralBuildingGenerator/Sound/Wav/"
+ambience_copied = []
+for src in ["AmbientLooping/Wind_Breeze05", "AmbientLooping/WindExterior02"] +            ["AmbientNonLoop/MetalPanel_ThinRattle_0%d" % i for i in range(1, 7)] +            ["AmbientNonLoop/MetalPanel_VibrateRattle_0%d" % i for i in range(1, 4)]:
+    name = src.split("/")[-1]
+    if not exists(AUDIO + name) and exists(PBG_SOUND + src):
+        unreal.EditorAssetLibrary.duplicate_asset(PBG_SOUND + src, AUDIO + name)
+        unreal.EditorAssetLibrary.save_asset(AUDIO + name, False)
+        ambience_copied.append(name)
+if ambience_copied:
+    log("copied ambience: " + ", ".join(ambience_copied))
+
 log("done")

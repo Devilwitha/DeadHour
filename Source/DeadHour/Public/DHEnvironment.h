@@ -54,6 +54,13 @@ private:
 	bool bMobileWeather = false;
 	UPROPERTY() UAudioComponent* RainSound = nullptr;
 	UPROPERTY() UAudioComponent* WindSound = nullptr;
+	/** The city's own sound under the weather: birds, breeze, night wind. */
+	UPROPERTY() UAudioComponent* BirdSound = nullptr;
+	UPROPERTY() UAudioComponent* BreezeSound = nullptr;
+	UPROPERTY() UAudioComponent* NightSound = nullptr;
+	/** The birds fall silent while the horde is out and come back slowly after it. */
+	float BirdsFade = 1.f;
+	float NextAmbientShot = 0.f;
 	UPROPERTY() UMaterialInstanceDynamic* CloudMID = nullptr;
 	UPROPERTY() class UStaticMeshComponent* Dome = nullptr;
 	UPROPERTY() UMaterialInstanceDynamic* DomeMID = nullptr;

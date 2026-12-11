@@ -239,6 +239,8 @@ Ein Treffer in einen Körper spritzt Blut statt Funken. Hinter dem Getroffenen l
 
 Schritte hörst du bei dir und bei allen anderen Spielern: im Sprint laut und in schneller Folge, beim Gehen leiser, geduckt fast gar nicht. Nach jedem Schuss fallen Hülsen klirrend zu Boden, bei Schrotflinten die Patrone nach dem Repetieren. Ein Kopfschuss klingt für den Schützen mit einem eigenen Treffergeräusch.
 
+Unter dem Wetter liegt die Geräuschkulisse der Stadt: Tagsüber zwitschern Vögel (nicht im Regen, und während der Horde verstummen sie und kehren erst langsam zurück), bei wenig Wind weht eine leise Brise, nachts pfeift ein hohler Wind. Ab und zu klappert irgendwo 20 bis 40 m entfernt ein Blech, nachts stöhnt manchmal ein Zombie weit weg (nie während der Horde). Drinnen klingt alles gedämpft.
+
 ## Steuerung
 
 | Aktion | PC | Gamepad |
@@ -452,6 +454,7 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Blood | `Blood Hit FX`, `Blood Splat Decals`, `Blood Pool Decals`, `Scorch Decal`, `Bullet Hole Decals` | Blutspritzer bei Körpertreffern (Cascade, hat Vorrang vor `Flesh Impact FX`), Spritzer an Wand und Boden, Lachen unter Leichen und Stümpfen, Brandfleck nach Granaten, Einschusslöcher |
 | Blood | `Flesh Hit Sound`, `Headshot Sound`, `Body Fall Sounds`, `Gib Sounds` | Treffer in Fleisch, Kopfschuss (nur für den Schützen), Aufprall einer Leiche, abgerissene Körperteile. Aus Listen wird zufällig gewählt |
 | Sounds | `Footstep Sounds`, `Shell Sound`, `Shotgun Shell Sound` | Schritte (zufällig aus der Liste), fallende Hülsen und Schrotpatronen |
+| Sounds | `Day Ambience`, `Breeze Ambience`, `Night Ambience`, `Ambient One Shots` | Schleifen für Tag (Vögel), leichte Brise und Nacht, dazu Einzelgeräusche in der Umgebung (nachts kommen ferne `Zombie Growls` dazu) |
 | UI | `Menu Music`, `Menu Click Sound` | Musik im Hauptmenü und Klick-Sound der Buttons |
 | Weapons | `Weapons` → Eintrag pro Waffe (Rifle, SMG, …) | Static oder Skeletal Mesh, Position in der Hand, `Muzzle Socket`, Schuss- und Nachlade-Sound |
 | Weapons | `Weapons` → `Gun Fire Anim` | Animation auf dem Skelett der Waffe bei jedem Schuss (Verschluss, Pumpe) |
@@ -526,6 +529,7 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Blut | `P_DH_BloodHit` (aus `P_blood_splash_02`), `M_DH_Decal` mit `MI_DH_BloodSplat`, `BloodSpray`, `BloodPool`, `Scorch` aus `T_DIS_Blood01`/`03` und `T_ExplosionDecal`, Einschussloch `M_DH_BulletHole` (aus `M_Decal_BulletHole`, abgedunkelt, damit es auf Asphalt nicht als heller Punkt erscheint) | FPS Multiplayer Template 6, EnGore Dismemberment System; angelegt von `Scripts/SetupAssets.py` (Schritt 12) in `/Game/DeadHour/FX`. Das EnGore-Plugin bleibt aus, das Skript kopiert die zwei Blut-Masken aus dem installierten Plugin (Fab → *Install to Engine*), alle Masken auf 1024 begrenzt |
 | Blut-Sounds | `SC_BodyImpact_05`, `SC_HeadShot_Hit`, `SW_FoleyBody_Fall01`–`04`, `SW_FoleyFlesh_Gib01`–`06` | FPS Multiplayer Template 6 |
 | Schritte und Hülsen | `SW_Footstep_Generic01`–`12`, `SC_AK_Bullet_Case_01`, `SC_Shotgun_Bullet_Shell` | FPS Multiplayer Template 6 |
+| Geräuschkulisse | `Starter_Birds01` / `Wind_Breeze05`, `WindExterior02`, `MetalPanel_ThinRattle_01`–`06`, `MetalPanel_VibrateRattle_01`–`03` | FPS Multiplayer Template 6 / Procedural Building Generator, von `Scripts/SetupAssets.py` (Schritt 13) nach `/Game/DeadHour/Audio` kopiert |
 | Stadt-Deko | Ladenschilder, Stoff-Vordächer, Kabel, Lüftungen, Fallrohr, Müll, Bretterwand, Dachgestell, Wellblechhütten (`SM_Slums_*`), Espe | Procedural Building Generator, von `Scripts/SetupAssets.py` nach `/Game/DeadHour/City` kopiert |
 | Umland | Berge `S_Arctic_01`–`04`, Felsen `S_Cliff_Large_02`, Büsche `S_GenericBush_*` / Wachturm `SM_Tower`, Skyline `SM_Background_Building_01`, `SM_BackgroungBuilding_03`/`04` / Lagerfeuer, Pappkartons, kleine Felsen | Brushify (nach `/Game/DeadHour/City` kopiert, die Texturen auf 1024 begrenzt) / FPS Multiplayer Template 6 / Survival Game Kit V2 |
 | Kisten-Modelle | `SM_LargeBox`, `SM_Box`, `SM_Chest_Closed`/`Open`, `SM_Cooler`, `SM_AmmoBox`, `SM_RPGBox_01`, `SM_Ammo_Box`, `SM_GrenadeBox1_01`, `SM_MegaBackpack_01`, `SM_G4Backpack_01`, `SM_TreasureBags02` | Survival Game Kit V2, FPS Multiplayer Template 6, Ammo and Bullets Pack (Granatenkiste nach `/Game/DeadHour/City` kopiert) |

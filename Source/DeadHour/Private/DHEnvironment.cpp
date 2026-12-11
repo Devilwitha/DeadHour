@@ -167,6 +167,9 @@ void ADHEnvironment::SetupWeather()
 	};
 	RainSound = MakeLoop(DHAssets::Load(Art->RainSound));
 	WindSound = MakeLoop(DHAssets::Load(Art->WindSound));
+	BirdSound = MakeLoop(DHAssets::Load(Art->DayAmbience));
+	BreezeSound = MakeLoop(DHAssets::Load(Art->BreezeAmbience));
+	NightSound = MakeLoop(DHAssets::Load(Art->NightAmbience));
 
 	// volumetric clouds cost too much on phones and on low settings
 	UMaterialInterface* CloudMat = DHAssets::Load(Art->CloudMaterial);
@@ -336,7 +339,39 @@ void ADHEnvironment::TickWeather(float DeltaSeconds, const ADHGameState* GS, con
 	};
 	const float Muffle = FMath::Lerp(1.f, 0.35f, Indoor);
 	Loop(RainSound, Rain * Muffle);
-	Loop(WindSound, FMath::Clamp((GS->Wind - 0.3f) / 0.7f, 0.f, 1.f) * 0.7f * Muffle);
+	const float WindLoop = FMath::Clamp((GS->Wind - 0.3f) / 0.7f, 0.f, 1.f);
+	Loop(WindSound, WindLoop * 0.7f * Muffle);
+
+	// the city's own sound: birds by day (not in the rain, not while the horde is out), a calm breeze when the
+	// weather's wind is low, a hollow wind at night, and now and then something far off
+	{
+		const float T = GS->TimeOfDay;
+		const float Dark = T >= 19.5f || T < 4.5f ? 1.f : T >= 18.f ? (T - 18.f) / 1.5f : T < 6.f ? (6.f - T) / 1.5f : 0.f;
+		const bool bHorde = GS->Phase == EDHPhase::Horde;
+		const float Dry = 1.f - FMath::Clamp(Rain * 1.5f, 0.f, 1.f);
+		BirdsFade = FMath::FInterpConstantTo(BirdsFade, bHorde ? 0.f : 1.f, DeltaSeconds, bHorde ? 0.5f : 0.02f);
+		Loop(BirdSound, (1.f - Dark) * Dry * BirdsFade * 0.3f * Muffle);
+		Loop(BreezeSound, (1.f - WindLoop) * 0.2f * Muffle);
+		Loop(NightSound, Dark * (1.f - 0.5f * WindLoop) * 0.35f * Muffle);
+
+		if (NextAmbientShot <= 0.f)
+		{
+			NextAmbientShot = Now + FMath::FRandRange(10.f, 20.f);
+		}
+		else if (Now >= NextAmbientShot)
+		{
+			NextAmbientShot = Now + (Dark > 0.5f ? FMath::FRandRange(9.f, 20.f) : FMath::FRandRange(20.f, 45.f));
+			// at night a moan from far away, never while the real horde is out
+			const bool bMoan = !bHorde && Dark > 0.5f && Art->ZombieGrowls.Num() > 0 && FMath::FRand() < 0.6f;
+			const TArray<TSoftObjectPtr<USoundBase>>& Pool = bMoan ? Art->ZombieGrowls : Art->AmbientOneShots;
+			if (Pool.Num() > 0)
+			{
+				const float Dist = bMoan ? FMath::FRandRange(4500.f, 7000.f) : FMath::FRandRange(1800.f, 4000.f);
+				const FVector At = CameraLocation + FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f).Vector() * Dist;
+				DHAssets::PlaySound3D(this, DHAssets::Load(Pool[FMath::RandHelper(Pool.Num())]), At, bMoan ? 9000.f : 5000.f, (bMoan ? 0.55f : 0.5f) * Muffle);
+			}
+		}
+	}
 
 	// thunder: close strikes flash first, the clap follows (sound is slower than light); far ones only rumble
 	if (GS->Weather == EDHWeather::Storm && Rain > 0.6f)

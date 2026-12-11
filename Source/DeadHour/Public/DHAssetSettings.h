@@ -471,6 +471,12 @@ public:
 	/** Spent cases landing after a shot, and shotgun shells. */
 	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TSoftObjectPtr<USoundBase> ShellSound;
 	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TSoftObjectPtr<USoundBase> ShotgunShellSound;
+	/** Looping beds: birds by day, a calm breeze under the weather's wind, the hollow wind of the night. */
+	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TSoftObjectPtr<USoundBase> DayAmbience;
+	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TSoftObjectPtr<USoundBase> BreezeAmbience;
+	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TSoftObjectPtr<USoundBase> NightAmbience;
+	/** Now and then somewhere 20 to 40 m around the player (rattling metal ...). At night far-off zombie growls join in. */
+	UPROPERTY(Config, EditAnywhere, Category = "Sounds") TArray<TSoftObjectPtr<USoundBase>> AmbientOneShots;
 
 	// ---------- helpers ----------
 	const FDHWeaponVisual* FindWeapon(EDHWeaponId Id) const;
