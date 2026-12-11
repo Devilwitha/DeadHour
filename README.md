@@ -164,7 +164,7 @@ Alle paar Minuten würfelt der Server neues Wetter, und es zieht innerhalb etwa 
 | **Sturm** | Starkregen, schräg im Wind, ziehende Nebelschwaden, Blitz und Donner (je näher der Einschlag, desto kürzer die Pause bis zum Knall). Windräder laufen auf Hochtouren |
 | **Nebel** | Vor allem morgens. Dichte Luft, du siehst die Zombies erst spät, sie dich aber auch |
 
-Unter Dächern regnet es nicht: Eine Tiefenaufnahme von oben zeigt den Regen-Materialien, wo etwas über den Tropfen ist. Drinnen klingen Regen und Wind gedämpft. Oben im HUD steht das aktuelle Wetter. Regen, Wolken, Donner, Wind und Regengeräusch stammen aus EasySky V2.
+Unter Dächern regnet es nicht: Eine Tiefenaufnahme von oben zeigt den Regen-Materialien, wo etwas über den Tropfen ist. Drinnen klingen Regen und Wind gedämpft. Oben im HUD steht das aktuelle Wetter. Nachts zeigt der Himmel Sterne und den Mond, Wolken verdecken sie. Regen, Wolken, Sternenhimmel, Donner, Wind und Regengeräusch stammen aus EasySky V2.
 
 ## Nacht-Events
 
@@ -433,6 +433,7 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Weapons | `Hit Marker Sound`, `Kill Confirm Sound` | Hitmarker-„Tick“ und Kill-Sound |
 | Weather | `Rain FX`, `Heavy Rain FX`, `Storm Rain FX` | Regen nah mit Spritzern (Parameter `SplashDensity`), Regenvorhang weiter weg (`RainDensity`, `RainVelocity`, `RainColor`), Nebelschwaden (`MistDensity`, `MistVelocity`) |
 | Weather | `Rain Depth Target`, `Rain Parameters` | Render Target und Parameter-Collection der Regen-Maske (Aufbau wie in EasySky V2) |
+| Weather | `Sky Dome`, `Sky Dome Material` | Himmelskugel mit Sternen und Mond (`SkySphere` mit `SkyAtmosphere_Mat`) |
 | Weather | `Cloud Material`, `Rain Sound`, `Wind Sound`, `Thunder Sounds`, `Distant Thunder Sound` | Volumenwolken (nicht auf Handys und bei niedrigen Effekten), Regen- und Wind-Schleife, nahe und ferne Donner |
 | NPC | `Deer`, `Bandit` | Modell und Platz in der Kapsel, `Gear` (Slots mit Auswahl und Chance), `Tints` (Farbe über den Material-Parameter `Tint`), `Gun` an `Hand Socket`, `Horns` an `Horns Socket` (Hirschbulle), Animationen für Stehen, Grasen, Zielen, Gehen, Laufen, Sprint, Seitwärts, Angriff, Nachladen und Treffer mit den Geschwindigkeiten, bei denen die Füße nicht rutschen, Schuss- und Ruf-Sound, Mündungsfeuer |
 | Zombies | `Zombie Meshes` (mehrere möglich), `Zombie Anim Class` | Zombie-Modelle und ihr Animation Blueprint, jeder Zombie bekommt zufällig eines davon |
@@ -482,7 +483,7 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Hirsche | `SKM_Deer`, `SM_Deer_Horns_01`, Idle, Grasen, Gehen, Trab, Galopp, Angriff, Treffer (Wurzel festgehalten) | Smart AI, von `Scripts/SetupAssets.py` nach `/Game/DeadHour/NPC` kopiert, die 4K-Texturen auf 1024 begrenzt |
 | Banditen | `SKM_Manny` mit Gewehr-Animationen (Idle, Zielen, Joggen in vier Richtungen, Schuss, Nachladen, zwei Treffer) / Riot-Helm, G4- und Mega-Rucksack, Papp-Rüstung (Helm, Brust, Arme, Beine, Füße) | Smart AI / Survival Game Kit V2, kopiert nach `/Game/DeadHour/NPC`. Gesteuert werden sie von der eigenen C++-KI, weil die Behavior Trees des Packs ein Navmesh brauchen, das die generierte Stadt nicht hat |
 | Rucksack (Beute) | `SM_G4Backpack_01` | Survival Game Kit V2 |
-| Wetter | `PS_Rain`, `PS_HeavyRain`, `PS_RainWind` mit `Rain_Mat` und der Tiefenmaske, `VolumetricCloud_Inst`, `RainLoop`, `WinterWind`, `Thunder01`–`06`, `ThunderLight01` | EasySky V2. Das Plugin bleibt aus, weil sein C++-Modul nur für Win64 gebaut ist. `Scripts/SetupAssets.py` kopiert die Dateien aus dem installierten Plugin (Fab → *Install to Engine*) nach `/Game/DeadHour/Weather/ESky`, ein CoreRedirect in `Config/DefaultEngine.ini` biegt die alten `/EasySkyV2/`-Pfade dorthin um, und jede Kopie wird neu gespeichert |
+| Wetter | `PS_Rain`, `PS_HeavyRain`, `PS_RainWind` mit `Rain_Mat` und der Tiefenmaske, `VolumetricCloud_Inst`, `SkySphere` mit `SkyAtmosphere_Mat` (Sterne auf 2048 begrenzt), `RainLoop`, `WinterWind`, `Thunder01`–`06`, `ThunderLight01` | EasySky V2. Das Plugin bleibt aus, weil sein C++-Modul nur für Win64 gebaut ist. `Scripts/SetupAssets.py` kopiert die Dateien aus dem installierten Plugin (Fab → *Install to Engine*) nach `/Game/DeadHour/Weather/ESky`, ein CoreRedirect in `Config/DefaultEngine.ini` biegt die alten `/EasySkyV2/`-Pfade dorthin um, und jede Kopie wird neu gespeichert |
 | Autowracks | `BP_BusinessSedan`, `BP_SUV`, `BP_BoxVan` (Karosserie, Räder, Scheiben) | Prop Vehicle Pack (`/Game/PropVehiclePack`) |
 | Basis-Bauteile | Wände, Tür- und Fensterrahmen, Boden, Treppe, Türblatt, Lagerfeuer, Truhe, Bett, Laterne, Bau- und Feuer-Sounds | Survival Game Kit V2 |
 | Strom | Generator (mit Sound), Solarzelle, Windrad mit Rotor, Batterie, Flammenfalle | Player Electricity System (`/Game/PlayerElectricitySystem`) |

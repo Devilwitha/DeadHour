@@ -7,6 +7,8 @@
 #include "Components/AudioComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "GameFramework/PlayerController.h"
@@ -165,6 +167,25 @@ void ADHEnvironment::SetupWeather()
 		CloudMID = UMaterialInstanceDynamic::Create(CloudMat, this);
 		Clouds->SetMaterial(CloudMID);
 		Clouds->SetVisibility(true);
+	}
+	// stars and the moon on a dome around the camera
+	UStaticMesh* DomeMesh = DHAssets::Load(Art->SkyDome);
+	UMaterialInterface* DomeMat = DHAssets::Load(Art->SkyDomeMaterial);
+	if (DomeMesh && DomeMat)
+	{
+		Dome = NewObject<UStaticMeshComponent>(this);
+		Dome->SetUsingAbsoluteLocation(true);
+		Dome->SetUsingAbsoluteRotation(true);
+		Dome->SetUsingAbsoluteScale(true);
+		Dome->SetStaticMesh(DomeMesh);
+		Dome->SetWorldScale3D(FVector(40.f)); // 50 km: past everything in the city
+		Dome->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Dome->SetCastShadow(false);
+		Dome->bAffectDistanceFieldLighting = false;
+		Dome->bVisibleInReflectionCaptures = true;
+		DomeMID = UMaterialInstanceDynamic::Create(DomeMat, this);
+		Dome->SetMaterial(0, DomeMID);
+		Dome->RegisterComponent();
 	}
 	bWeatherReady = true;
 }
@@ -344,6 +365,21 @@ void ADHEnvironment::TickWeather(float DeltaSeconds, const ADHGameState* GS, con
 		{
 			UGameplayStatics::PlaySound2D(this, Clap, ThunderVolume * FMath::Lerp(1.f, 0.6f, Indoor));
 		}
+	}
+
+	// stars come out when the sun is gone and the sky is clear; the moon sits where the moon light comes from
+	if (Dome)
+	{
+		Dome->SetWorldLocation(CameraLocation);
+		const float T = GS->TimeOfDay;
+		const float NightAmount = T >= 19.f || T < 5.f ? 1.f : T >= 18.f ? T - 18.f : T < 6.f ? 6.f - T : 0.f;
+		const float Clear = 1.f - FMath::Clamp(GS->Cloud * 1.2f, 0.f, 1.f);
+		DomeMID->SetScalarParameterValue(TEXT("StarsMult"), NightAmount * Clear);
+		const bool bMoonUp = !(T >= 6.f && T < 18.f);
+		const FVector MoonDir = -Sun->GetForwardVector();
+		DomeMID->SetVectorParameterValue(TEXT("MoonVector"), FLinearColor(MoonDir.X, MoonDir.Y, MoonDir.Z, 0.f));
+		DomeMID->SetScalarParameterValue(TEXT("MoonOpacity"), bMoonUp ? FMath::Clamp(1.f - GS->Cloud * 1.1f, 0.f, 1.f) : 0.f);
+		DomeMID->SetScalarParameterValue(TEXT("DirectionalLightIntensity"), Sun->Intensity);
 	}
 
 	// cloud cover and colour

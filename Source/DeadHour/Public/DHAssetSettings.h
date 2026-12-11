@@ -360,6 +360,9 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Weather") TSoftObjectPtr<UMaterialParameterCollection> RainParameters;
 	/** Volumetric clouds (not on phones); their cover follows the weather. */
 	UPROPERTY(Config, EditAnywhere, Category = "Weather") TSoftObjectPtr<UMaterialInterface> CloudMaterial;
+	/** Sky dome with stars and the moon (an "Is Sky" material: "StarsMult", "MoonVector", "MoonOpacity"). */
+	UPROPERTY(Config, EditAnywhere, Category = "Weather") TSoftObjectPtr<UStaticMesh> SkyDome;
+	UPROPERTY(Config, EditAnywhere, Category = "Weather") TSoftObjectPtr<UMaterialInterface> SkyDomeMaterial;
 	UPROPERTY(Config, EditAnywhere, Category = "Weather") TSoftObjectPtr<USoundBase> RainSound;
 	UPROPERTY(Config, EditAnywhere, Category = "Weather") TSoftObjectPtr<USoundBase> WindSound;
 	/** Close thunder claps, and a distant rumble. */

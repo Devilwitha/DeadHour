@@ -55,6 +55,8 @@ private:
 	UPROPERTY() UAudioComponent* RainSound = nullptr;
 	UPROPERTY() UAudioComponent* WindSound = nullptr;
 	UPROPERTY() UMaterialInstanceDynamic* CloudMID = nullptr;
+	UPROPERTY() class UStaticMeshComponent* Dome = nullptr;
+	UPROPERTY() UMaterialInstanceDynamic* DomeMID = nullptr;
 	UPROPERTY() UMaterialParameterCollection* RainParams = nullptr;
 	/** 0 under the open sky .. 1 under a roof (muffles rain and wind). */
 	float Indoor = 0.f;
