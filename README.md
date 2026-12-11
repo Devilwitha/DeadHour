@@ -68,7 +68,24 @@ Ab Nacht 2 verkauft der Händler außerdem **Claymores** (2 Stück für $300) un
 
 **Durchschuss:** Mk11 DMR (halbautomatisch, mit Prism-Visier ab Werk), R700 und Shot-12 Slug schießen durch Körper. Die Kugel geht durch einen Zombie (beim Slug durch bis zu drei) und trifft den nächsten dahinter, mit 70 % Schaden je Körper. Wände, Autos und Barrikaden halten sie auf. Die **M45A1** ist eine schwere .45-Pistole mit 7 Schuss, die schon in Kisten und Kofferräumen liegen kann.
 
-**Granaten:** **G** wirft eine Splittergranate (du startest mit einer). Sie prallt ab und explodiert nach kurzer Zeit.
+**Granaten und Wurfwaffen:** **G** wirft, was gerade gewählt ist, **H** wechselt zur nächsten Sorte, die du dabeihast (im Inventar geht es auch mit *SELECT*). Das HUD zeigt die Sorte und wie viele du noch hast.
+
+| Wurfwaffe | Wirkung | Herkunft |
+|---|---|---|
+| Splittergranate | Prallt ab und explodiert nach kurzer Zeit (5 m Radius) | Start, Händler, Kisten, Zombies |
+| Molotow | Zerplatzt beim Aufprall und setzt 9 s lang eine Fläche von gut 3 m in Brand. Zombies darin fangen Feuer (22 Schaden pro Sekunde, 4 s lang), Spieler nehmen 6 Schaden je halbe Sekunde | Crafting (Stoff + Benzin), Händler, Kisten, Abwurf |
+| Blendgranate | Zündet nach 1,6 s mit grellem Blitz. Jeder Zombie bis 15 m, der den Blitz sieht, ist 2,5 bis 5,5 s blind: er taumelt umher, läuft langsam und greift nicht an. Wer selbst hinsieht, wird kurz weiß geblendet | Crafting an der Werkbank (2 Schrott + Elektronik), Händler, Militärkisten, Abwurf |
+| Rauchgranate | Zündet nach 1,4 s und baut eine Wolke von fast 5 m Radius auf, die 20 s hält. Zombies sehen nicht durch sie hindurch (nur auf unter 2,5 m) und laufen suchend in den Rauch | Crafting an der Werkbank (2 Schrott + Stoff), Händler, Militärkisten, Abwurf |
+
+**Nahkampfwaffen:** **V** schlägt zu. Ohne Nahkampfwaffe ist es ein Kolbenstoß, mit einer ausgerüsteten Nahkampfwaffe holst du sie heraus und schlägst damit zu, danach kommt die Schusswaffe zurück. Ausrüsten geht im Inventar mit *EQUIP*, die Waffe bleibt im Inventar. Scharfe Waffen trennen Gliedmaßen leichter ab, der Vorschlaghammer schleudert Zombies zurück.
+
+| Waffe | Schaden | Kopf | Reichweite | Takt | Besonderheit | Herkunft |
+|---|---|---|---|---|---|---|
+| Kolben | 55 | ×2,0 | 1,7 m | 0,7 s | – | immer |
+| Messer | 75 | ×2,2 | 1,65 m | 0,45 s | schnell | 2 Schrott, Händler $150 |
+| Feueraxt | 135 | ×1,8 | 2,0 m | 0,85 s | trennt Gliedmaßen am leichtesten ab | 2 Holz + 3 Schrott, Händler $350 |
+| Spitzhacke | 120 | ×2,4 | 1,95 m | 0,9 s | stärkster Kopftreffer | 2 Holz + 4 Schrott, Händler ab Nacht 2 $400 |
+| Vorschlaghammer | 170 | ×1,6 | 2,05 m | 1,1 s | schleudert Zombies weg | 2 Holz + 5 Schrott, Händler ab Nacht 2 $500 |
 
 **Versorgungsabwurf:** Jeden Tag zwischen 09:30 und 14:00 fällt eine Kiste mit blinkender Signalfackel in die Stadt. Ein Marker zeigt, wo sie liegt. Drin sind eine seltene Waffe mit drei Magazinen, 2 bis 3 Granaten, 1 bis 2 Claymores, ein Medkit, Schrott und Geld.
 
@@ -192,7 +209,7 @@ Auf den Straßen stehen Laternen (manche umgeknickt), Mülleimer, Stromkästen, 
 | Springen | Space | A |
 | Nachladen | R | X |
 | Durchsuchen / Werkbank / Händler benutzen | F | Y |
-| Granate werfen | G | LB (außerhalb des Baumodus) |
+| Granate werfen / nächste Wurfwaffe | G / H | LB (außerhalb des Baumodus) |
 | Bereit (Phase überspringen) | N | View halten |
 | Inventar / Karte | I oder Tab / M | View antippen |
 | Perk wählen | U | Y (wenn nichts zum Benutzen vor dir ist) |
@@ -265,8 +282,11 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 | `ads`, `fire` | Zielt dauerhaft / schießt jede Sekunde |
 | `cash`, `levelup`, `perks`, `shop` | +$5000 / zwei Level / Perk-Auswahl öffnen / zum nächsten Händler und Shop öffnen |
 | `zoo`, `live` | Jede Zombie-Art 10 m vor dir, eingefroren (mit `live` laufen sie los). `live` allein lässt die Zombies in Ruhe |
-| `gore`, `gorefly`, `dummies`, `near` | Sechs Zombies in einer Reihe: ganz, ohne Unterarm, ohne Arm, ohne Kopf, ohne Hand und Fuß, von einer Explosion zerfetzt. `gore` zerlegt sie nach 1 s, `gorefly` kurz vor dem Bild (Teile in der Luft), `dummies` lässt sie ganz (zum Beschießen mit `fire`). `near` stellt die Reihe näher |
+| `gore`, `gorefly`, `dummies`, `near`, `close` | Sechs Zombies in einer Reihe: ganz, ohne Unterarm, ohne Arm, ohne Kopf, ohne Hand und Fuß, von einer Explosion zerfetzt. `gore` zerlegt sie nach 1 s, `gorefly` kurz vor dem Bild (Teile in der Luft), `dummies` lässt sie ganz (zum Beschießen mit `fire`). `near` stellt die Reihe näher, `close` in Schlagweite (1,5 m) |
 | `night`, `airdrop`, `nade`, `banner`, `gameover` | Sofort zur Horde / Abwurf vor dir / Granate werfen / Banner testen / Game-Over-Bildschirm |
+| `throwables`, `throwmolotov`, `throwflash`, `throwsmoke` | Je 3 Molotows, Blend- und Rauchgranaten / wählt die Sorte und wirft sie sofort |
+| `knife`, `axe`, `sledge`, `pickaxe`, `melee` | Diese Nahkampfwaffe ins Inventar und ausgerüstet / alle vier |
+| `swing51`, `meleehold3` (beliebige Zahl) | Schlägt 5,1 s nach Beginn des Schritts zu / hält den Schlag 0,3 s nach Beginn an (zum Ausrichten des Griffs) |
 | `settings`, `scroll400` | Öffnet die Einstellungen, auf Wunsch um 400 Einheiten nach unten gescrollt |
 | `touchsim` | Simuliert Finger über den normalen Touch-Weg: wischt nach rechts, hält dann eine Sekunde FIRE und meldet Drehung und Schüsse |
 | `deploy` | 3 Claymores und 2 Geschütztürme ins Inventar, dazu ein Turm, eine Claymore und zwei Fässer vor dir |
@@ -378,6 +398,9 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Weapons | `Impact FX`, `Flesh Impact FX`, `Impact Sound` | Einschläge in Wände und in Körper |
 | UI | `Menu Music`, `Menu Click Sound` | Musik im Hauptmenü und Klick-Sound der Buttons |
 | Weapons | `Weapons` → Eintrag pro Waffe (Rifle, SMG, …) | Static oder Skeletal Mesh, Position in der Hand, `Muzzle Socket`, Schuss- und Nachlade-Sound |
+| Throwables | `Molotov Mesh`, `Flashbang Mesh`, `Smoke Grenade Mesh`, die drei Sounds, `Smoke FX` | Modelle der Wurfwaffen, Glas, Blitz und Zischen, Partikel der Rauchwolke |
+| Melee | `Melee Weapons` → Eintrag pro Waffe (Knife, FireAxe, …) | Static Mesh, `Grip Rotation` und `Grip Offset` an `First Person Weapon Bone`, `Scale` |
+| Melee | `Melee Swing Anim`, `Melee Idle Anim`, `Melee Swing Start` / `End`, `Melee Swing Sound`, `Melee Hit Sound` | Additiver Schlag über einer Grundpose, welcher Teil davon läuft, Schwung- und Treffer-Sound |
 | Weapons | `Hit Marker Sound`, `Kill Confirm Sound` | Hitmarker-„Tick“ und Kill-Sound |
 | Zombies | `Zombie Meshes` (mehrere möglich), `Zombie Anim Class` | Zombie-Modelle und ihr Animation Blueprint, jeder Zombie bekommt zufällig eines davon |
 | Weapons | `Mod Visuals`, `Weapon Skins`, `Craft Sound` | Modelle der Anbauteile (Mesh und Socket an der Waffe), Lackierungen 1–3 (ersetzen Material-Slot 0), Werkbank-Sound |
@@ -411,6 +434,9 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Waffen | AssaultRifle, SMG, Shotgun, Pistol, Mk11 (Sniper) mit MetaSound-Schüssen und Magazin-Sounds | FPS Multiplayer Template 6 (`/Game/FPS`) |
 | Waffen | KA5c (KA-5C), KA5c_G203 (KA-5C GL), KA Val, SMG90 (SMG-90, mit eingebautem Red Dot), SMG11, Shot12 (Shot-12), Shot12_Folded (Shot-12 Slug), 1911 (M45A1) | FPS Weapon Pack Vol 2 (`/Game/FPSWeaponPackVol2/Weapons`) |
 | Granaten / Effekte | `SM_FragGrenade`, `NS_Grenade_Explosion`, Wurf-, Abprall- und Explosions-Sounds, `SC_PickUp_Cue` | FPS Multiplayer Template 6 |
+| Molotow, Blend- und Rauchgranate | Meshes, Glas-, Blitz- und Zisch-Sounds, `NS_Smoke` | Bomb Pack (`/Game/BombPack`) |
+| Nahkampfwaffen | `SM_Knife`, `SM_Axe` / `SM_Pickaxe_01`, `SM_Forge_Hammer_01` | Survival Game Kit V2 |
+| Nahkampf-Animation | `A_FPP_Knife_Idle` als Grundpose, `A_FPP_Knife_Melee` additiv darüber, `SC_Melee` | FPS Multiplayer Template 6 (`/Game/FPS/Animations/FPP/Knife`) |
 | Gebäude | `SM_Wall_*`, `SM_WindowFrame_*`, `SM_DoorFrame_*`, `SM_ShortWall_*`, `SM_Floor_*` in Stein, Holz und Metall | Survival Game Kit V2 (`/Game/SurvivalGameKitV2/Meshes/Static/*BuildParts`) |
 | Möbel | Bett, Truhe, Kühlbox, Werkbank / Stuhl, Wandregal (zu Regalen gestapelt) / Klimagerät, Sonnenschirm / RPG-Kiste | Survival Game Kit V2 / FPS Multiplayer Template 6 / Procedural Building Generator / Ammo and Bullets Pack |
 | Häuser | `BP_Building_01` bis `_03` (begehbar, zwei Etagen) | FPS Multiplayer Template 6 (`/Game/FPS/Environment/Meshes/Building_0x`) |
@@ -454,7 +480,8 @@ Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committ
 | `DHHordeDirector` | Umherstreifende Zombies am Tag, die Mitternachtshorde mit Boss-Nächten und Nacht-Events, Lärm-System (Schüsse locken an) |
 | `DHPlayerState` | Geld, XP, Level, Perks, tägliche Aufträge, Punkte und Statistiken |
 | `DHTrader` | Händler-Automat neben den Werkbänken und der tägliche Versorgungsabwurf (`ADHAirdrop`) |
-| `DHProjectile`, `DHExplosion` | Granaten und Säure-Spucke, Explosionen mit Flächenschaden und Kamerawackeln |
+| `DHProjectile`, `DHExplosion` | Granaten, Molotows, Blend- und Rauchgranaten, Säure-Spucke, Explosionen mit Flächenschaden und Kamerawackeln |
+| `DHThrowables` | Was Wurfwaffen hinterlassen: Feuerfläche (`ADHFireArea`), Rauchwolke mit Sichtprüfung (`ADHSmokeCloud::BlocksSight`), Blitz (`ADHFlashBurst`) |
 | `DHPickup` | Beute, die Zombies fallen lassen |
 | `DHDamageTypes` | Schadensarten für Nahkampf und Explosionen |
 | `DHEditorLibrary` | Editor-Helfer für Skripte, z. B. Sockets an Skeletal Meshes setzen |
@@ -471,6 +498,5 @@ Die Werte für Waffen, Perks, Zombies und den Händler änderst du in `Source/De
 
 ## Nächste Schritte
 - Third-Person-Animationen mit Waffe für die anderen Spieler
-- Nahkampfwaffen, Molotows, Blend- und Rauchgranaten
 - NPCs (Banditen, Tiere), Wetter
 - Dedizierter Server und Matchmaking (EOS)

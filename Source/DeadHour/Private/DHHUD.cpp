@@ -203,6 +203,15 @@ void ADHHUD::DrawHUD()
 			TouchButtons.Reset();
 		}
 	}
+	// flashbang: everything goes white, then fades back
+	if (C && !C->bDead)
+	{
+		const float Blind = C->GetBlindAlpha();
+		if (Blind > 0.f)
+		{
+			DrawRect(FLinearColor(1.f, 1.f, 0.97f, Blind), 0.f, 0.f, W, H);
+		}
+	}
 	if (FDHUserSettings::Get().bShowFps)
 	{
 		DrawFps(W, S);
@@ -479,7 +488,10 @@ void ADHHUD::DrawWeaponInfo(ADHCharacter* C, float W, float H, float S)
 	// the KA-5C GL's grenade key fires the underbarrel launcher instead of throwing a frag
 	const bool bGL = Wpn.Id == EDHWeaponId::GL;
 	const int32 Throwables = bGL ? C->LauncherAmmo() : Nades;
-	const TCHAR* NadeName = bGL ? TEXT("40MM") : TEXT("FRAG");
+	const EDHItem Throwable = C->GetThrowable();
+	const TCHAR* NadeName = bGL ? TEXT("40MM") : Throwable == EDHItem::Molotov ? TEXT("MOLOTOV") : Throwable == EDHItem::Flashbang ? TEXT("FLASH")
+		: Throwable == EDHItem::SmokeGrenade ? TEXT("SMOKE") : TEXT("FRAG");
+	const EDHItem MeleeItem = C->GetMeleeItem();
 	const FLinearColor NadeCol = Throwables > 0 ? (bGL ? FLinearColor(1.f, 0.7f, 0.3f) : FLinearColor(0.75f, 0.95f, 0.6f)) : FLinearColor(0.5f, 0.5f, 0.5f);
 
 	if (bTouchLayout)
@@ -513,6 +525,14 @@ void ADHHUD::DrawWeaponInfo(ADHCharacter* C, float W, float H, float S)
 		DrawText(FString::Printf(TEXT("/ %d"), C->ReserveAmmo()), FLinearColor(0.8f, 0.8f, 0.8f), X + 110.f * S, Y + 22.f * S, GEngine->GetMediumFont(), 1.5f * S);
 		DrawText(WeapName, M.Tier > 0 ? FLinearColor(1.f, 0.85f, 0.35f) : FLinearColor::White, X, Y + 70.f * S, GEngine->GetMediumFont(), 1.3f * S);
 		DrawText(FString::Printf(TEXT("%s%s x%d"), *Key(TEXT("G")), NadeName, Throwables), NadeCol, X + 190.f * S, Y + 6.f * S, GEngine->GetSmallFont(), 1.1f * S);
+		if (!bGamepad && !bGL)
+		{
+			DrawText(TEXT("[H] next"), FLinearColor(0.6f, 0.6f, 0.6f), X + 190.f * S, Y + 26.f * S, GEngine->GetSmallFont(), 0.9f * S);
+		}
+		if (MeleeItem != EDHItem::None)
+		{
+			DrawText(FString::Printf(TEXT("%s%s"), *Key(bGamepad ? TEXT("R3") : TEXT("V")), *DHData::ItemName(MeleeItem).ToUpper()), FLinearColor(0.85f, 0.8f, 0.7f), X + 190.f * S, Y + 46.f * S, GEngine->GetSmallFont(), 1.0f * S);
+		}
 
 		TArray<FString> Parts;
 		for (int32 i = 0; i < (int32)EDHModSlot::Skin; ++i)
@@ -735,7 +755,8 @@ void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S0)
 	RightThumb(TEXT("Melee"), TEXT("MELEE"), 490.f, 300.f, 48.f);
 	RightThumb(TEXT("Grenade"), C->CurrentWeapon().Id == EDHWeaponId::GL && C->LauncherAmmo() > 0
 		? FString::Printf(TEXT("GL %d"), C->LauncherAmmo())
-		: FString::Printf(TEXT("NADE %d"), C->GrenadeCount()), 250.f, 530.f, 48.f);
+		: FString::Printf(TEXT("%s %d"), C->GetThrowable() == EDHItem::Molotov ? TEXT("FIRE") : C->GetThrowable() == EDHItem::Flashbang ? TEXT("FLASH")
+			: C->GetThrowable() == EDHItem::SmokeGrenade ? TEXT("SMOKE") : TEXT("NADE"), C->GrenadeCount()), 250.f, 530.f, 48.f);
 	RightThumb(TEXT("Swap"), TEXT("SWAP"), 95.f, 660.f, 46.f);
 	const bool bCanUse = C->GetFocusedBench() || C->GetFocusedPiece() || C->GetFocusedTrader() || C->GetFocusedLoot();
 	RightThumb(TEXT("Interact"), TEXT("USE"), 650.f, 330.f, 56.f, bCanUse);

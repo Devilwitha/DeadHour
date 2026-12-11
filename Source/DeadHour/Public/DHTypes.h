@@ -69,6 +69,15 @@ enum class EDHItem : uint8
 	SeedBerry,
 	/** Cook it at a campfire; eating it raw can infect you. */
 	RawMeat,
+	/** Throwables: the grenade key throws the selected one, [H] picks the next. */
+	Molotov,
+	Flashbang,
+	SmokeGrenade,
+	/** Melee weapons: equipped from the inventory, swung with the melee key. */
+	Knife,
+	FireAxe,
+	Sledgehammer,
+	Pickaxe,
 	MAX UMETA(Hidden)
 };
 
@@ -509,6 +518,23 @@ struct FDHRecipeDef
 	bool bBench;
 };
 
+/** Melee weapon (or the rifle butt when Item is None). */
+struct FDHMeleeDef
+{
+	EDHItem Item;
+	const TCHAR* Name;
+	float Damage;
+	float HeadMultiplier;
+	/** Reach from the eye, cm. */
+	float Range;
+	/** Seconds between swings. */
+	float Cooldown;
+	/** Limb damage factor: blades and axes cut limbs off sooner. */
+	float Cut;
+	/** Seconds a hit makes the infected stumble. */
+	float Stagger;
+};
+
 struct FDHModDef
 {
 	const TCHAR* Name;
@@ -553,6 +579,11 @@ namespace DHData
 	DEADHOUR_API int32 NumRecipes();
 	DEADHOUR_API const FDHRecipeDef& GetRecipe(int32 Index);
 	DEADHOUR_API FString BuildCategoryName(EDHBuildCategory Category);
+	/** Melee stats for a melee item; anything else gives the rifle butt. */
+	DEADHOUR_API const FDHMeleeDef& GetMelee(EDHItem Item);
+	DEADHOUR_API bool IsMelee(EDHItem Item);
+	/** Frag, molotov, flashbang, smoke. */
+	DEADHOUR_API bool IsThrowable(EDHItem Item);
 	/** Built-in suppressor (KA Val) or a crafted one. */
 	DEADHOUR_API bool IsSuppressed(EDHWeaponId Weapon, const FDHWeaponMods& Mods);
 	/** XP needed to go from Level to Level + 1. */

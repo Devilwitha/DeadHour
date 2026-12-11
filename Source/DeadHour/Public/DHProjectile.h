@@ -17,7 +17,13 @@ enum class EDHProjectile : uint8
 	/** Spitter acid: bursts on impact and leaves a burning puddle. */
 	Acid,
 	/** 40mm grenade from the KA-5C GL: flat arc, goes off on impact once it has armed (3 m). */
-	Launcher
+	Launcher,
+	/** Bottle with a burning rag: shatters on whatever it hits into a pool of fire. */
+	Molotov,
+	/** Bounces, goes off after its fuse and blinds whoever sees it. */
+	Flash,
+	/** Bounces, then pours out a smoke cloud. */
+	Smoke
 };
 
 /** Thrown / spat projectile. Server authoritative, movement replicated. */
@@ -41,6 +47,8 @@ public:
 	UPROPERTY(VisibleAnywhere) UStaticMeshComponent* Mesh;
 	UPROPERTY(VisibleAnywhere) UProjectileMovementComponent* Movement;
 	UPROPERTY(VisibleAnywhere) UPointLightComponent* Glow;
+	/** The molotov's burning rag. */
+	UPROPERTY(Transient) class UDHFireComponent* Rag = nullptr;
 
 	UPROPERTY(ReplicatedUsing = OnRep_Kind) EDHProjectile Kind = EDHProjectile::Grenade;
 

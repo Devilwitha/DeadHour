@@ -38,6 +38,10 @@ public:
 	void PlayShot(bool bAds);
 	void PlayReload(float Duration);
 	void PlayEquip();
+	/** A melee swing from another set: holds Base (that set's idle) and plays From..To of Seq on it
+	 *  (To 0 = to the end) in Duration seconds. Base places the arms itself. */
+	void PlayMelee(UAnimSequence* Base, UAnimSequence* Seq, float From, float To, float Duration);
+	void StopMelee();
 	void StopAction();
 
 	/** True while only the ironsight pose is shown (no shot/reload/equip, no sprint); the hip uses it too. */
@@ -65,12 +69,18 @@ private:
 	UPROPERTY() TObjectPtr<UAnimSequence> Reload;
 	UPROPERTY() TObjectPtr<UAnimSequence> Equip;
 	UPROPERTY() TObjectPtr<UAnimSequence> Action;
+	UPROPERTY() TObjectPtr<UAnimSequence> MeleeBase;
+	float MeleeLeft = 0.f;
+	float MeleeWeight = 0.f;
+	float MeleeTime = 0.f;
 
 	FString LoadedPrefix;
 	float LoopTime = 0.f;
 	float WalkTime = 0.f;
 	float SprintTime = 0.f;
 	float ActionTime = 0.f;
+	/** Where the action stops (0 = its end). */
+	float ActionEnd = 0.f;
 	float ActionRate = 1.f;
 	float ActionWeight = 0.f;
 	float ActionBlendIn = 0.1f;

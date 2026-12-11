@@ -734,6 +734,28 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		Mods.Optic = EDHMod::PrismScope;
 	}
 	Char->Inventory->Add(EDHItem::Grenade, 5);
+	if (Parts.Contains(TEXT("throwables")))
+	{
+		Char->Inventory->Add(EDHItem::Molotov, 3);
+		Char->Inventory->Add(EDHItem::Flashbang, 3);
+		Char->Inventory->Add(EDHItem::SmokeGrenade, 3);
+	}
+	// "knife", "axe", "sledge", "pickaxe": that melee weapon in the bag and equipped ("melee": all four)
+	{
+		const TPair<const TCHAR*, EDHItem> MeleeTokens[] = { { TEXT("knife"), EDHItem::Knife }, { TEXT("axe"), EDHItem::FireAxe }, { TEXT("sledge"), EDHItem::Sledgehammer }, { TEXT("pickaxe"), EDHItem::Pickaxe } };
+		for (const TPair<const TCHAR*, EDHItem>& M : MeleeTokens)
+		{
+			if (Parts.Contains(TEXT("melee")))
+			{
+				Char->Inventory->Add(M.Value, 1);
+			}
+			if (Parts.Contains(M.Key))
+			{
+				Char->Inventory->Add(M.Value, 1);
+				Char->MeleeItem = M.Value;
+			}
+		}
+	}
 	if (Parts.Contains(TEXT("kit")))
 	{
 		// a full bag for the inventory screen
@@ -979,10 +1001,11 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		// gore: right away (pieces on the ground); gorefly: just before the screenshot (pieces in the air)
 		TArray<TWeakObjectPtr<ADHZombie>> Row;
 		const bool bNear = Parts.Contains(TEXT("near"));
+		const bool bClose = Parts.Contains(TEXT("close")); // within arm's reach, for melee
 		for (int32 i = 0; i < 6; ++i)
 		{
 			FVector Ground;
-			if (Director->FindGround(Char->GetActorLocation() + Fwd * (bNear ? 330.f : 480.f) + Right * (i - 2.5f) * (bNear ? 95.f : 135.f), Ground))
+			if (Director->FindGround(Char->GetActorLocation() + Fwd * (bClose ? 150.f : bNear ? 330.f : 480.f) + Right * (i - 2.5f) * (bNear || bClose ? 95.f : 135.f), Ground))
 			{
 				if (ADHZombie* Z = Director->SpawnZombie(Ground, false, EDHZombieType::Shambler))
 				{
@@ -1207,6 +1230,8 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 	Char->ForceNetUpdate();
 	if (bZoo || bGoreFly || bDummies || Parts.Contains(TEXT("gore")) || Parts.Contains(TEXT("live")) || Parts.Contains(TEXT("basetest")))
 	{
+		// an earlier step's clean-up must not take this step's infected away
+		GetWorldTimerManager().ClearTimer(CheatTimer);
 		return;
 	}
 	// keep the infected away while testing
@@ -1349,6 +1374,39 @@ void ADHPlayerController::RunClientTest()
 	if (Spec.Contains(TEXT("nade")))
 	{
 		Char->ThrowGrenade();
+	}
+	// "throwmolotov", "throwflash", "throwsmoke": pick it and throw it at once
+	{
+		const TPair<const TCHAR*, EDHItem> Throws[] = { { TEXT("throwmolotov"), EDHItem::Molotov }, { TEXT("throwflash"), EDHItem::Flashbang }, { TEXT("throwsmoke"), EDHItem::SmokeGrenade } };
+		for (const TPair<const TCHAR*, EDHItem>& T : Throws)
+		{
+			if (Spec.Contains(T.Key))
+			{
+				Char->SelectThrowable(T.Value);
+				Char->ThrowGrenade();
+			}
+		}
+	}
+	// "meleehold3": the melee weapon in hand, the swing frozen 0.3 s in (lining up the grip)
+	int32 HoldAt = 0;
+	if (FParse::Value(*Spec, TEXT("meleehold"), HoldAt))
+	{
+		FTimerHandle HH;
+		GetWorldTimerManager().SetTimer(HH, [Char, HoldAt]() { if (IsValid(Char)) Char->DebugMeleeHold(HoldAt * 0.1f); }, 1.f, false);
+	}
+	// "swing51": a melee swing 5.1 s into the step (screenshots are taken at 5.5 s; this runs 1.5 s in)
+	int32 SwingAt = 0;
+	if (FParse::Value(*Spec, TEXT("swing"), SwingAt) && SwingAt > 0)
+	{
+		FTimerHandle HS;
+		GetWorldTimerManager().SetTimer(HS, [Char]()
+		{
+			if (IsValid(Char))
+			{
+				UE_LOG(LogTemp, Log, TEXT("DHTest swing with %s"), DHData::GetMelee(Char->GetMeleeItem()).Name);
+				Char->MeleePressed();
+			}
+		}, FMath::Max(SwingAt * 0.1f - 1.5f, 0.05f), false);
 	}
 	if (Spec.Contains(TEXT("night")))
 	{

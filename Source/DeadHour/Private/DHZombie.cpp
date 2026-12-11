@@ -14,6 +14,7 @@
 #include "DHPlayerState.h"
 #include "DHProjectile.h"
 #include "DHSurvivalComponent.h"
+#include "DHThrowables.h"
 #include "DHAssetSettings.h"
 
 #include "Animation/AnimMontage.h"
@@ -309,6 +310,7 @@ float ADHZombie::CurrentSpeed() const
 	float Speed = MoveSpeed;
 	if (Now < EnragedUntil) Speed *= 1.35f;
 	if (Now < StaggerUntil) Speed *= 0.35f;
+	if (Now < BlindUntil)   Speed *= 0.3f;
 	if (Now < ChargeUntil)  Speed = 1150.f;
 	if (Now < HoldUntil)    Speed = 0.f;
 	return Speed;
@@ -426,8 +428,8 @@ void ADHZombie::Tick(float DeltaSeconds)
 		MulticastAttackFX();
 	}
 
-	// Attack: players first, then whatever barricade is in our way
-	if (Now >= NextAttackTime && Now >= HoldUntil)
+	// Attack: players first, then whatever barricade is in our way (not while flashed)
+	if (Now >= NextAttackTime && Now >= HoldUntil && Now >= BlindUntil)
 	{
 		if (T && !T->bDead)
 		{
@@ -515,13 +517,36 @@ void ADHZombie::Think()
 	const float Now = GetWorld()->GetTimeSeconds();
 	const FVector MyLoc = GetActorLocation();
 
+	if (Now < BlindUntil)
+	{
+		// flashed: reels about and sees no one
+		Target = nullptr;
+		SmashTarget = nullptr;
+		bHasNoise = false;
+		if (FMath::FRand() < 0.4f || WanderDir.IsNearlyZero())
+		{
+			WanderDir = FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), 0.f).GetSafeNormal();
+		}
+		MoveDir = WanderDir;
+		NextThinkTime = Now + 0.4f;
+		return;
+	}
+
 	// Find closest living survivor
 	ADHCharacter* Best = nullptr;
 	float BestDist = 1e9f;
+	bool bSmoked = false;
+	FVector SmokeAt = FVector::ZeroVector;
 	for (TActorIterator<ADHCharacter> It(GetWorld()); It; ++It)
 	{
 		if (It->bDead) continue;
 		const float D = FVector::Dist(MyLoc, It->GetActorLocation());
+		// nobody sees through smoke, not even the horde (right next to you they still find you)
+		if (D > 250.f && ADHSmokeCloud::BlocksSight(GetWorld(), MyLoc + FVector(0.f, 0.f, 60.f), It->GetActorLocation() + FVector(0.f, 0.f, 40.f), &SmokeAt))
+		{
+			bSmoked = true;
+			continue;
+		}
 		if (!bHorde)
 		{
 			// roaming infected notice you when they see you, or hear you right next to them;
@@ -539,7 +564,7 @@ void ADHZombie::Think()
 		}
 	}
 	// once on your trail they keep following for a while, even around a corner
-	if (!Best && !bHorde && Target.IsValid() && !Target->bDead)
+	if (!Best && !bHorde && !bSmoked && Target.IsValid() && !Target->bDead)
 	{
 		const float D = FVector::Dist(MyLoc, Target->GetActorLocation());
 		if (D < 3500.f)
@@ -551,6 +576,13 @@ void ADHZombie::Think()
 	if (Best || !Target.IsValid() || Target->bDead)
 	{
 		Target = Best;
+	}
+	if (!Best && bSmoked)
+	{
+		// lost you in the smoke: wander into the cloud where you were last seen
+		Target = nullptr;
+		bHasNoise = true;
+		NoiseLocation = SmokeAt + FVector(FMath::FRandRange(-250.f, 250.f), FMath::FRandRange(-250.f, 250.f), 0.f);
 	}
 
 	// Think less often when far away from everyone (keeps 200+ zombies cheap)
@@ -967,10 +999,25 @@ float ADHZombie::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 		}
 	}
 
+	// melee weapons: blades cut limbs off sooner, the sledgehammer sends them flying
+	float LimbFactor = 1.f;
+	float StaggerFor = 0.25f;
+	if (bLastHitMelee)
+	{
+		if (const ADHCharacter* Hitter = Cast<ADHCharacter>(DamageCauser))
+		{
+			LimbFactor = Hitter->LastMeleeCut;
+			StaggerFor = FMath::Max(StaggerFor, Hitter->LastMeleeStagger);
+			if (Hitter->LastMeleeStagger >= 1.f && Type != EDHZombieType::Brute && !IsBoss() && Health > 0.f)
+			{
+				LaunchCharacter((GetActorLocation() - Hitter->GetActorLocation()).GetSafeNormal2D() * 650.f + FVector(0.f, 0.f, 220.f), true, true);
+			}
+		}
+	}
 	// heavy hits make the small ones stumble
 	if (Applied >= 20.f && Type != EDHZombieType::Brute && !IsBoss())
 	{
-		StaggerUntil = GetWorld()->GetTimeSeconds() + 0.25f;
+		StaggerUntil = GetWorld()->GetTimeSeconds() + StaggerFor;
 	}
 	// getting shot makes them come for you
 	if (EventInstigator)
@@ -982,7 +1029,7 @@ float ADHZombie::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 	}
 	if (bGore)
 	{
-		HandleLimbHit(Limb, Applied, ShotDir, bBlast, DamageCauser, Health <= 0.f);
+		HandleLimbHit(Limb, Applied * LimbFactor, ShotDir, bBlast, DamageCauser, Health <= 0.f);
 	}
 	if (Health <= 0.f)
 	{
@@ -1118,6 +1165,22 @@ void ADHZombie::Ignite(float Seconds, float DamagePerSecond, AController* Credit
 		bOnFire = true;
 		OnRep_OnFire();
 	}
+}
+
+void ADHZombie::Flash(float Seconds)
+{
+	if (bDead || !HasAuthority())
+	{
+		return;
+	}
+	BlindUntil = FMath::Max(BlindUntil, GetWorld()->GetTimeSeconds() + Seconds);
+	ChargeUntil = 0.f;
+	NextThinkTime = 0.f;
+}
+
+bool ADHZombie::IsBlinded() const
+{
+	return GetWorld() && GetWorld()->GetTimeSeconds() < BlindUntil;
 }
 
 void ADHZombie::TickFire(float DeltaSeconds)

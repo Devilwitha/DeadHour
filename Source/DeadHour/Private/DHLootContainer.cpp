@@ -143,6 +143,8 @@ void ADHLootContainer::Refill()
 		Roll(EDHItem::Cloth, 0.30f, 1, 3);
 		Roll(EDHItem::Electronics, 0.12f, 1, 1);
 		RollSeeds(0.22f);
+		Roll(EDHItem::Knife, 0.04f, 1, 1);
+		Roll(EDHItem::Molotov, 0.06f, 1, 1);
 		break;
 	case EDHContainer::Dumpster:
 		Roll(EDHItem::Scrap, 0.75f, 2, 4);
@@ -154,6 +156,8 @@ void ADHLootContainer::Refill()
 		Roll(EDHItem::Electronics, 0.30f, 1, 2);
 		Roll(EDHItem::Cloth, 0.35f, 1, 3);
 		Roll(EDHItem::RawMeat, 0.10f, 1, 1);
+		Roll(EDHItem::Pickaxe, 0.03f, 1, 1);
+		Roll(EDHItem::Sledgehammer, 0.02f, 1, 1);
 		break;
 	case EDHContainer::CarTrunk:
 		Roll(EDHItem::Scrap, 0.55f, 1, 3);
@@ -172,6 +176,8 @@ void ADHLootContainer::Refill()
 		Roll(EDHItem::Cash, 0.3f, 20, 50);
 		Roll(EDHItem::Fuel, 0.40f, 1, 2);
 		Roll(EDHItem::Electronics, 0.25f, 1, 2);
+		Roll(EDHItem::FireAxe, 0.05f, 1, 1);
+		Roll(EDHItem::Molotov, 0.10f, 1, 2);
 		break;
 	case EDHContainer::Medical:
 		Roll(EDHItem::Bandage, 0.75f, 1, 3);
@@ -196,6 +202,9 @@ void ADHLootContainer::Refill()
 		Roll(EDHItem::WeaponSlug, 0.04f, 1, 1);
 		Roll(EDHItem::Ammo40mm, 0.3f, 1, 3);
 		Roll(EDHItem::Grenade, 0.40f, 1, 2);
+		Roll(EDHItem::Flashbang, 0.30f, 1, 2);
+		Roll(EDHItem::SmokeGrenade, 0.30f, 1, 2);
+		Roll(EDHItem::Knife, 0.15f, 1, 1);
 		Roll(EDHItem::Claymore, 0.15f, 1, 1);
 		Roll(EDHItem::Medkit, 0.30f, 1, 1);
 		Roll(EDHItem::Scrap, 0.55f, 3, 6);
@@ -222,6 +231,8 @@ void ADHLootContainer::Refill()
 		Roll(EDHItem::Bandage, 0.35f, 1, 2);
 		Roll(EDHItem::Medkit, 0.15f, 1, 1);
 		Roll(EDHItem::Grenade, 0.06f, 1, 1);
+		Roll(EDHItem::Flashbang, 0.12f, 1, 1);
+		Roll(EDHItem::SmokeGrenade, 0.10f, 1, 1);
 		Roll(EDHItem::Cash, 0.30f, 20, 60);
 		break;
 	case EDHContainer::GunRack:
@@ -267,6 +278,8 @@ void ADHLootContainer::Refill()
 		}
 		Contents.Add(FDHItemStack(EDHItem::Grenade, FMath::RandRange(2, 3)));
 		Contents.Add(FDHItemStack(EDHItem::Claymore, FMath::RandRange(1, 2)));
+		Contents.Add(FDHItemStack(FMath::RandBool() ? EDHItem::Flashbang : EDHItem::SmokeGrenade, 2));
+		Contents.Add(FDHItemStack(EDHItem::Molotov, 2));
 		Contents.Add(FDHItemStack(EDHItem::Medkit, 1));
 		Contents.Add(FDHItemStack(EDHItem::Scrap, FMath::RandRange(5, 9)));
 		Contents.Add(FDHItemStack(EDHItem::Cash, FMath::RandRange(5, 9) * 50));

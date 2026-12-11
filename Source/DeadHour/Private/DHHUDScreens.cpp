@@ -256,6 +256,45 @@ void ADHHUD::DrawItemIcon(EDHItem Item, float CX, float CY, float Size)
 		R(3.2f, 7.f, 3.6f, 0.6f, FLinearColor(0.2f, 0.45f, 0.15f));
 		return;
 	}
+	case EDHItem::Molotov:
+		// green bottle, rag in the neck
+		R(3.4f, 4.2f, 3.2f, 5.0f, FLinearColor(0.2f, 0.42f, 0.18f, 0.95f));
+		R(4.3f, 2.2f, 1.4f, 2.2f, FLinearColor(0.2f, 0.42f, 0.18f, 0.95f));
+		R(4.1f, 0.8f, 1.8f, 1.6f, FLinearColor(0.85f, 0.75f, 0.55f));
+		D(5.0f, 0.9f, 0.8f, FLinearColor(1.f, 0.55f, 0.15f));
+		return;
+	case EDHItem::Flashbang:
+		R(3.3f, 2.8f, 3.4f, 5.6f, FLinearColor(0.62f, 0.64f, 0.66f));
+		R(3.3f, 4.6f, 3.4f, 0.6f, FLinearColor(0.2f, 0.2f, 0.22f));
+		R(3.6f, 1.8f, 2.8f, 1.0f, Steel);
+		R(6.4f, 2.0f, 0.6f, 3.0f, Steel);
+		return;
+	case EDHItem::SmokeGrenade:
+		R(3.3f, 2.8f, 3.4f, 5.6f, FLinearColor(0.32f, 0.38f, 0.26f));
+		R(3.3f, 3.6f, 3.4f, 1.0f, FLinearColor(0.85f, 0.85f, 0.8f));
+		R(3.6f, 1.8f, 2.8f, 1.0f, Steel);
+		D(7.4f, 1.8f, 1.2f, FLinearColor(0.75f, 0.75f, 0.75f, 0.7f));
+		return;
+	case EDHItem::Knife:
+		R(1.4f, 4.4f, 4.4f, 1.4f, FLinearColor(0.78f, 0.8f, 0.82f));
+		R(5.6f, 4.2f, 0.6f, 1.8f, DarkSteel);
+		R(6.2f, 4.4f, 2.6f, 1.4f, FLinearColor(0.25f, 0.18f, 0.12f));
+		return;
+	case EDHItem::FireAxe:
+		R(4.5f, 1.2f, 1.0f, 7.6f, FLinearColor(0.55f, 0.36f, 0.18f));
+		R(2.0f, 1.2f, 3.0f, 2.4f, FLinearColor(0.75f, 0.12f, 0.1f));
+		R(1.4f, 1.0f, 1.0f, 2.8f, FLinearColor(0.8f, 0.8f, 0.82f));
+		return;
+	case EDHItem::Sledgehammer:
+		R(4.5f, 3.0f, 1.0f, 5.8f, FLinearColor(0.55f, 0.36f, 0.18f));
+		R(2.4f, 1.0f, 5.2f, 2.4f, DarkSteel);
+		return;
+	case EDHItem::Pickaxe:
+		R(4.5f, 2.0f, 1.0f, 6.8f, FLinearColor(0.55f, 0.36f, 0.18f));
+		R(1.2f, 1.4f, 7.6f, 1.0f, Steel);
+		R(1.0f, 2.2f, 1.0f, 0.8f, Steel);
+		R(8.0f, 2.2f, 1.0f, 0.8f, Steel);
+		return;
 	case EDHItem::RawMeat:
 		D(4.4f, 5.2f, 2.8f, FLinearColor(0.72f, 0.12f, 0.12f));
 		D(6.0f, 4.4f, 1.9f, FLinearColor(0.78f, 0.16f, 0.15f));
@@ -715,6 +754,11 @@ void ADHHUD::DrawInventoryScreen(ADHCharacter* C, float W, float H, float S)
 	const ADHPlayerState* PS = C->GetPlayerState<ADHPlayerState>();
 	TArray<FString> Gear;
 	Gear.Add(FString::Printf(TEXT("Frag grenades  %d"), Inv->GetCount(EDHItem::Grenade)));
+	for (EDHItem T : { EDHItem::Molotov, EDHItem::Flashbang, EDHItem::SmokeGrenade })
+	{
+		if (Inv->GetCount(T) > 0) Gear.Add(FString::Printf(TEXT("%ss  %d"), *DHData::ItemName(T), Inv->GetCount(T)));
+	}
+	Gear.Add(FString::Printf(TEXT("Throws: %s   Melee: %s"), *DHData::ItemName(C->GetThrowable()), C->GetMeleeItem() != EDHItem::None ? *DHData::ItemName(C->GetMeleeItem()) : TEXT("rifle butt")));
 	if (Inv->GetCount(EDHItem::Ammo40mm) > 0) Gear.Add(FString::Printf(TEXT("40mm grenades  %d"), Inv->GetCount(EDHItem::Ammo40mm)));
 	Gear.Add(FString::Printf(TEXT("Armor  %d"), FMath::CeilToInt(V->Armor)));
 	if (PS) Gear.Add(FString::Printf(TEXT("Cash  $%d"), PS->Cash));
@@ -823,7 +867,12 @@ void ADHHUD::DrawInventoryScreen(ADHCharacter* C, float W, float H, float S)
 			DrawText(Line, FLinearColor(0.85f, 0.85f, 0.8f), DX + 20.f * S, DY, Small, 1.15f * S);
 			DY += 24.f * S;
 		}
-		if (Cat == 0)
+		if (Cat == 0 && DHData::IsMelee(St.Item))
+		{
+			DY += 8.f * S;
+			DrawText(C->GetMeleeItem() == St.Item ? TEXT("Equipped - the melee key swings it") : TEXT("Equip it to swing it with the melee key"), Dim, DX + 20.f * S, DY, Small, 1.1f * S);
+		}
+		else if (Cat == 0)
 		{
 			const FDHWeaponDef& Wd = DHData::GetWeapon(DHData::WeaponFromItem(St.Item));
 			DY += 8.f * S;
@@ -834,7 +883,8 @@ void ADHHUD::DrawInventoryScreen(ADHCharacter* C, float W, float H, float S)
 
 		// actions
 		const bool bDeploy = St.Item == EDHItem::Claymore || St.Item == EDHItem::Turret;
-		const FString Primary = Cat == 0 ? TEXT("EQUIP") : (Cat == 2 || Cat == 3) ? TEXT("USE") : bDeploy ? TEXT("PLACE") : FString();
+		const FString Primary = DHData::IsMelee(St.Item) && C->GetMeleeItem() == St.Item ? TEXT("PUT AWAY") : Cat == 0 ? TEXT("EQUIP") : (Cat == 2 || Cat == 3) ? TEXT("USE")
+			: bDeploy ? TEXT("PLACE") : DHData::IsThrowable(St.Item) ? (C->GetThrowable() == St.Item ? TEXT("SELECTED") : TEXT("SELECT")) : FString();
 		const float BH = 54.f * S, BW = (DW - 52.f * S) * 0.5f;
 		const float BY = Bottom - BH - 16.f * S;
 		if (!Primary.IsEmpty())

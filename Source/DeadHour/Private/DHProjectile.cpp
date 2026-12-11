@@ -3,7 +3,9 @@
 #include "DHAssetSettings.h"
 #include "DHCharacter.h"
 #include "DHExplosion.h"
+#include "DHFire.h"
 #include "DHSurvivalComponent.h"
+#include "DHThrowables.h"
 
 #include "Components/PointLightComponent.h"
 #include "Components/SphereComponent.h"
@@ -52,6 +54,8 @@ ADHProjectile::ADHProjectile()
 	Movement->Bounciness = 0.35f;
 	Movement->Friction = 0.5f;
 	Movement->InitialSpeed = 0.f;
+	// Launch() hands over a world velocity (the actor already faces along it, so a local one would turn twice)
+	Movement->bInitialVelocityInLocalSpace = false;
 	Movement->MaxSpeed = 4000.f;
 	Movement->ProjectileGravityScale = 1.f;
 }
@@ -93,6 +97,17 @@ ADHProjectile* ADHProjectile::Launch(UWorld* World, EDHProjectile InKind, const 
 		P->Collision->InitSphereRadius(5.f);
 		P->Fuse = 6.f;
 	}
+	if (InKind == EDHProjectile::Molotov)
+	{
+		// the bottle breaks on the infected as well as on walls
+		P->Collision->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+		P->Movement->bShouldBounce = false;
+		P->Collision->InitSphereRadius(7.f);
+	}
+	if (InKind == EDHProjectile::Flash || InKind == EDHProjectile::Smoke)
+	{
+		P->Fuse = InKind == EDHProjectile::Flash ? 1.6f : 1.4f;
+	}
 	if (InKind == EDHProjectile::Acid)
 	{
 		// acid splashes on survivors too
@@ -106,6 +121,7 @@ ADHProjectile* ADHProjectile::Launch(UWorld* World, EDHProjectile InKind, const 
 	}
 	P->Movement->Velocity = Velocity;
 	P->FinishSpawning(Xform);
+	UE_LOG(LogTemp, Log, TEXT("DHTest projectile %d launched at %s velocity %s"), (int32)InKind, *Start.ToString(), *Velocity.ToString());
 	return P;
 }
 
@@ -115,7 +131,7 @@ void ADHProjectile::BeginPlay()
 	Movement->OnProjectileBounce.AddDynamic(this, &ADHProjectile::OnBounce);
 	Movement->OnProjectileStop.AddDynamic(this, &ADHProjectile::OnStop);
 	ApplyLook();
-	SetLifeSpan(Kind == EDHProjectile::Acid ? 6.f : 8.f);
+	SetLifeSpan(Kind == EDHProjectile::Acid || Kind == EDHProjectile::Molotov ? 6.f : 8.f);
 	LaunchLocation = LaunchLocation.IsZero() ? GetActorLocation() : LaunchLocation;
 }
 
@@ -148,6 +164,37 @@ void ADHProjectile::ApplyLook()
 		Movement->ProjectileGravityScale = 0.55f;
 		return;
 	}
+	if (Kind == EDHProjectile::Molotov || Kind == EDHProjectile::Flash || Kind == EDHProjectile::Smoke)
+	{
+		const UDHAssetSettings* Art = UDHAssetSettings::Get();
+		const TSoftObjectPtr<UStaticMesh>& Soft = Kind == EDHProjectile::Molotov ? Art->MolotovMesh : Kind == EDHProjectile::Flash ? Art->FlashbangMesh : Art->SmokeGrenadeMesh;
+		const float Length = Kind == EDHProjectile::Molotov ? 28.f : 14.f;
+		if (UStaticMesh* Model = DHAssets::Load(Soft))
+		{
+			// packs ship these at all kinds of sizes: scale the longest side to the real thing, centred on the pivot
+			const FBox B = Model->GetBoundingBox();
+			const float Scale = Length / FMath::Max(1.f, B.GetSize().GetMax());
+			Mesh->SetStaticMesh(Model);
+			Mesh->SetRelativeScale3D(FVector(Scale));
+			Mesh->SetRelativeLocation(-B.GetCenter() * Scale);
+		}
+		else
+		{
+			DHAssets::Setup(Mesh, EDHShape::Cylinder, Kind == EDHProjectile::Molotov ? FLinearColor(0.25f, 0.45f, 0.2f) : Kind == EDHProjectile::Flash ? FLinearColor(0.5f, 0.52f, 0.55f) : FLinearColor(0.25f, 0.3f, 0.22f));
+			Mesh->SetRelativeScale3D(FVector(0.07f, 0.07f, Length / 100.f));
+		}
+		if (Kind == EDHProjectile::Molotov && GetNetMode() != NM_DedicatedServer && !Rag)
+		{
+			// a lit rag: small flame and a warm light that tumble with the bottle
+			Rag = NewObject<UDHFireComponent>(this);
+			Rag->SetupAttachment(Collision);
+			Rag->RegisterComponent();
+			Rag->Setup(16.f);
+			Glow->SetLightColor(FLinearColor(1.f, 0.55f, 0.2f));
+			Glow->SetIntensity(1800.f);
+		}
+		return;
+	}
 	if (UStaticMesh* Model = DHAssets::Load(UDHAssetSettings::Get()->GrenadeMesh))
 	{
 		Mesh->SetStaticMesh(Model);
@@ -165,7 +212,20 @@ void ADHProjectile::ApplyLook()
 void ADHProjectile::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (Kind == EDHProjectile::Grenade)
+	if (Kind == EDHProjectile::Molotov)
+	{
+		Mesh->AddLocalRotation(FRotator(DeltaSeconds * 540.f, 0.f, 0.f));
+	}
+	else if (Kind == EDHProjectile::Flash || Kind == EDHProjectile::Smoke)
+	{
+		Fuse -= DeltaSeconds;
+		Mesh->AddLocalRotation(FRotator(0.f, 0.f, Movement->Velocity.Size() * DeltaSeconds * 0.8f));
+		if (Fuse <= 0.f && HasAuthority())
+		{
+			Detonate(GetActorLocation());
+		}
+	}
+	else if (Kind == EDHProjectile::Grenade)
 	{
 		Fuse -= DeltaSeconds;
 		Glow->SetIntensity(FMath::Frac(Fuse * (Fuse < 0.8f ? 6.f : 2.f)) > 0.5f ? 1500.f : 0.f);
@@ -187,7 +247,7 @@ void ADHProjectile::Tick(float DeltaSeconds)
 
 void ADHProjectile::OnBounce(const FHitResult& Hit, const FVector& ImpactVelocity)
 {
-	if (Kind == EDHProjectile::Acid || Kind == EDHProjectile::Launcher)
+	if (Kind == EDHProjectile::Acid || Kind == EDHProjectile::Launcher || Kind == EDHProjectile::Molotov)
 	{
 		OnStop(Hit);
 		return;
@@ -202,6 +262,11 @@ void ADHProjectile::OnBounce(const FHitResult& Hit, const FVector& ImpactVelocit
 
 void ADHProjectile::OnStop(const FHitResult& Hit)
 {
+	if (Kind == EDHProjectile::Molotov && HasAuthority())
+	{
+		Detonate(Hit.bBlockingHit ? FVector(Hit.ImpactPoint) : GetActorLocation());
+		return;
+	}
 	if ((Kind == EDHProjectile::Acid || Kind == EDHProjectile::Launcher) && HasAuthority())
 	{
 		if (Kind == EDHProjectile::Launcher && FVector::Dist(LaunchLocation, GetActorLocation()) < 300.f)
@@ -230,6 +295,7 @@ void ADHProjectile::Detonate(const FVector& Location)
 		return;
 	}
 	bDone = true;
+	UE_LOG(LogTemp, Log, TEXT("DHTest projectile %d went off at %s, %.0f m from where it left"), (int32)Kind, *Location.ToString(), FVector::Dist(Location, LaunchLocation) / 100.f);
 	if (Kind == EDHProjectile::Grenade)
 	{
 		ADHExplosion::Explode(GetWorld(), Location, 520.f, 170.f, InstigatorController.Get(), this, EDHBlast::Frag, 0.6f);
@@ -237,6 +303,18 @@ void ADHProjectile::Detonate(const FVector& Location)
 	else if (Kind == EDHProjectile::Launcher)
 	{
 		ADHExplosion::Explode(GetWorld(), Location, 430.f, 190.f, InstigatorController.Get(), this, EDHBlast::Frag, 0.5f);
+	}
+	else if (Kind == EDHProjectile::Molotov)
+	{
+		ADHFireArea::Spawn(GetWorld(), Location, GetInstigator(), InstigatorController.Get());
+	}
+	else if (Kind == EDHProjectile::Flash)
+	{
+		ADHFlashBurst::Spawn(GetWorld(), Location, InstigatorController.Get());
+	}
+	else if (Kind == EDHProjectile::Smoke)
+	{
+		ADHSmokeCloud::Spawn(GetWorld(), Location);
 	}
 	else
 	{

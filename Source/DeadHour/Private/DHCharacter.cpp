@@ -15,6 +15,7 @@
 #include "DHWorkbench.h"
 #include "DHHUD.h"
 #include "DHFPAnimInstance.h"
+#include "Animation/AnimSequence.h"
 #include "DHTrader.h"
 #include "DHProjectile.h"
 #include "DHPlayerState.h"
@@ -195,6 +196,13 @@ ADHCharacter::ADHCharacter()
 	FPArms->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
 	FPArms->SetVisibility(false);
 
+	FPMelee = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FPMelee"));
+	FPMelee->SetupAttachment(FPArms);
+	FPMelee->SetOnlyOwnerSee(true);
+	DHAssets::MakeVisualOnly(FPMelee);
+	FPMelee->SetCastShadow(false);
+	FPMelee->SetVisibility(false);
+
 	TPWeaponSkeletal = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("TPWeaponSkeletal"));
 	TPWeaponSkeletal->SetupAttachment(GetMesh());
 	TPWeaponSkeletal->SetOwnerNoSee(true);
@@ -246,6 +254,7 @@ void ADHCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ADHCharacter, Slots);
 	DOREPLIFETIME_CONDITION(ADHCharacter, MagAmmo, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(ADHCharacter, MeleeItem, COND_OwnerOnly);
 	DOREPLIFETIME(ADHCharacter, Mods);
 	DOREPLIFETIME(ADHCharacter, ActiveSlot);
 	DOREPLIFETIME(ADHCharacter, bReloading);
@@ -310,6 +319,8 @@ void ADHCharacter::SetupPlayerInputComponent(UInputComponent* PIC)
 	PIC->BindAction(TEXT("Perks"), IE_Pressed, this, &ADHCharacter::PerksPressed);
 	// base: craft tab, build menu pages, mouse wheel picks the piece in build mode
 	PIC->BindKey(EKeys::K, IE_Pressed, this, &ADHCharacter::ToggleCraft);
+	// H: which throwable the grenade key throws
+	PIC->BindKey(EKeys::H, IE_Pressed, this, &ADHCharacter::CycleThrowable);
 	PIC->BindKey(EKeys::X, IE_Pressed, this, &ADHCharacter::BuildCategoryKey);
 	PIC->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &ADHCharacter::MouseWheelUp);
 	PIC->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &ADHCharacter::MouseWheelDown);
@@ -801,7 +812,11 @@ void ADHCharacter::TickFire(float DeltaSeconds)
 	Bloom = FMath::FInterpTo(Bloom, 0.f, DeltaSeconds, 5.f);
 	KickBack = FMath::FInterpTo(KickBack, 0.f, DeltaSeconds, 14.f);
 
-	if (bTriggerHeld && !bBuildMode)
+	if (bMeleeSwinging && Now >= MeleeSwingEnd)
+	{
+		EndMeleeSwing();
+	}
+	if (bTriggerHeld && !bBuildMode && !bMeleeSwinging)
 	{
 		const bool bSprintOut = (Now - SprintEndTime) < 0.12f;
 		if (!bSprinting && !bSprintOut && !bReloading && W.Id != EDHWeaponId::None)
@@ -1100,35 +1115,121 @@ void ADHCharacter::SpawnTracer(const FVector& Start, const FVector& End) const
 void ADHCharacter::MeleePressed()
 {
 	const float Now = GetWorld()->GetTimeSeconds();
-	if (bDead || IsPanelOpen() || Now - LastMeleeTime < 0.7f)
+	const FDHMeleeDef& Def = DHData::GetMelee(GetMeleeItem());
+	if (bDead || IsPanelOpen() || bBuildMode || Now - LastMeleeTime < Def.Cooldown)
 	{
 		return;
 	}
 	LastMeleeTime = Now;
-	KickBack = -10.f; // jab forward
+	bTriggerHeld = false;
+	if (Def.Item != EDHItem::None)
+	{
+		StartMeleeSwing(Def);
+	}
+	else
+	{
+		KickBack = -10.f; // jab forward with the rifle butt
+	}
+	DHAssets::PlaySound3D(this, DHAssets::Load(UDHAssetSettings::Get()->MeleeSwingSound), GetActorLocation(), 1200.f, 0.8f);
 	ServerMelee(Camera->GetComponentLocation(), Camera->GetForwardVector());
+}
+
+void ADHCharacter::DebugMeleeHold(float Seconds)
+{
+	StartMeleeSwing(DHData::GetMelee(GetMeleeItem()), Seconds);
+}
+
+void ADHCharacter::StartMeleeSwing(const FDHMeleeDef& Def, float HoldAt)
+{
+	if (!IsLocallyControlled())
+	{
+		return;
+	}
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	const FDHMeleeVisual* Visual = Art->MeleeWeapons.Find(Def.Item);
+	UStaticMesh* Model = Visual ? DHAssets::Load(Visual->Mesh) : nullptr;
+	UAnimSequence* Swing = DHAssets::Load(Art->MeleeSwingAnim);
+	UDHFPAnimInstance* Anim = GetArmsAnim();
+	if (!bArmsMode || !Model || !Swing || !Anim)
+	{
+		KickBack = -14.f;
+		return;
+	}
+	// the gun goes away, the melee weapon comes into the right hand for the swing
+	FPMelee->SetStaticMesh(Model);
+	FPMelee->AttachToComponent(FPArms, FAttachmentTransformRules::SnapToTargetNotIncludingScale, Art->FirstPersonWeaponBone);
+	FPMelee->SetRelativeTransform(FTransform(Visual->GripRotation, Visual->GripOffset, FVector(Visual->Scale)));
+	FPMelee->SetVisibility(true);
+	FPWeaponStatic->SetHiddenInGame(true, true);
+	FPWeaponSkeletal->SetHiddenInGame(true, true);
+	const float Duration = HoldAt >= 0.f ? 5.f : Def.Cooldown * 0.95f;
+	UAnimSequence* Idle = DHAssets::Load(Art->MeleeIdleAnim);
+	if (HoldAt >= 0.f)
+	{
+		Anim->PlayMelee(Idle, Swing, HoldAt, HoldAt + 0.06f, Duration);
+	}
+	else
+	{
+		Anim->PlayMelee(Idle, Swing, Art->MeleeSwingStart, Art->MeleeSwingEnd, Duration);
+	}
+	MeleeSwingEnd = GetWorld()->GetTimeSeconds() + Duration;
+	bMeleeSwinging = true;
+}
+
+void ADHCharacter::EndMeleeSwing()
+{
+	if (!bMeleeSwinging)
+	{
+		return;
+	}
+	bMeleeSwinging = false;
+	FPMelee->SetVisibility(false);
+	FPWeaponStatic->SetHiddenInGame(false, true);
+	FPWeaponSkeletal->SetHiddenInGame(false, true);
+	if (UDHFPAnimInstance* Anim = GetArmsAnim())
+	{
+		Anim->StopMelee();
+		if (bArmsMode)
+		{
+			Anim->PlayEquip();
+		}
+	}
+}
+
+EDHItem ADHCharacter::GetMeleeItem() const
+{
+	return MeleeItem != EDHItem::None && Inventory && Inventory->Has(MeleeItem, 1) ? MeleeItem : EDHItem::None;
 }
 
 void ADHCharacter::ServerMelee_Implementation(FVector_NetQuantize Start, FVector_NetQuantizeNormal Dir)
 {
 	const float Now = GetWorld()->GetTimeSeconds();
-	if (bDead || Now - LastMeleeTime < 0.6f)
+	const FDHMeleeDef& Def = DHData::GetMelee(GetMeleeItem());
+	if (bDead || Now - ServerLastMeleeTime < Def.Cooldown * 0.85f)
 	{
 		return;
 	}
-	LastMeleeTime = Now;
+	ServerLastMeleeTime = Now;
 
 	FHitResult Hit;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(DHMelee), false, this);
 	const FVector Origin = Camera->GetComponentLocation();
-	if (GetWorld()->SweepSingleByChannel(Hit, Origin, Origin + Dir * 170.f, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(25.f), Params))
+	// a narrow sweep first (heads), then a wider one so a swing that grazes a body still lands
+	if (GetWorld()->SweepSingleByChannel(Hit, Origin, Origin + FVector(Dir) * Def.Range, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(25.f), Params)
+		|| GetWorld()->SweepSingleByChannel(Hit, Origin, Origin + FVector(Dir) * Def.Range * 0.9f, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(50.f), Params))
 	{
 		AActor* Target = Hit.GetActor();
 		if (Target && Target->CanBeDamaged() && !IsActorDead(Target))
 		{
 			const bool bIsHead = Hit.GetComponent() && Hit.GetComponent()->ComponentHasTag(TEXT("Head"));
-			const float Fist = GetPerk(EDHPerk::IronFist) > 0 ? 2.5f : 1.f;
-			UGameplayStatics::ApplyPointDamage(Target, (bIsHead ? 110.f : 55.f) * Fist, Dir, Hit, GetController(), this, UDHMeleeDamage::StaticClass());
+			const float Fist = GetPerk(EDHPerk::IronFist) > 0 ? (Def.Item == EDHItem::None ? 2.5f : 1.5f) : 1.f;
+			LastMeleeCut = Def.Cut;
+			LastMeleeStagger = Def.Stagger;
+			UGameplayStatics::ApplyPointDamage(Target, Def.Damage * (bIsHead ? Def.HeadMultiplier : 1.f) * Fist, Dir, Hit, GetController(), this, UDHMeleeDamage::StaticClass());
+			UE_LOG(LogTemp, Log, TEXT("DHTest melee: %s hit %s (%s) for %.0f%s"), Def.Name, *Target->GetName(), *GetNameSafe(Hit.GetComponent()), Def.Damage * (bIsHead ? Def.HeadMultiplier : 1.f) * Fist, IsActorDead(Target) ? TEXT(", killed") : TEXT(""));
+			LastMeleeCut = 1.f;
+			LastMeleeStagger = 0.25f;
+			MulticastMeleeHit(Hit.ImpactPoint);
 			if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
 			{
 				if (Target->IsA<ADHCharacter>() || Target->IsA<ADHZombie>())
@@ -1137,6 +1238,14 @@ void ADHCharacter::ServerMelee_Implementation(FVector_NetQuantize Start, FVector
 				}
 			}
 		}
+	}
+}
+
+void ADHCharacter::MulticastMeleeHit_Implementation(FVector_NetQuantize At)
+{
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		DHAssets::PlaySound3D(this, DHAssets::Load(UDHAssetSettings::Get()->MeleeHitSound), At, 1500.f, 1.f);
 	}
 }
 
@@ -2521,6 +2630,11 @@ void ADHCharacter::ScreenUseSelected()
 	default:
 		break;
 	}
+	if (DHData::IsThrowable(Item))
+	{
+		SelectThrowable(Item);
+		return;
+	}
 	if (Item == EDHItem::Claymore || Item == EDHItem::Turret)
 	{
 		// straight into build mode with it in your hands
@@ -2624,6 +2738,21 @@ void ADHCharacter::HandleScreenButton(FName Action)
 
 void ADHCharacter::ServerEquipItem_Implementation(EDHItem Item)
 {
+	if (DHData::IsMelee(Item))
+	{
+		if (bDead || !Inventory->Has(Item, 1))
+		{
+			return;
+		}
+		// melee weapons stay in the bag: equipping one only says which the melee key swings
+		MeleeItem = MeleeItem == Item ? EDHItem::None : Item;
+		if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
+		{
+			PC->ClientNotify(MeleeItem == EDHItem::None ? FString::Printf(TEXT("Put the %s away - melee is the rifle butt again"), *DHData::ItemName(Item))
+				: FString::Printf(TEXT("%s ready - swing it with the melee key"), *DHData::ItemName(Item)), FLinearColor::White);
+		}
+		return;
+	}
 	const EDHWeaponId New = DHData::WeaponFromItem(Item);
 	if (bDead || New == EDHWeaponId::None || !Inventory->Has(Item, 1))
 	{
@@ -3142,7 +3271,110 @@ void ADHCharacter::ApplyPerks()
 
 int32 ADHCharacter::GrenadeCount() const
 {
-	return Inventory->GetCount(EDHItem::Grenade);
+	return Inventory ? Inventory->GetCount(GetThrowable()) : 0;
+}
+
+namespace
+{
+	const EDHItem GThrowables[] = { EDHItem::Grenade, EDHItem::Molotov, EDHItem::Flashbang, EDHItem::SmokeGrenade };
+
+	int32 ThrowableIndex(EDHItem Item)
+	{
+		for (int32 i = 0; i < UE_ARRAY_COUNT(GThrowables); ++i)
+		{
+			if (GThrowables[i] == Item)
+			{
+				return i;
+			}
+		}
+		return 0;
+	}
+}
+
+EDHItem ADHCharacter::GetThrowable() const
+{
+	if (!Inventory || Inventory->Has(SelectedThrowable, 1))
+	{
+		return SelectedThrowable;
+	}
+	// out of the picked one: the next kind you still carry
+	const int32 Start = ThrowableIndex(SelectedThrowable);
+	for (int32 i = 1; i < UE_ARRAY_COUNT(GThrowables); ++i)
+	{
+		const EDHItem Next = GThrowables[(Start + i) % UE_ARRAY_COUNT(GThrowables)];
+		if (Inventory->Has(Next, 1))
+		{
+			return Next;
+		}
+	}
+	return SelectedThrowable;
+}
+
+void ADHCharacter::CycleThrowable()
+{
+	if (bDead || Screen != EDHScreen::None)
+	{
+		return;
+	}
+	const EDHItem Current = GetThrowable();
+	const int32 Start = ThrowableIndex(Current);
+	for (int32 i = 1; i <= UE_ARRAY_COUNT(GThrowables); ++i)
+	{
+		const EDHItem Next = GThrowables[(Start + i) % UE_ARRAY_COUNT(GThrowables)];
+		if (Inventory->Has(Next, 1) || i == UE_ARRAY_COUNT(GThrowables))
+		{
+			SelectThrowable(Next);
+			return;
+		}
+	}
+}
+
+void ADHCharacter::SelectThrowable(EDHItem Item)
+{
+	if (!DHData::IsThrowable(Item))
+	{
+		return;
+	}
+	SelectedThrowable = Item;
+	if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
+	{
+		PC->PushMessage(FString::Printf(TEXT("%s ready (%d) - throw with the grenade key"), *DHData::ItemName(Item), Inventory->GetCount(Item)), FLinearColor(0.8f, 0.95f, 0.7f));
+	}
+}
+
+void ADHCharacter::Blind(float Seconds)
+{
+	if (Seconds <= 0.f)
+	{
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (Now + Seconds > BlindUntil)
+	{
+		BlindUntil = Now + Seconds;
+		BlindLength = Seconds;
+	}
+}
+
+float ADHCharacter::GetBlindAlpha() const
+{
+	const float Left = BlindUntil - GetWorld()->GetTimeSeconds();
+	if (Left <= 0.f)
+	{
+		return 0.f;
+	}
+	// white for most of it, fading out over the last 1.5 s (short flashes start weaker)
+	return FMath::Clamp(Left / 1.5f, 0.f, 1.f) * FMath::Clamp(BlindLength / 1.2f, 0.4f, 1.f);
+}
+
+FVector ADHCharacter::GetCameraLocation() const
+{
+	return Camera->GetComponentLocation();
+}
+
+FVector ADHCharacter::GetCameraForward() const
+{
+	return Camera->GetForwardVector();
 }
 
 void ADHCharacter::AddCameraShake(float Strength)
@@ -3218,11 +3450,12 @@ void ADHCharacter::ThrowGrenade()
 		ServerFireLauncher(Camera->GetComponentLocation(), Camera->GetForwardVector());
 		return;
 	}
-	if (!Inventory->Has(EDHItem::Grenade, 1))
+	const EDHItem Throwable = GetThrowable();
+	if (!Inventory->Has(Throwable, 1))
 	{
 		if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
 		{
-			PC->PushMessage(TEXT("No grenades - buy some at the trader"), FLinearColor(1.f, 0.6f, 0.4f));
+			PC->PushMessage(TEXT("Nothing to throw - buy grenades at the trader or craft molotovs"), FLinearColor(1.f, 0.6f, 0.4f));
 		}
 		return;
 	}
@@ -3230,13 +3463,13 @@ void ADHCharacter::ThrowGrenade()
 	ThrowAnim = 1.f;
 	bTriggerHeld = false;
 	StopSprintInternal();
-	ServerThrowGrenade(Camera->GetComponentLocation(), Camera->GetForwardVector());
+	ServerThrowGrenade(Camera->GetComponentLocation(), Camera->GetForwardVector(), Throwable);
 }
 
-void ADHCharacter::ServerThrowGrenade_Implementation(FVector_NetQuantize Start, FVector_NetQuantizeNormal Dir)
+void ADHCharacter::ServerThrowGrenade_Implementation(FVector_NetQuantize Start, FVector_NetQuantizeNormal Dir, EDHItem Item)
 {
 	const float Now = GetWorld()->GetTimeSeconds();
-	if (bDead || Now - ServerLastGrenadeTime < 0.8f || Inventory->Remove(EDHItem::Grenade, 1) == 0)
+	if (bDead || !DHData::IsThrowable(Item) || Now - ServerLastGrenadeTime < 0.8f || Inventory->Remove(Item, 1) == 0)
 	{
 		return;
 	}
@@ -3252,7 +3485,9 @@ void ADHCharacter::ServerThrowGrenade_Implementation(FVector_NetQuantize Start, 
 		From = Hit.Location - D * 5.f;
 	}
 	const FVector Velocity = D * 1500.f + FVector(0.f, 0.f, 300.f) + GetVelocity() * 0.5f;
-	ADHProjectile::Launch(GetWorld(), EDHProjectile::Grenade, From, Velocity, this, GetController());
+	const EDHProjectile Kind = Item == EDHItem::Molotov ? EDHProjectile::Molotov : Item == EDHItem::Flashbang ? EDHProjectile::Flash
+		: Item == EDHItem::SmokeGrenade ? EDHProjectile::Smoke : EDHProjectile::Grenade;
+	ADHProjectile::Launch(GetWorld(), Kind, From, Velocity, this, GetController());
 	MulticastThrowFX();
 }
 

@@ -12,6 +12,7 @@ class UAnimMontage;
 class USoundBase;
 class UMaterialInterface;
 class UNiagaraSystem;
+class UAnimSequence;
 
 /** Optional art for one weapon. Leave empty to keep the placeholder gun. */
 USTRUCT(BlueprintType)
@@ -51,6 +52,19 @@ struct FDHWeaponVisual
 	UPROPERTY(EditAnywhere, Category = "Weapon") FName MuzzleFlashSocket = TEXT("muzzleFlash");
 	UPROPERTY(EditAnywhere, Category = "Weapon") TSoftObjectPtr<UNiagaraSystem> ShellEjectFX;
 	UPROPERTY(EditAnywhere, Category = "Weapon") FName ShellSocket = TEXT("bulletCaseSocket");
+};
+
+/** Model of a melee weapon and how the first person arms hold it. */
+USTRUCT(BlueprintType)
+struct FDHMeleeVisual
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Melee") TSoftObjectPtr<UStaticMesh> Mesh;
+	/** Relative to the arms' weapon bone (First Person Weapon Bone). */
+	UPROPERTY(EditAnywhere, Category = "Melee") FRotator GripRotation = FRotator::ZeroRotator;
+	UPROPERTY(EditAnywhere, Category = "Melee") FVector GripOffset = FVector::ZeroVector;
+	UPROPERTY(EditAnywhere, Category = "Melee") float Scale = 1.f;
 };
 
 /** Optional model for a weapon attachment. Leave empty to get a placeholder shape. */
@@ -248,6 +262,31 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Base") TSoftObjectPtr<USoundBase> BuildSound;
 	/** Sparks of a shock fence hitting something. */
 	UPROPERTY(Config, EditAnywhere, Category = "Base") TSoftObjectPtr<UNiagaraSystem> ShockFX;
+
+	// ---------- throwables ----------
+	/** Models are scaled to a real size (bottle 28 cm, cans 14 cm), so packs with huge meshes work too. */
+	UPROPERTY(Config, EditAnywhere, Category = "Throwables") TSoftObjectPtr<UStaticMesh> MolotovMesh;
+	UPROPERTY(Config, EditAnywhere, Category = "Throwables") TSoftObjectPtr<UStaticMesh> FlashbangMesh;
+	UPROPERTY(Config, EditAnywhere, Category = "Throwables") TSoftObjectPtr<UStaticMesh> SmokeGrenadeMesh;
+	/** Glass shattering into flames. */
+	UPROPERTY(Config, EditAnywhere, Category = "Throwables") TSoftObjectPtr<USoundBase> MolotovSound;
+	UPROPERTY(Config, EditAnywhere, Category = "Throwables") TSoftObjectPtr<USoundBase> FlashbangSound;
+	/** Hiss of the smoke pouring out. */
+	UPROPERTY(Config, EditAnywhere, Category = "Throwables") TSoftObjectPtr<USoundBase> SmokeSound;
+	/** The smoke cloud (spawned again every few seconds while the cloud lasts). */
+	UPROPERTY(Config, EditAnywhere, Category = "Throwables") TSoftObjectPtr<UNiagaraSystem> SmokeFX;
+
+	// ---------- melee ----------
+	UPROPERTY(Config, EditAnywhere, Category = "Melee") TMap<EDHItem, FDHMeleeVisual> MeleeWeapons;
+	/** First person arms swing (played over the gun's set while the gun is put away). */
+	UPROPERTY(Config, EditAnywhere, Category = "Melee") TSoftObjectPtr<UAnimSequence> MeleeSwingAnim;
+	/** Pose the swing is added onto when it is an additive animation (the knife set's idle). */
+	UPROPERTY(Config, EditAnywhere, Category = "Melee") TSoftObjectPtr<UAnimSequence> MeleeIdleAnim;
+	/** Part of the swing animation that is shown (seconds), so a slow knife flourish fits a quick swing. */
+	UPROPERTY(Config, EditAnywhere, Category = "Melee") float MeleeSwingStart = 0.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Melee") float MeleeSwingEnd = 0.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Melee") TSoftObjectPtr<USoundBase> MeleeSwingSound;
+	UPROPERTY(Config, EditAnywhere, Category = "Melee") TSoftObjectPtr<USoundBase> MeleeHitSound;
 
 	// ---------- helpers ----------
 	const FDHWeaponVisual* FindWeapon(EDHWeaponId Id) const;

@@ -136,6 +136,7 @@ void UDHFPAnimInstance::PlayAction(UAnimSequence* Seq, float Rate, float BlendIn
 	}
 	Action = Seq;
 	ActionTime = 0.f;
+	ActionEnd = 0.f;
 	ActionRate = FMath::Max(0.05f, Rate);
 	ActionBlendIn = BlendIn;
 	if (BlendIn <= 0.f)
@@ -167,6 +168,35 @@ void UDHFPAnimInstance::PlayEquip()
 	PlayAction(Equip, 1.4f, 0.f);
 }
 
+void UDHFPAnimInstance::PlayMelee(UAnimSequence* Base, UAnimSequence* Seq, float From, float To, float Duration)
+{
+	if (!Seq)
+	{
+		return;
+	}
+	MeleeBase = Base;
+	MeleeLeft = Duration;
+	MeleeTime = 0.f;
+	const float Len = Seq->GetPlayLength();
+	To = To > From ? FMath::Min(To, Len) : Len;
+	From = FMath::Clamp(From, 0.f, FMath::Max(0.f, To - 0.05f));
+	PlayAction(Seq, 1.f, 0.05f);
+	ActionRate = FMath::Max(1e-5f, (To - From) / FMath::Max(0.1f, Duration));
+	ActionTime = From;
+	ActionEnd = To;
+}
+
+void UDHFPAnimInstance::StopMelee()
+{
+	MeleeBase = nullptr;
+	MeleeLeft = 0.f;
+	MeleeWeight = 0.f;
+	if (ActionEnd > 0.f)
+	{
+		StopAction();
+	}
+}
+
 void UDHFPAnimInstance::StopAction()
 {
 	Action = nullptr;
@@ -181,7 +211,7 @@ bool UDHFPAnimInstance::IsPureIronsight() const
 float UDHFPAnimInstance::GetOwnPlacementAlpha() const
 {
 	const bool bPlaced = Action && Action != Shot && Action != AdsShot && !Action->IsValidAdditive();
-	return FMath::Max(FMath::Clamp(SprintAlpha, 0.f, 1.f), bPlaced ? ActionWeight : 0.f);
+	return FMath::Max3(FMath::Clamp(SprintAlpha, 0.f, 1.f), bPlaced ? ActionWeight : 0.f, MeleeBase ? MeleeWeight : 0.f);
 }
 
 void UDHFPAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
@@ -191,12 +221,23 @@ void UDHFPAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	LoopTime += DeltaSeconds;
 	WalkTime += DeltaSeconds * FMath::Lerp(0.8f, 1.15f, MoveAlpha);
 	SprintTime += DeltaSeconds;
+	// melee: the other set's idle comes in fast and stays for the swing
+	if (MeleeBase)
+	{
+		MeleeTime += DeltaSeconds;
+		MeleeLeft -= DeltaSeconds;
+		MeleeWeight = FMath::Min(1.f, MeleeWeight + DeltaSeconds / 0.06f);
+		if (MeleeLeft <= 0.f)
+		{
+			StopMelee();
+		}
+	}
 
 	// one-shot: blend in, play, blend out over the last 0.15 s
 	if (Action)
 	{
 		ActionTime += DeltaSeconds * ActionRate;
-		const float Len = Action->GetPlayLength();
+		const float Len = ActionEnd > 0.f ? ActionEnd : Action->GetPlayLength();
 		const float Remaining = (Len - ActionTime) / ActionRate;
 		if (ActionTime >= Len)
 		{
@@ -226,8 +267,11 @@ void UDHFPAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 			L.bLoop = bLoop;
 		}
 	};
-	const float S = FMath::Clamp(SprintAlpha, 0.f, 1.f);
-	const float FullAction = (Action && !Action->IsValidAdditive()) ? ActionWeight : 0.f;
+	const float FullAction0 = (Action && !Action->IsValidAdditive()) ? ActionWeight : 0.f;
+	const float Melee = MeleeBase ? MeleeWeight : 0.f;
+	// a melee swing takes over the arms, sprint included
+	const float S = FMath::Clamp(SprintAlpha, 0.f, 1.f) * (1.f - Melee);
+	const float FullAction = 1.f - (1.f - FullAction0) * (1.f - Melee);
 	if (Ads)
 	{
 		// Hip and aiming share the ironsight pose: the character only moves the gun between the two places,
@@ -242,5 +286,6 @@ void UDHFPAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		Add(Walk, WalkTime, M * (1.f - S) * (1.f - FullAction), true);
 		Add(Sprint, SprintTime, S * (1.f - FullAction), true);
 	}
+	Add(MeleeBase, MeleeTime, Melee * (1.f - FullAction0), true);
 	Add(Action, ActionTime, ActionWeight, false);
 }

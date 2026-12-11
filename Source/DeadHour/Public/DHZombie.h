@@ -70,6 +70,9 @@ public:
 	void Enrage(float Seconds);
 	/** Server: sets it on fire for Seconds (DamagePerSecond, the kill goes to Credit). */
 	void Ignite(float Seconds, float DamagePerSecond, AController* Credit);
+	/** Server: a flashbang blinded it - it reels about, sees no one and does not attack. */
+	void Flash(float Seconds);
+	bool IsBlinded() const;
 
 	bool IsHorde() const { return bHorde; }
 	bool IsBoss() const { return Type == EDHZombieType::Boss || Type == EDHZombieType::Matriarch; }
@@ -162,6 +165,7 @@ protected:
 	float FuseTime = 0.f;
 	float EnragedUntil = 0.f;
 	float StaggerUntil = 0.f;
+	float BlindUntil = 0.f;
 	float HoldUntil = 0.f;      // screamer / spitter stand still while acting
 	float ChargeUntil = 0.f;
 	FVector ChargeDir = FVector::ZeroVector;

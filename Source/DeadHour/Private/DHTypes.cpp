@@ -87,7 +87,46 @@ namespace DHData
 		{ TEXT("Claymore"),        EDHItem::Claymore,     1, { EDHItem::Scrap, EDHItem::Electronics, EDHItem::None },   { 3, 1, 0 }, true },
 		{ TEXT("Sentry Turret"),   EDHItem::Turret,       1, { EDHItem::Scrap, EDHItem::Electronics, EDHItem::None },   { 10, 4, 0 }, true },
 		{ TEXT("Scrap x2"),        EDHItem::Scrap,        2, { EDHItem::Electronics, EDHItem::None, EDHItem::None },    { 1, 0, 0 }, false },
+		{ TEXT("Molotov"),         EDHItem::Molotov,      1, { EDHItem::Cloth, EDHItem::Fuel, EDHItem::None },          { 1, 1, 0 }, false },
+		{ TEXT("Smoke Grenade"),   EDHItem::SmokeGrenade, 1, { EDHItem::Scrap, EDHItem::Cloth, EDHItem::None },         { 2, 1, 0 }, true },
+		{ TEXT("Flashbang"),       EDHItem::Flashbang,    1, { EDHItem::Scrap, EDHItem::Electronics, EDHItem::None },   { 2, 1, 0 }, true },
+		{ TEXT("Knife"),           EDHItem::Knife,        1, { EDHItem::Scrap, EDHItem::None, EDHItem::None },          { 2, 0, 0 }, true },
+		{ TEXT("Fire Axe"),        EDHItem::FireAxe,      1, { EDHItem::Wood, EDHItem::Scrap, EDHItem::None },          { 2, 3, 0 }, true },
+		{ TEXT("Pickaxe"),         EDHItem::Pickaxe,      1, { EDHItem::Wood, EDHItem::Scrap, EDHItem::None },          { 2, 4, 0 }, true },
+		{ TEXT("Sledgehammer"),    EDHItem::Sledgehammer, 1, { EDHItem::Wood, EDHItem::Scrap, EDHItem::None },          { 2, 5, 0 }, true },
 	};
+
+	static const FDHMeleeDef GMelee[] =
+	{
+		// Item                   Name              Damage Head  Range  Cooldown Cut   Stagger
+		{ EDHItem::None,         TEXT("Rifle Butt"),   55.f, 2.0f, 170.f, 0.70f, 0.5f, 0.25f },
+		{ EDHItem::Knife,        TEXT("Knife"),        75.f, 2.2f, 165.f, 0.45f, 1.2f, 0.20f },
+		{ EDHItem::FireAxe,      TEXT("Fire Axe"),    135.f, 1.8f, 200.f, 0.85f, 2.2f, 0.45f },
+		{ EDHItem::Pickaxe,      TEXT("Pickaxe"),     120.f, 2.4f, 195.f, 0.90f, 1.6f, 0.50f },
+		{ EDHItem::Sledgehammer, TEXT("Sledgehammer"),170.f, 1.6f, 205.f, 1.10f, 0.8f, 1.00f },
+	};
+
+	const FDHMeleeDef& GetMelee(EDHItem Item)
+	{
+		for (const FDHMeleeDef& M : GMelee)
+		{
+			if (M.Item == Item)
+			{
+				return M;
+			}
+		}
+		return GMelee[0];
+	}
+
+	bool IsMelee(EDHItem Item)
+	{
+		return Item != EDHItem::None && GetMelee(Item).Item == Item;
+	}
+
+	bool IsThrowable(EDHItem Item)
+	{
+		return Item == EDHItem::Grenade || Item == EDHItem::Molotov || Item == EDHItem::Flashbang || Item == EDHItem::SmokeGrenade;
+	}
 
 	const FDHCropDef& GetCrop(EDHCrop Crop)
 	{
@@ -179,7 +218,7 @@ namespace DHData
 		{ TEXT("Demolition"),    TEXT("DEM"), 2, TEXT("+1 grenade every dawn, +30% explosion damage") },
 		{ TEXT("Thick Skin"),    TEXT("TS"),  3, TEXT("Take 10% less damage") },
 		{ TEXT("Second Wind"),   TEXT("2ND"), 1, TEXT("Once per night a deadly hit leaves you at 40 HP") },
-		{ TEXT("Iron Fist"),     TEXT("FST"), 1, TEXT("Melee does 2.5x damage, melee kills pay double") },
+		{ TEXT("Iron Fist"),     TEXT("FST"), 1, TEXT("Melee does 2.5x damage (1.5x with melee weapons), melee kills pay double") },
 		{ TEXT("Engineer"),      TEXT("ENG"), 1, TEXT("Barricades and turrets get 60% more health, turrets hold 50% more ammo") },
 	};
 	static_assert(UE_ARRAY_COUNT(GPerks) == (int32)EDHPerk::MAX, "Perk table out of sync");
@@ -210,6 +249,9 @@ namespace DHData
 		{ TEXT(".308 Ammo x10"),       150, EDHItem::AmmoSniper,   10, EDHWeaponId::None,        false, 1 },
 		{ TEXT("40mm Grenade x3"),     300, EDHItem::Ammo40mm,      3, EDHWeaponId::None,        false, 3 },
 		{ TEXT("Frag Grenade x2"),     250, EDHItem::Grenade,       2, EDHWeaponId::None,        false, 1 },
+		{ TEXT("Molotov x2"),          160, EDHItem::Molotov,       2, EDHWeaponId::None,        false, 1 },
+		{ TEXT("Flashbang x2"),        200, EDHItem::Flashbang,     2, EDHWeaponId::None,        false, 1 },
+		{ TEXT("Smoke Grenade x2"),    140, EDHItem::SmokeGrenade,  2, EDHWeaponId::None,        false, 1 },
 		{ TEXT("Claymore x2"),         300, EDHItem::Claymore,      2, EDHWeaponId::None,        false, 2 },
 		{ TEXT("Sentry Turret"),      1200, EDHItem::Turret,        1, EDHWeaponId::None,        false, 2 },
 		{ TEXT("Armor Vest"),          400, EDHItem::None,          0, EDHWeaponId::None,        true,  1 },
@@ -226,6 +268,10 @@ namespace DHData
 		{ TEXT("Tomato Seeds x3"),      60, EDHItem::SeedTomato,    3, EDHWeaponId::None,        false, 1 },
 		{ TEXT("Potato Seeds x3"),      60, EDHItem::SeedPotato,    3, EDHWeaponId::None,        false, 1 },
 		{ TEXT("Berry Seeds x3"),       50, EDHItem::SeedBerry,     3, EDHWeaponId::None,        false, 1 },
+		{ TEXT("Knife"),               150, EDHItem::Knife,         1, EDHWeaponId::None,        false, 1 },
+		{ TEXT("Fire Axe"),            350, EDHItem::FireAxe,       1, EDHWeaponId::None,        false, 1 },
+		{ TEXT("Pickaxe"),             400, EDHItem::Pickaxe,       1, EDHWeaponId::None,        false, 2 },
+		{ TEXT("Sledgehammer"),        500, EDHItem::Sledgehammer,  1, EDHWeaponId::None,        false, 2 },
 		{ TEXT("SMG-11"),              450, EDHItem::None,          0, EDHWeaponId::Mac,         false, 1 },
 		{ TEXT("M45A1"),               550, EDHItem::None,          0, EDHWeaponId::M45,         false, 2 },
 		{ TEXT("MP7"),                 650, EDHItem::None,          0, EDHWeaponId::SMG,         false, 1 },
@@ -503,13 +549,20 @@ namespace DHData
 		case EDHItem::SeedPotato:    return TEXT("Potato Seeds");
 		case EDHItem::SeedBerry:     return TEXT("Berry Seeds");
 		case EDHItem::RawMeat:       return TEXT("Raw Meat");
+		case EDHItem::Molotov:       return TEXT("Molotov");
+		case EDHItem::Flashbang:     return TEXT("Flashbang");
+		case EDHItem::SmokeGrenade:  return TEXT("Smoke Grenade");
+		case EDHItem::Knife:         return TEXT("Knife");
+		case EDHItem::FireAxe:       return TEXT("Fire Axe");
+		case EDHItem::Sledgehammer:  return TEXT("Sledgehammer");
+		case EDHItem::Pickaxe:       return TEXT("Pickaxe");
 		default:                     return TEXT("?");
 		}
 	}
 
 	int32 ItemCategory(EDHItem Item)
 	{
-		if (WeaponFromItem(Item) != EDHWeaponId::None)
+		if (WeaponFromItem(Item) != EDHWeaponId::None || IsMelee(Item))
 		{
 			return 0;
 		}
@@ -522,6 +575,7 @@ namespace DHData
 		case EDHItem::Food: case EDHItem::Water: case EDHItem::RawMeat:
 			return 3;
 		case EDHItem::Grenade: case EDHItem::Claymore: case EDHItem::Turret:
+		case EDHItem::Molotov: case EDHItem::Flashbang: case EDHItem::SmokeGrenade:
 			return 4;
 		default:
 			return 5;
@@ -536,6 +590,13 @@ namespace DHData
 			const FDHWeaponDef& W = GetWeapon(Weapon);
 			const FString Dmg = W.Pellets > 1 ? FString::Printf(TEXT("%dx%d"), W.Pellets, FMath::RoundToInt(W.Damage)) : FString::Printf(TEXT("%d"), FMath::RoundToInt(W.Damage));
 			return FString::Printf(TEXT("%s damage, %d rounds, %s - uses %s"), *Dmg, W.MagSize, W.bAutomatic ? TEXT("full auto") : TEXT("semi auto"), *ItemName(W.AmmoItem));
+		}
+		if (IsMelee(Item))
+		{
+			const FDHMeleeDef& M = GetMelee(Item);
+			const TCHAR* Trait = Item == EDHItem::Knife ? TEXT("fast") : Item == EDHItem::FireAxe ? TEXT("cuts limbs off")
+				: Item == EDHItem::Pickaxe ? TEXT("brutal headshots") : TEXT("knocks the infected back");
+			return FString::Printf(TEXT("%d damage, %.1f swings a second, %s. Equip it, swing with the melee key"), FMath::RoundToInt(M.Damage), 1.f / M.Cooldown, Trait);
 		}
 		if (ItemCategory(Item) == 1)
 		{
@@ -568,7 +629,10 @@ namespace DHData
 		case EDHItem::Antibiotics: return TEXT("Cures the infection");
 		case EDHItem::Scrap:       return TEXT("Weapon parts at a workbench, metal walls, sandbags and spike traps");
 		case EDHItem::Wood:        return TEXT("Barricades, sandbags and spike traps in build mode");
-		case EDHItem::Grenade:     return TEXT("Throw it with the grenade button");
+		case EDHItem::Grenade:     return TEXT("Throw it with the grenade button. [H] or USE here picks which throwable you throw");
+		case EDHItem::Molotov:     return TEXT("Bursts into a pool of fire that burns for 9 s and sets the infected alight");
+		case EDHItem::Flashbang:   return TEXT("Blinds and stuns the infected that see it for 5 s - and anyone looking at it");
+		case EDHItem::SmokeGrenade:return TEXT("A cloud for 20 s: the infected cannot see through it and lose your trail");
 		case EDHItem::Claymore:    return TEXT("Place it in build mode, it goes off when infected walk by");
 		case EDHItem::Turret:      return TEXT("Place it in build mode, it shoots 5.56");
 		case EDHItem::Fuel:        return TEXT("Runs a generator for 2 minutes, also for grenades at a workbench");

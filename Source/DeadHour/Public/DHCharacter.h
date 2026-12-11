@@ -60,6 +60,8 @@ public:
 	UPROPERTY(VisibleAnywhere, Category = "DH") USkeletalMeshComponent* TPWeaponSkeletal;
 	/** First person arms holding the weapon (only the owner sees them). */
 	UPROPERTY(VisibleAnywhere, Category = "DH") USkeletalMeshComponent* FPArms;
+	/** Melee weapon in the first person hand while swinging it. */
+	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* FPMelee;
 	/** Optic, muzzle and underbarrel attachments (first person / what others see). */
 	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* FPAttach[3];
 	UPROPERTY(VisibleAnywhere, Category = "DH") UStaticMeshComponent* TPAttach[3];
@@ -77,6 +79,11 @@ public:
 	UPROPERTY(Replicated) bool bAiming = false;
 	UPROPERTY(ReplicatedUsing = OnRep_Flashlight) bool bFlashlightOn = false;
 	UPROPERTY(ReplicatedUsing = OnRep_Dead) bool bDead = false;
+	/** Equipped melee weapon (stays in the inventory), None = rifle butt. */
+	UPROPERTY(Replicated) EDHItem MeleeItem = EDHItem::None;
+	/** Server: cut / stagger of the melee hit being dealt (the infected read them in TakeDamage). */
+	float LastMeleeCut = 1.f;
+	float LastMeleeStagger = 0.25f;
 
 	// ---------------- Tuning ----------------
 	UPROPERTY(EditAnywhere, Category = "DH|Movement") float WalkSpeed = 430.f;
@@ -137,6 +144,19 @@ public:
 	/** Local: shakes the view (explosions, boss slams, heavy hits). */
 	void AddCameraShake(float Strength);
 	int32 GrenadeCount() const;
+	/** What the grenade key throws: the picked throwable, or the next one you still have. */
+	EDHItem GetThrowable() const;
+	/** [H]: the next throwable you carry. */
+	void CycleThrowable();
+	void SelectThrowable(EDHItem Item);
+	/** The equipped melee weapon if it is still in the bag, None for the rifle butt. */
+	EDHItem GetMeleeItem() const;
+	/** Local: a flashbang went off in front of you. */
+	void Blind(float Seconds);
+	/** 0..1 white-out of the screen. */
+	float GetBlindAlpha() const;
+	FVector GetCameraLocation() const;
+	FVector GetCameraForward() const;
 	/** The KA-5C GL is out and has 40mm grenades: the grenade key fires the launcher instead. */
 	bool HasLauncherReady() const;
 	int32 LauncherAmmo() const;
@@ -319,7 +339,8 @@ protected:
 	UFUNCTION(Server, Reliable) void ServerDropItem(EDHItem Item);
 	UFUNCTION(Server, Reliable) void ServerInstallMod(uint8 WeaponSlot, EDHModSlot Slot, uint8 Value);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastCraftFX();
-	UFUNCTION(Server, Reliable) void ServerThrowGrenade(FVector_NetQuantize Start, FVector_NetQuantizeNormal Dir);
+	UFUNCTION(Server, Reliable) void ServerThrowGrenade(FVector_NetQuantize Start, FVector_NetQuantizeNormal Dir, EDHItem Item);
+	UFUNCTION(NetMulticast, Unreliable) void MulticastMeleeHit(FVector_NetQuantize At);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastThrowFX();
 	UFUNCTION(Server, Reliable) void ServerFireLauncher(FVector_NetQuantize Start, FVector_NetQuantizeNormal Dir);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastLauncherFX(FVector_NetQuantize Muzzle);
@@ -331,7 +352,20 @@ private:
 	float LastFireTime = -100.f;
 	float ServerLastFireTime = -100.f;
 	float LastMeleeTime = -100.f;
+	float ServerLastMeleeTime = -100.f;
 	float SprintEndTime = -100.f;
+	EDHItem SelectedThrowable = EDHItem::Grenade;
+	float BlindUntil = 0.f;
+	float BlindLength = 1.f;
+	/** First person melee swing: gun put away, the melee weapon in hand until then. */
+	float MeleeSwingEnd = 0.f;
+	bool bMeleeSwinging = false;
+	void StartMeleeSwing(const struct FDHMeleeDef& Def, float HoldAt = -1.f);
+public:
+	/** Tests: the equipped melee weapon in hand, the swing frozen at Seconds. */
+	void DebugMeleeHold(float Seconds);
+private:
+	void EndMeleeSwing();
 	float Bloom = 0.f;
 	float AdsAlpha = 0.f;
 	float RecoilDebt = 0.f;
