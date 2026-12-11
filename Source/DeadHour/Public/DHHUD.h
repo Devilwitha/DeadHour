@@ -66,6 +66,8 @@ protected:
 	void DrawDisc(const FVector2D& Center, float Radius, const FLinearColor& Color);
 	void DrawRing(const FVector2D& Center, float Radius, const FLinearColor& Color, float Thickness);
 	void DrawFrame(float X, float Y, float BW, float BH, const FLinearColor& Color, float Thickness);
+	/** The HUD's panel look: dark glass with a hairline, and a coloured stripe on top when Accent is not transparent. */
+	void DrawPanel(float X, float Y, float BW, float BH, float S, const FLinearColor& Accent = FLinearColor::Transparent);
 	void DrawFps(float W, float S);
 	/** "[F] " with a keyboard, "[Y] " with a gamepad, nothing on touch (the buttons are labelled). */
 	FString Key(const TCHAR* KeyName) const;

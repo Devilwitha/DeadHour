@@ -36,10 +36,10 @@ public:
 	virtual void PostLogin(APlayerController* NewPlayer) override;
 
 	/** Real seconds each phase lasts. Tweak in DefaultGame.ini under [/Script/DeadHour.DHGameMode]. */
-	UPROPERTY(Config, EditAnywhere, Category = "Cycle") float DaySeconds = 240.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Cycle") float DuskSeconds = 90.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Cycle") float DaySeconds = 720.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Cycle") float DuskSeconds = 240.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Cycle") float HordeSeconds = 300.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Cycle") float DawnSeconds = 20.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Cycle") float DawnSeconds = 60.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Cycle") float StartTimeOfDay = 9.f;
 	/** Single player: dying ends the run (game over screen with your record). Off = respawn like in multiplayer. */
 	UPROPERTY(Config, EditAnywhere, Category = "Player") bool bSoloPermadeath = true;

@@ -642,7 +642,7 @@ void ADHHUD::DrawMinimap(ADHCharacter* C, ADHGameState* GS, float W, float H, fl
 	DrawCenteredText(TEXT("N"), Center.X + North.X, Center.Y + North.Y, FLinearColor(1.f, 0.85f, 0.4f), 0.85f * S);
 	DrawFrame(X0, Y0, Size, Size, FLinearColor(1.f, 1.f, 1.f, 0.4f), 1.5f);
 
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f), X0 - 3.f * S, Y0 + Size + 3.f * S, Size + 6.f * S, (bTouchLayout ? 24.f : 46.f) * S);
+	DrawPanel(X0 - 3.f * S, Y0 + Size + 3.f * S, Size + 6.f * S, (bTouchLayout ? 24.f : 46.f) * S, S);
 	DrawCenteredText(CellName(City, Me), Center.X, Y0 + Size + 14.f * S, FLinearColor(1.f, 1.f, 1.f, 0.9f), 0.95f * S);
 	if (!bTouchLayout)
 	{

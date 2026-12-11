@@ -93,9 +93,23 @@ void ADHHUD::DrawFps(float W, float S)
 
 void ADHHUD::DrawBar(float X, float Y, float BW, float BH, float Pct, const FLinearColor& Color, const FString& Label, float S)
 {
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.55f), X, Y, BW, BH);
-	DrawRect(Color, X + 2.f, Y + 2.f, (BW - 4.f) * FMath::Clamp(Pct, 0.f, 1.f), BH - 4.f);
+	DrawRect(FLinearColor(0.02f, 0.025f, 0.035f, 0.65f), X, Y, BW, BH);
+	const float Fill = (BW - 4.f) * FMath::Clamp(Pct, 0.f, 1.f);
+	DrawRect(Color, X + 2.f, Y + 2.f, Fill, BH - 4.f);
+	DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.14f), X + 2.f, Y + 2.f, Fill, (BH - 4.f) * 0.4f); // sheen on the upper part
+	DrawFrame(X, Y, BW, BH, FLinearColor(1.f, 1.f, 1.f, 0.1f), 1.f);
 	DrawText(Label, FLinearColor::White, X + 6.f * S, Y + 1.f, GEngine->GetSmallFont(), 1.1f * S);
+}
+
+void ADHHUD::DrawPanel(float X, float Y, float BW, float BH, float S, const FLinearColor& Accent)
+{
+	DrawRect(FLinearColor(0.02f, 0.025f, 0.035f, 0.6f), X, Y, BW, BH);
+	DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.08f), X, Y, BW, 1.f);
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.35f), X, Y + BH - 1.f, BW, 1.f);
+	if (Accent.A > 0.f)
+	{
+		DrawRect(Accent, X, Y, BW, FMath::Max(2.f, 3.f * S));
+	}
 }
 
 void ADHHUD::DrawHUD()
@@ -273,7 +287,7 @@ void ADHHUD::DrawTopBar(ADHGameState* GS, float W, float S)
 	case EDHPhase::Dawn:  PhaseColor = FLinearColor(0.6f, 0.85f, 1.f); Next = TEXT("Day in "); break;
 	}
 
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), W * 0.5f - 260.f * S, 10.f * S, 520.f * S, 74.f * S);
+	DrawPanel(W * 0.5f - 260.f * S, 10.f * S, 520.f * S, 74.f * S, S, FLinearColor(PhaseColor.R, PhaseColor.G, PhaseColor.B, 0.85f));
 	DrawCenteredText(FString::Printf(TEXT("DAY %d   %s   %s"), GS->DayNumber, *FormatClock(GS->TimeOfDay), *DHData::PhaseName(GS->Phase)),
 		W * 0.5f, 32.f * S, PhaseColor, 1.6f * S, true);
 	FString Sub = Next + FormatDuration(GS->PhaseTimeRemaining);
@@ -430,7 +444,7 @@ void ADHHUD::DrawVitals(ADHCharacter* C, float W, float H, float S)
 		{
 			return;
 		}
-		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.35f), CX - 10.f * S, CY - 4.f * S, 380.f * S, (24.f + 21.f * CPS->Contracts.Num()) * S);
+		DrawPanel(CX - 10.f * S, CY - 4.f * S, 380.f * S, (24.f + 21.f * CPS->Contracts.Num()) * S, S);
 		DrawText(TEXT("CONTRACTS"), FLinearColor(1.f, 0.82f, 0.3f), CX, CY, GEngine->GetSmallFont(), 1.1f * S);
 		CY += 21.f * S;
 		for (const FDHContract& Con : CPS->Contracts)
@@ -547,7 +561,7 @@ void ADHHUD::DrawWeaponInfo(ADHCharacter* C, float W, float H, float S)
 		const float BoxW = 250.f * S, BoxH = 96.f * S;
 		const float X = W - TouchRight - BoxW - 112.f * (H / 1080.f) * FDHUserSettings::Get().ButtonScale;
 		const float Y = 12.f * S;
-		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f), X, Y, BoxW, BoxH);
+		DrawPanel(X, Y, BoxW, BoxH, S, FLinearColor(0.85f, 0.85f, 0.85f, 0.45f));
 		if (Wpn.Id == EDHWeaponId::None)
 		{
 			DrawText(TEXT("UNARMED"), FLinearColor::White, X + 10.f * S, Y + 30.f * S, GEngine->GetMediumFont(), 1.3f * S);
@@ -562,7 +576,7 @@ void ADHHUD::DrawWeaponInfo(ADHCharacter* C, float W, float H, float S)
 	{
 		const float X = W - 330.f * S;
 		const float Y = H - 150.f * S;
-		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f), X - 10.f * S, Y - 10.f * S, 320.f * S, 130.f * S);
+		DrawPanel(X - 10.f * S, Y - 10.f * S, 320.f * S, 130.f * S, S, FLinearColor(0.85f, 0.85f, 0.85f, 0.45f));
 		if (Wpn.Id == EDHWeaponId::None)
 		{
 			DrawText(TEXT("UNARMED  ") + Key(TEXT("V")) + TEXT("melee"), FLinearColor::White, X, Y, GEngine->GetMediumFont(), 1.4f * S);
@@ -893,18 +907,26 @@ void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S0)
 			continue;
 		}
 		const bool bHeld = PC && PC->IsTouchActionHeld(B.Action);
+		// dark glass with a light rim and a faint inner bevel; FIRE has a red rim, lit buttons glow amber
 		const FLinearColor Fill = bHeld ? FLinearColor(1.f, 1.f, 1.f, 0.25f + 0.3f * Alpha)
-			: (B.bHot ? FLinearColor(0.9f, 0.35f, 0.1f, (0.35f + 0.3f * Pulse) * Alpha + 0.1f) : FLinearColor(0.f, 0.f, 0.f, 0.5f * Alpha));
-		const FLinearColor Edge(1.f, 1.f, 1.f, FMath::Clamp(0.25f + 0.6f * Alpha, 0.f, 1.f));
+			: (B.bHot ? FLinearColor(0.95f, 0.5f, 0.12f, (0.35f + 0.3f * Pulse) * Alpha + 0.1f) : FLinearColor(0.02f, 0.025f, 0.035f, 0.1f + 0.45f * Alpha));
+		const bool bFire = B.Action == TEXT("Fire");
+		const FLinearColor Edge = bFire ? FLinearColor(1.f, 0.35f, 0.25f, FMath::Clamp(0.35f + 0.6f * Alpha, 0.f, 1.f))
+			: FLinearColor(1.f, 1.f, 1.f, FMath::Clamp(0.2f + 0.5f * Alpha, 0.f, 1.f));
+		const FLinearColor Bevel(1.f, 1.f, 1.f, 0.12f * Alpha);
+		const float Rim = FMath::Max(1.5f, (bFire ? 3.f : 2.f) * U);
 		if (B.Extent.IsZero())
 		{
 			DrawDisc(B.Center, B.Radius, Fill);
-			DrawRing(B.Center, B.Radius, Edge, 2.f);
+			DrawRing(B.Center, B.Radius - 4.f * U, Bevel, 1.f);
+			DrawRing(B.Center, B.Radius, Edge, Rim);
 		}
 		else
 		{
-			DrawRect(Fill, B.Center.X - B.Extent.X, B.Center.Y - B.Extent.Y, B.Extent.X * 2.f, B.Extent.Y * 2.f);
-			DrawFrame(B.Center.X - B.Extent.X, B.Center.Y - B.Extent.Y, B.Extent.X * 2.f, B.Extent.Y * 2.f, Edge, 2.f);
+			const float X0 = B.Center.X - B.Extent.X, Y0 = B.Center.Y - B.Extent.Y;
+			DrawRect(Fill, X0, Y0, B.Extent.X * 2.f, B.Extent.Y * 2.f);
+			DrawRect(Bevel, X0, Y0, B.Extent.X * 2.f, B.Extent.Y * 0.5f);
+			DrawFrame(X0, Y0, B.Extent.X * 2.f, B.Extent.Y * 2.f, Edge, Rim);
 		}
 		const float TextScale = (B.Extent.IsZero() && B.Radius > 80.f * U ? 2.1f : 1.45f) * U;
 		DrawCenteredText(B.Label, B.Center.X, B.Center.Y, FLinearColor(1.f, 1.f, 1.f, FMath::Clamp(Alpha + 0.35f, 0.f, 1.f)), TextScale);
@@ -1161,7 +1183,7 @@ void ADHHUD::DrawProgress(ADHCharacter* C, ADHPlayerController* PC, float W, flo
 	UFont* Medium = GEngine->GetMediumFont();
 	UFont* Small = GEngine->GetSmallFont();
 
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f), X - 10.f * S, Y - 6.f * S, 300.f * S, 120.f * S);
+	DrawPanel(X - 10.f * S, Y - 6.f * S, 300.f * S, 120.f * S, S, FLinearColor(1.f, 0.82f, 0.3f, 0.8f));
 	DrawText(FString::Printf(TEXT("$%d"), PS->Cash), FLinearColor(1.f, 0.82f, 0.3f), X, Y, Large, 1.5f * S);
 	Y += 46.f * S;
 

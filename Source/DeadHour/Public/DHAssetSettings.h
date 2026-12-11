@@ -361,6 +361,11 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "World") TMap<EDHProp, TSoftObjectPtr<UStaticMesh>> PropMeshes;
 	/** More models per kind of set dressing, on top of Prop Meshes (the city picks one per spot). */
 	UPROPERTY(Config, EditAnywhere, Category = "World") TArray<FDHPropVariant> PropVariants;
+	/** Surface materials of the generated city, by part (Ground, Road, Sidewalk, BuildingA...).
+	 *  Parts left out keep their plain tint. The materials are projected in world space, so any box size tiles evenly. */
+	UPROPERTY(Config, EditAnywhere, Category = "World") TMap<FName, TSoftObjectPtr<UMaterialInterface>> CitySurfaces;
+	/** Materials of the city's models swapped for others (the template's grey grid on houses, towers and the skyline). */
+	UPROPERTY(Config, EditAnywhere, Category = "World") TMap<TSoftObjectPtr<UMaterialInterface>, TSoftObjectPtr<UMaterialInterface>> MaterialSwaps;
 	/** Enterable houses: Blueprints built from static meshes (plus box components as stair ramps).
 	 *  The city draws their parts instanced, so a whole street of houses costs a few draw calls. */
 	UPROPERTY(Config, EditAnywhere, Category = "World") TArray<TSoftClassPtr<AActor>> HouseBlueprints;

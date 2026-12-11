@@ -311,6 +311,7 @@ UInstancedStaticMeshComponent* ADHCityGenerator::GetCustomISM(UStaticMesh* Mesh,
 	UInstancedStaticMeshComponent* ISM = NewObject<UInstancedStaticMeshComponent>(this);
 	ISM->SetMobility(EComponentMobility::Movable);
 	ISM->SetStaticMesh(Mesh);
+	ApplyMaterialSwaps(ISM);
 	ISM->SetCollisionProfileName(TEXT("BlockAll"));
 	if (CollisionFrom)
 	{
@@ -476,6 +477,7 @@ UInstancedStaticMeshComponent* ADHCityGenerator::GetDecoISM(UStaticMesh* Mesh, b
 	UInstancedStaticMeshComponent* ISM = NewObject<UInstancedStaticMeshComponent>(this);
 	ISM->SetMobility(EComponentMobility::Movable);
 	ISM->SetStaticMesh(Mesh);
+	ApplyMaterialSwaps(ISM);
 	ISM->SetCollisionProfileName(bCollision ? TEXT("BlockAll") : TEXT("NoCollision"));
 	ISM->SetCastShadow(bShadow);
 	if (CullDistance > 0.f)
@@ -722,12 +724,32 @@ UInstancedStaticMeshComponent* ADHCityGenerator::GetVisualISM(UStaticMesh* Mesh)
 	UInstancedStaticMeshComponent* ISM = NewObject<UInstancedStaticMeshComponent>(this);
 	ISM->SetMobility(EComponentMobility::Movable);
 	ISM->SetStaticMesh(Mesh);
+	ApplyMaterialSwaps(ISM);
 	ISM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	ISM->SetupAttachment(RootComponent);
 	ISM->RegisterComponent();
 	CustomISMs.Add(ISM);
 	VisualISMLookup.Add(Mesh, ISM);
 	return ISM;
+}
+
+void ADHCityGenerator::ApplyMaterialSwaps(UInstancedStaticMeshComponent* ISM)
+{
+	if (!bSwapsLoaded)
+	{
+		bSwapsLoaded = true;
+		for (const TPair<TSoftObjectPtr<UMaterialInterface>, TSoftObjectPtr<UMaterialInterface>>& Pair : UDHAssetSettings::Get()->MaterialSwaps)
+		{
+			UMaterialInterface* From = DHAssets::Load(Pair.Key);
+			UMaterialInterface* To = DHAssets::Load(Pair.Value);
+			if (From && To) LoadedSwaps.Add(From, To);
+		}
+	}
+	if (LoadedSwaps.IsEmpty()) return;
+	for (int32 i = 0; i < ISM->GetNumMaterials(); ++i)
+	{
+		if (const TObjectPtr<UMaterialInterface>* To = LoadedSwaps.Find(ISM->GetMaterial(i))) ISM->SetMaterial(i, *To);
+	}
 }
 
 UInstancedStaticMeshComponent* ADHCityGenerator::StyleISM(EStyle Style) const
@@ -2573,6 +2595,16 @@ void ADHCityGenerator::BuildGeometry()
 
 	// Custom models from Project Settings > Dead Hour Assets (optional)
 	const UDHAssetSettings* Settings = UDHAssetSettings::Get();
+	// textured surfaces replace the plain tints where the settings name one
+	TArray<UInstancedStaticMeshComponent*> AllISMs;
+	GetComponents(AllISMs);
+	for (UInstancedStaticMeshComponent* ISM : AllISMs)
+	{
+		if (const TSoftObjectPtr<UMaterialInterface>* Surface = Settings->CitySurfaces.Find(ISM->GetFName()))
+		{
+			if (UMaterialInterface* Mat = DHAssets::Load(*Surface)) ISM->SetMaterial(0, Mat);
+		}
+	}
 	BuildingModels.Reset();
 	CarModels.Reset();
 	PropModels.Reset();

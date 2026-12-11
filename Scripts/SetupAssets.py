@@ -415,4 +415,180 @@ for a in ["A_axe_Idle", "A_axe_swing_1", "A_axe_swing_2", "A_axe_swing_3", "A_wa
           "A_Running_L_H", "A_Running_R_H", "A_grab_ground", "A_grab_standing", "A_Crouched_Idle_Held"]:
     copy_anim(BSA + a, NPC + "Looter_" + a + "_DH")
 
+# 11) Surfaces of the procedural city: ground, parks, asphalt, sidewalks, the walls of the box buildings and the
+#     floors of the walk-in houses. One world-aligned material (it projects from above on floors and from the side
+#     on walls, so stretched cubes keep the texture's real size) with a second texture blended in by a large noise
+#     and a macro variation against visible tiling. Instances in /Game/DeadHour/Surfaces; the city applies them
+#     through CitySurfaces in DefaultGame.ini. Their textures are capped at 1024.
+SURF = "/Game/DeadHour/Surfaces/"
+SURF_MAT = SURF + "M_DH_Surface"
+BG = "/Game/Brushify/Materials/Landscape/Textures/"
+PBG_T = "/Game/ProceduralBuildingGenerator/Textures/"
+SURF_TEX = {
+    "grass": BG + "Grass/T_Grass_D", "grass_dry": BG + "Grass/T_GrassDry_D", "grass_n": BG + "Grass/T_Grass_N",
+    "dirt": "/Game/ProceduralBuildingGenerator/Landscape/Texture/T_LV_Soul_BaseDirt_D",
+    "macro": BG + "T_MacroVariation",
+    "conc_floor": PBG_T + "Concrete/concrete_floor_02_diff_2k", "conc_floor_n": PBG_T + "Concrete/concrete_floor_02_Nor_2k",
+    "conc_wall": PBG_T + "Concrete/concrete_chipped_cracked_HD_Base_Color", "conc_wall_n": PBG_T + "Concrete/concrete_chipped_cracked_HD_Normal",
+    "grunge": PBG_T + "Concrete/Grunge_wall_02_2K_Base_Color", "grunge_n": PBG_T + "Concrete/Grunge_wall_02_2K_Normal",
+    "brick": PBG_T + "Brick/Bricks005_2K_Color", "brick_n": PBG_T + "Brick/Bricks005_2K_Normal",
+    "tiles": PBG_T + "Stone_tiles_floor_03_2K_Base_Color", "tiles_n": PBG_T + "Stone_tiles_floor_03_2K_Normal",
+    "pave": "/Game/PropVehiclePack/Textures/T_Pavement_ALBEDO", "pave_n": "/Game/PropVehiclePack/Textures/T_Pavement_Normal",
+}
+
+
+def sampler_for(tex):
+    comp = tex.get_editor_property("compression_settings")
+    srgb = tex.get_editor_property("srgb")
+    if comp == unreal.TextureCompressionSettings.TC_NORMALMAP:
+        return unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
+    if comp == unreal.TextureCompressionSettings.TC_GRAYSCALE:
+        return unreal.MaterialSamplerType.SAMPLERTYPE_GRAYSCALE if srgb else unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE
+    if comp == unreal.TextureCompressionSettings.TC_MASKS:
+        return unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
+    return unreal.MaterialSamplerType.SAMPLERTYPE_COLOR if srgb else unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
+
+
+if all(exists(p) for p in SURF_TEX.values()):
+    tex = {k: unreal.load_asset(p) for k, p in SURF_TEX.items()}
+    for p in SURF_TEX.values():
+        t = unreal.load_asset(p)
+        if t.get_editor_property("max_texture_size") != 1024:
+            t.set_editor_property("max_texture_size", 1024)
+            unreal.EditorAssetLibrary.save_loaded_asset(t, False)
+            log("capped " + p)
+    if not exists(SURF_MAT):
+        mel = unreal.MaterialEditingLibrary
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_DH_Surface", SURF[:-1], unreal.Material, unreal.MaterialFactoryNew())
+        mat.set_editor_property("used_with_instanced_static_meshes", True)
+        # world positions are large (the ground is 3 km wide): phones must not do this in half precision
+        mat.set_editor_property("float_precision_mode", unreal.MaterialFloatPrecisionMode.MFPM_FULL)
+
+        def node(cls, x, y):
+            return mel.create_material_expression(mat, cls, x, y)
+
+        def scalar(name, value, x, y):
+            s = node(unreal.MaterialExpressionScalarParameter, x, y)
+            s.set_editor_property("parameter_name", name)
+            s.set_editor_property("default_value", value)
+            return s
+
+        def mask(src, out, x, y, r=False, g=False, b=False):
+            m = node(unreal.MaterialExpressionComponentMask, x, y)
+            m.set_editor_property("r", r); m.set_editor_property("g", g); m.set_editor_property("b", b); m.set_editor_property("a", False)
+            mel.connect_material_expressions(src, out, m, "")
+            return m
+
+        def op(cls, a, b, x, y, const_b=None):
+            o = node(cls, x, y)
+            mel.connect_material_expressions(a, "", o, "A")
+            if b is not None:
+                mel.connect_material_expressions(b, "", o, "B")
+            elif const_b is not None:
+                o.set_editor_property("const_b", const_b)
+            return o
+
+        def lerp(a, b, alpha, x, y):
+            l = node(unreal.MaterialExpressionLinearInterpolate, x, y)
+            mel.connect_material_expressions(a, "", l, "A")
+            mel.connect_material_expressions(b, "", l, "B")
+            mel.connect_material_expressions(alpha, "", l, "Alpha")
+            return l
+
+        def sample(name, default, uv, x, y):
+            s = node(unreal.MaterialExpressionTextureSampleParameter2D, x, y)
+            s.set_editor_property("parameter_name", name)
+            s.set_editor_property("texture", default)
+            s.set_editor_property("sampler_type", sampler_for(default))
+            mel.connect_material_expressions(uv, "", s, "UVs")
+            return s
+
+        wp = node(unreal.MaterialExpressionWorldPosition, -2600, 0)
+        nrm = node(unreal.MaterialExpressionVertexNormalWS, -2600, 400)
+        tile = scalar("Tile", 400.0, -2600, 200)
+        p = op(unreal.MaterialExpressionDivide, wp, tile, -2400, 100)
+        flip = node(unreal.MaterialExpressionConstant2Vector, -2400, 300)
+        flip.set_editor_property("r", 1.0); flip.set_editor_property("g", -1.0)
+        uv_top = mask(p, "", -2200, -100, r=True, g=True)
+        uv_x = op(unreal.MaterialExpressionMultiply, mask(p, "", -2200, 100, g=True, b=True), flip, -2000, 100)
+        uv_y = op(unreal.MaterialExpressionMultiply, mask(p, "", -2200, 250, r=True, b=True), flip, -2000, 250)
+        absn = node(unreal.MaterialExpressionAbs, -2400, 450)
+        mel.connect_material_expressions(nrm, "", absn, "")
+        nx = mask(absn, "", -2200, 400, r=True)
+        ny = mask(absn, "", -2200, 500, g=True)
+        nz = mask(absn, "", -2200, 600, b=True)
+        s_side = node(unreal.MaterialExpressionSaturate, -1800, 450)
+        mel.connect_material_expressions(op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionSubtract, nx, ny, -2050, 450), None, -1900, 450, const_b=1000.0), "", s_side, "")
+        s_top = node(unreal.MaterialExpressionSaturate, -1800, 600)
+        mel.connect_material_expressions(op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionSubtract, nz, None, -2050, 600, const_b=0.5), None, -1900, 600, const_b=1000.0), "", s_top, "")
+        uv = lerp(lerp(uv_y, uv_x, s_side, -1600, 200), uv_top, s_top, -1400, 100)
+
+        base = sample("Base", tex["grass"], uv, -1100, -300)
+        detail_uv = op(unreal.MaterialExpressionMultiply, uv, scalar("DetailScale", 0.37, -1400, 300), -1250, 250)
+        detail = sample("Detail", tex["grass_dry"], detail_uv, -1100, 0)
+        normal = sample("Normal", tex["grass_n"], uv, -1100, 600)
+        macro_uv = op(unreal.MaterialExpressionDivide, mask(wp, "", -2200, 800, r=True, g=True), scalar("MacroTile", 6000.0, -2200, 900), -1900, 850)
+        macro = sample("Macro", tex["macro"], macro_uv, -1100, 900)
+        macro2 = sample("Macro", tex["macro"], op(unreal.MaterialExpressionMultiply, macro_uv, None, -1600, 1050, const_b=0.27), -1100, 1150)
+        # second texture where the large noise is high
+        blend = node(unreal.MaterialExpressionSaturate, -700, 1100)
+        mel.connect_material_expressions(op(unreal.MaterialExpressionAdd, op(unreal.MaterialExpressionMultiply,
+            op(unreal.MaterialExpressionSubtract, macro2, None, -900, 1100, const_b=0.5), None, -800, 1100, const_b=4.0), None, -750, 1100, const_b=0.5), "", blend, "")
+        blend = op(unreal.MaterialExpressionMultiply, blend, scalar("DetailMix", 0.0, -700, 1250), -550, 1150)
+        albedo = lerp(base, detail, blend, -400, -100)
+        one = node(unreal.MaterialExpressionConstant, -700, 800); one.set_editor_property("r", 1.0)
+        shade = lerp(one, op(unreal.MaterialExpressionAdd, macro, None, -800, 900, const_b=0.5), scalar("MacroStrength", 0.5, -700, 1000), -500, 850)
+        color = node(unreal.MaterialExpressionVectorParameter, -400, 200)
+        color.set_editor_property("parameter_name", "Color")
+        color.set_editor_property("default_value", unreal.LinearColor(1.0, 1.0, 1.0, 1.0))
+        final = op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionMultiply, albedo, shade, -250, 0), color, -100, 50)
+        mel.connect_material_property(final, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        flat = node(unreal.MaterialExpressionConstant3Vector, -700, 500)
+        flat.set_editor_property("constant", unreal.LinearColor(0.0, 0.0, 1.0, 1.0))
+        mel.connect_material_property(lerp(flat, normal, scalar("NormalStrength", 0.7, -700, 650), -400, 550), "", unreal.MaterialProperty.MP_NORMAL)
+        mel.connect_material_property(scalar("Roughness", 0.85, -400, 750), "", unreal.MaterialProperty.MP_ROUGHNESS)
+        mel.connect_material_property(scalar("Specular", 0.35, -400, 850), "", unreal.MaterialProperty.MP_SPECULAR)
+        mel.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_asset(SURF_MAT)
+        log("created " + SURF_MAT)
+
+    parent = unreal.load_asset(SURF_MAT)
+    mel = unreal.MaterialEditingLibrary
+    # name: (base, detail, normal, tile cm, detail mix, detail scale, macro tile, macro strength, color, roughness, normal strength)
+    SURF_MIS = {
+        "Ground":    ("grass_dry", "dirt", "grass_n", 450.0, 0.75, 0.31, 9000.0, 0.55, (0.62, 0.62, 0.52), 0.92, 0.6),
+        "Park":      ("grass", "grass_dry", "grass_n", 300.0, 0.45, 0.37, 4000.0, 0.45, (0.75, 0.78, 0.65), 0.9, 0.6),
+        # asphalt: the neutral chipped concrete darkened, with stains of the grunge blended in
+        "Asphalt":   ("conc_wall", "grunge", "conc_wall_n", 400.0, 0.3, 0.3, 5000.0, 0.45, (0.30, 0.30, 0.31), 0.85, 0.5),
+        "Patch":     ("conc_wall", "conc_wall", "conc_wall_n", 300.0, 0.0, 1.0, 3000.0, 0.3, (0.17, 0.17, 0.18), 0.75, 0.4),
+        "Sidewalk":  ("pave", "conc_floor", "pave_n", 220.0, 0.25, 0.41, 3500.0, 0.4, (0.72, 0.70, 0.66), 0.85, 0.8),
+        "Concrete":  ("conc_wall", "grunge", "conc_wall_n", 320.0, 0.3, 0.33, 2500.0, 0.35, (0.80, 0.79, 0.76), 0.9, 0.8),
+        "Brick":     ("brick", "brick", "brick_n", 220.0, 0.0, 1.0, 2500.0, 0.3, (0.85, 0.80, 0.76), 0.88, 0.9),
+        "Plaster":   ("grunge", "conc_wall", "grunge_n", 350.0, 0.3, 0.37, 2500.0, 0.35, (0.92, 0.88, 0.80), 0.9, 0.7),
+        "Hospital":  ("grunge", "conc_wall", "grunge_n", 350.0, 0.2, 0.37, 2500.0, 0.25, (1.15, 1.15, 1.12), 0.85, 0.6),
+        # painted concrete of the template houses, towers and the skyline (Material Swaps)
+        "Facade":    ("conc_wall", "grunge", "conc_wall_n", 300.0, 0.3, 0.45, 2500.0, 0.35, (1.0, 0.95, 0.86), 0.88, 0.6),
+        "Floor":     ("tiles", "tiles", "tiles_n", 160.0, 0.0, 1.0, 2000.0, 0.25, (0.85, 0.83, 0.80), 0.7, 0.8),
+    }
+    # existing instances are brought up to date, so tuning a row here and running the script again applies it
+    for name, (b, d, n, tile_cm, mix, dscale, mtile, mstr, col, rough, nstr) in SURF_MIS.items():
+        path = SURF + "MI_DH_" + name
+        if exists(path):
+            mi = unreal.load_asset(path)
+        else:
+            mi = unreal.AssetToolsHelpers.get_asset_tools().create_asset("MI_DH_" + name, SURF[:-1], unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        mel.set_material_instance_parent(mi, parent)
+        mel.set_material_instance_texture_parameter_value(mi, "Base", tex[b])
+        mel.set_material_instance_texture_parameter_value(mi, "Detail", tex[d])
+        mel.set_material_instance_texture_parameter_value(mi, "Normal", tex[n])
+        for pname, value in (("Tile", tile_cm), ("DetailMix", mix), ("DetailScale", dscale), ("MacroTile", mtile), ("MacroStrength", mstr),
+                             ("Roughness", rough), ("NormalStrength", nstr)):
+            mel.set_material_instance_scalar_parameter_value(mi, pname, value)
+        mel.set_material_instance_vector_parameter_value(mi, "Color", unreal.LinearColor(col[0], col[1], col[2], 1.0))
+        mel.update_material_instance(mi)
+        unreal.EditorAssetLibrary.save_asset(path)
+        log("surface " + path)
+else:
+    log("surface textures missing: " + ", ".join(p for p in SURF_TEX.values() if not exists(p)))
+
 log("done")

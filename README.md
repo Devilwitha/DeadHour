@@ -19,12 +19,12 @@ Ein Unreal Engine 5 Survival-Shooter in C++:
 
 | Uhrzeit | Phase | Was passiert | Echtzeit (Standard) |
 |---|---|---|---|
-| 06:00–18:00 | **DAY** | Stadt plündern, PvP, Händler besuchen, Zombies streifen in kleinen Gruppen umher. Gegen Mittag landet ein Versorgungsabwurf | 4 min (Start um 09:00) |
-| 18:00–24:00 | **DUSK** | Barrikaden, Metallwände, Stachelfallen und Sandsäcke bauen, Claymores und Geschütztürme aufstellen. Das Banner nennt die neuen Zombie-Arten und das Nacht-Event, falls eins kommt | 1,5 min |
+| 06:00–18:00 | **DAY** | Stadt plündern, PvP, Händler besuchen, Zombies streifen in kleinen Gruppen umher. Gegen Mittag landet ein Versorgungsabwurf | 12 min (Start um 09:00, also 9 min) |
+| 18:00–24:00 | **DUSK** | Barrikaden, Metallwände, Stachelfallen und Sandsäcke bauen, Claymores und Geschütztürme aufstellen. Das Banner nennt die neuen Zombie-Arten und das Nacht-Event, falls eins kommt | 4 min |
 | 00:00–05:00 | **HORDE** | Die Horde greift an. Wer alle tötet, beendet die Nacht sofort | 5 min |
-| 05:00–06:00 | **DAWN** | Übrige Zombies verbrennen in der Sonne. Jeder Überlebende bekommt $100 + $75 und 40 XP pro Nacht. Um 06:00 werden alle Container neu befüllt, die Fässer stehen wieder und es gibt neue Aufträge | 20 s |
+| 05:00–06:00 | **DAWN** | Übrige Zombies verbrennen in der Sonne. Jeder Überlebende bekommt $100 + $75 und 40 XP pro Nacht. Um 06:00 werden alle Container neu befüllt, die Fässer stehen wieder und es gibt neue Aufträge | 1 min |
 
-Mit **N** (Gamepad: View halten) meldest du dich bereit. Sind alle Spieler bereit, springt die Uhr zur nächsten Phase (Tag → Abend → Horde). Die Zeiten stellst du in `Config/DefaultGame.ini` unter `[/Script/DeadHour.DHGameMode]` ein.
+Mit **N** (Gamepad: View halten) meldest du dich bereit. Sind alle Spieler bereit, springt die Uhr zur nächsten Phase (Tag → Abend → Horde). Tagsüber und nachts dauert eine Spielstunde eine Minute, ein ganzer Zyklus 22 Minuten. Die Zeiten stellst du in `Config/DefaultGame.ini` unter `[/Script/DeadHour.DHGameMode]` ein.
 
 **Tod:** Im Solo-Spiel ist der Lauf vorbei. Der Bildschirm zeigt Nacht, Kills, Headshots, Boss-Kills, Level und Punkte, ein neuer Rekord wird gespeichert und im Hauptmenü angezeigt. *Nochmal spielen* startet sofort eine neue Stadt. Im Multiplayer spawnst du neu und lässt deinen Rucksack fallen.
 
@@ -513,11 +513,14 @@ Du musst keinen Code ändern. Alles wird im Editor per Dropdown eingestellt.
 | Strom | Generator (mit Sound), Solarzelle, Windrad mit Rotor, Batterie, Flammenfalle | Player Electricity System (`/Game/PlayerElectricitySystem`) |
 | Farm | Kleines und großes Beet, Sprinkler, je vier Stufen für Mais, Tomaten, Kartoffeln, Beeren | Player Farming System (`/Game/PlayerFarmingSystem`) |
 | Feuer | `M_DH_Fire` (zwei verschobene Lagen von `T_Fire_Tiled_D`, additiv) | angelegt von `Scripts/SetupAssets.py` in `/Game/DeadHour/FX` |
+| Stadtoberflächen | `M_DH_Surface` mit `MI_DH_Ground`, `Park`, `Asphalt`, `Patch`, `Sidewalk`, `Concrete`, `Brick`, `Plaster`, `Hospital`, `Facade`, `Floor` aus Gras-, Erd-, Beton-, Putz-, Ziegel-, Fliesen- und Gehwegplatten-Texturen | Brushify, Procedural Building Generator, Prop Vehicle Pack; angelegt von `Scripts/SetupAssets.py` (Schritt 11) in `/Game/DeadHour/Surfaces`, die Texturen auf 1024 begrenzt |
 | Stadt-Deko | Ladenschilder, Stoff-Vordächer, Kabel, Lüftungen, Fallrohr, Müll, Bretterwand, Dachgestell, Wellblechhütten (`SM_Slums_*`), Espe | Procedural Building Generator, von `Scripts/SetupAssets.py` nach `/Game/DeadHour/City` kopiert |
 | Umland | Berge `S_Arctic_01`–`04`, Felsen `S_Cliff_Large_02`, Büsche `S_GenericBush_*` / Wachturm `SM_Tower`, Skyline `SM_Background_Building_01`, `SM_BackgroungBuilding_03`/`04` / Lagerfeuer, Pappkartons, kleine Felsen | Brushify (nach `/Game/DeadHour/City` kopiert, die Texturen auf 1024 begrenzt) / FPS Multiplayer Template 6 / Survival Game Kit V2 |
 | Kisten-Modelle | `SM_LargeBox`, `SM_Box`, `SM_Chest_Closed`/`Open`, `SM_Cooler`, `SM_AmmoBox`, `SM_RPGBox_01`, `SM_Ammo_Box`, `SM_GrenadeBox1_01`, `SM_MegaBackpack_01`, `SM_G4Backpack_01`, `SM_TreasureBags02` | Survival Game Kit V2, FPS Multiplayer Template 6, Ammo and Bullets Pack (Granatenkiste nach `/Game/DeadHour/City` kopiert) |
 | Büromöbel | `SM_Computer_`, `SM_Furniture_01` | FPS Multiplayer Template 6 |
 | Platzhalter | Holzbarrikade, Stachelfalle, Rucksack, Kofferraum, Regentonne (Fass), Elektrozaun | Formen aus der Engine, es gibt keine passenden Assets |
+
+Boden, Straßen, Gehwege, Parks und die Wände der Kastenhäuser tragen die Oberflächen aus `/Game/DeadHour/Surfaces`. Das Material projiziert seine Texturen in Weltkoordinaten (von oben auf Böden, von der Seite auf Wände), deshalb behalten auch gestreckte Würfel die echte Texturgröße. Eine zweite Textur wird über ein großes Rauschen eingemischt, eine Makro-Variation bricht sichtbare Wiederholungen. Welcher Stadtteil welche Oberfläche bekommt, steht unter `CitySurfaces` in `Config/DefaultGame.ini` (Teile ohne Eintrag behalten ihre einfarbige Tönung). `MaterialSwaps` tauscht das graue Prototyp-Gitter des FPS-Templates an Häusern, Türmen und der Skyline gegen Beton und Putz. Die Werte der Oberflächen (Kachelgröße, Mischung, Farbe, Rauheit) stehen in Schritt 11 von `Scripts/SetupAssets.py`. Ein erneuter Lauf übernimmt geänderte Werte in die bestehenden Instanzen.
 
 Die Stadt zeichnet Gebäude, Requisiten und Hausteile als instanzierte Meshes. Deren Materialien brauchen dafür das Usage-Flag *Instanced Static Meshes*, das `Scripts/SetupAssets.py` in Schritt 2 für alle Modelle in `/Game/FPS/Environment/Meshes`, den Bauteilen und Möbeln des Survival Game Kit V2, dem Prop Vehicle Pack und den übrigen genutzten Ordnern setzt (Engine-Materialien bleiben unangetastet).
 

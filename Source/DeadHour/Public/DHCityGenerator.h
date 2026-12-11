@@ -211,6 +211,11 @@ protected:
 	UPROPERTY() TArray<class UDHFireComponent*> Fires;
 
 	UPROPERTY() TArray<UInstancedStaticMeshComponent*> CustomISMs;
+	/** Material Swaps from the settings, loaded on first use. */
+	UPROPERTY(Transient) TMap<TObjectPtr<UMaterialInterface>, TObjectPtr<UMaterialInterface>> LoadedSwaps;
+	bool bSwapsLoaded = false;
+	/** Gives a new model's slots their swapped materials. */
+	void ApplyMaterialSwaps(UInstancedStaticMeshComponent* ISM);
 	TMap<UStaticMesh*, UInstancedStaticMeshComponent*> CustomISMLookup;
 	TMap<UStaticMesh*, UInstancedStaticMeshComponent*> VisualISMLookup;
 	/** Loaded pieces per EStyle (null = box stand-in). */
