@@ -79,6 +79,12 @@ for path, base in bases.items():
         unreal.MaterialEditingLibrary.recompile_material(base)
         unreal.EditorAssetLibrary.save_loaded_asset(base, False)
         log("instanced usage on " + path)
+# the ammo crate is copied so the pack's 40 other boxes and its 36 MB sky panorama stay out of the cook
+CRATE = "/Game/DeadHour/Props/SM_RPGBox_01_DH"
+if exists("/Game/Ammo_and_bullets_Pack/Meshes/Components/SM_RPGBox_01") and not exists(CRATE):
+    unreal.EditorAssetLibrary.duplicate_asset("/Game/Ammo_and_bullets_Pack/Meshes/Components/SM_RPGBox_01", CRATE)
+    unreal.EditorAssetLibrary.save_asset(CRATE)
+    log("copied " + CRATE)
 
 # 3) FPS Weapon Pack Vol 2 guns: the sockets Dead Hour uses on the template guns
 #    (sight line, optic rail, muzzle, flash, shell ejection, underbarrel). Positions come from the meshes'
@@ -207,6 +213,19 @@ for src, dst in [("Meshes/Skeletal/SK_M4A4", "SK_M4A4_DH"), ("Meshes/Skeletal/SK
         unreal.EditorAssetLibrary.duplicate_asset(SGK + src, DHW + dst)
         unreal.EditorAssetLibrary.save_asset(DHW + dst)
         log("copied " + dst)
+# the kit's Blueprint notifies (shell casings) reach into its whole Blueprint framework: 100+ MB in the cook.
+# The game ejects casings itself.
+for dst in ("A_Fire_M4A4_DH", "A_Fire_M1982_DH"):
+    if not exists(DHW + dst):
+        continue
+    anim = unreal.load_asset(DHW + dst)
+    names = {str(ev.get_editor_property("notify_name")) for ev in unreal.AnimationLibrary.get_animation_notify_events(anim)
+             if ev.get_editor_property("notify") and ev.get_editor_property("notify").get_class().get_path_name().startswith("/Game/")}
+    for name in names:
+        unreal.AnimationLibrary.remove_animation_notify_events_by_name(anim, name)
+    if names:
+        unreal.EditorAssetLibrary.save_loaded_asset(anim, False)
+        log("stripped %s from %s" % (sorted(names), dst))
 SGK_SOCKETS = {
     "SK_M4A4_DH": ("M4A1_Main_Dummy", [
         ("aimSocket", (0, 4.0, 16.0), AIM), ("optic", (0, 12.05, 13.33), RAIL),
