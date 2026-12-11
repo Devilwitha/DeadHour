@@ -124,6 +124,8 @@ protected:
 	bool bTouchLayout = false;
 	/** See GetTouchRightInset; 0 without the touch layout. */
 	float TouchRight = 0.f;
+	/** This frame's layout unit: one 1080-tall unit, smaller on narrow touch screens (FDHUserSettings::LayoutFit). */
+	float UnitS0 = 1.f;
 	/** Camera cutout on the right, as a share of the screen width; read once a second. */
 	float SafeRightShare = 0.f;
 	float SafeCheckTime = -100.f;

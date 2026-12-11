@@ -245,8 +245,9 @@ void ADHPlayerController::UpdateTouchInterface()
 	TouchStickScale = Set.ButtonScale;
 	TouchStickOpacity = Set.ButtonOpacity;
 
-	// The HUD lays out touch buttons in 1080-tall units; the virtual joystick measures in 1024-wide units.
-	const float U = (ViewY / 1080.f) * (1024.f / FMath::Max(ViewX, ViewY)) * Set.ButtonScale;
+	// The HUD lays out touch buttons in 1080-tall units (smaller on narrow screens); the virtual joystick measures in
+	// 1024-wide units. Rebuilt whenever the viewport changes size: a foldable opened or closed, a split-screen window.
+	const float U = (ViewY / 1080.f) * FDHUserSettings::LayoutFit(ViewX, ViewY) * (1024.f / FMath::Max(ViewX, ViewY)) * Set.ButtonScale;
 	FTouchInputControl Stick;
 	Stick.Image1 = LoadObject<UTexture2D>(nullptr, TEXT("/Engine/MobileResources/HUD/VirtualJoystick_Thumb.VirtualJoystick_Thumb"));
 	Stick.Image2 = LoadObject<UTexture2D>(nullptr, TEXT("/Engine/MobileResources/HUD/VirtualJoystick_Background.VirtualJoystick_Background"));
@@ -446,6 +447,29 @@ void ADHPlayerController::PlayerTick(float DeltaTime)
 		{
 			UpdateTouchInterface();
 			TickAutoSprint(DeltaTime);
+		}
+	}
+	// a foldable opened or closed, or a split-screen window resized: the solo game waits in the pause menu while the
+	// player gets a grip on the new screen (the HUD and the touch controls follow the new size on their own).
+	// Small changes, like the system bars hiding after the start, do not count.
+	if (IsLocalController() && FDHUserSettings::IsMobile())
+	{
+		int32 VX = 0, VY = 0;
+		GetViewportSize(VX, VY);
+		if (VX > 0 && VY > 0)
+		{
+			const FIntPoint Size(VX, VY);
+			if (LastViewport.X > 0 && Size != LastViewport)
+			{
+				const float AspectChange = FMath::Abs(((float)VX / VY) / ((float)LastViewport.X / LastViewport.Y) - 1.f);
+				const float AreaChange = FMath::Abs((float)VX * VY / ((float)LastViewport.X * LastViewport.Y) - 1.f);
+				UE_LOG(LogTemp, Log, TEXT("Viewport %dx%d -> %dx%d"), LastViewport.X, LastViewport.Y, VX, VY);
+				if ((AspectChange > 0.1f || AreaChange > 0.35f) && GetWorld()->GetRealTimeSeconds() > 5.f)
+				{
+					OnAppDeactivate();
+				}
+			}
+			LastViewport = Size;
 		}
 	}
 	if (!Menu.IsValid())
@@ -1774,6 +1798,17 @@ void ADHPlayerController::RunSeqStep()
 	{
 		C->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 	}
+	// "res1224x924": the window changes size like a foldable switching screens (the start size is clamped by the desktop)
+	TArray<FString> Tokens;
+	Spec.ToLower().ParseIntoArray(Tokens, TEXT(","));
+	for (const FString& Token : Tokens)
+	{
+		FString W, H;
+		if (Token.StartsWith(TEXT("res")) && Token.Mid(3).Split(TEXT("x"), &W, &H) && W.IsNumeric() && H.IsNumeric())
+		{
+			ConsoleCommand(FString::Printf(TEXT("r.SetRes %sx%sw"), *W, *H));
+		}
+	}
 	DHTest(Spec);
 	FTimerHandle Shot;
 	GetWorldTimerManager().SetTimer(Shot, [Name]()
@@ -1806,7 +1841,7 @@ void ADHPlayerController::RunClientTest()
 		const FInputDeviceId Device = FInputDeviceId::CreateFromInternalId(0);
 		const FTouchId Swipe(Device, ETouchIndex::Touch2), Trigger(Device, ETouchIndex::Touch3);
 		const FVector2D Start(VX * 0.62f, VY * 0.3f);
-		const float U = VY / 1080.f * FDHUserSettings::Get().ButtonScale;
+		const float U = VY / 1080.f * FDHUserSettings::LayoutFit(VX, VY) * FDHUserSettings::Get().ButtonScale;
 		const ADHHUD* TestHUD = Cast<ADHHUD>(GetHUD());
 		const float Edge = TestHUD ? TestHUD->GetTouchRightInset() : 0.f;
 		const FVector2D FireAt(VX - Edge - 250.f * U, VY - 300.f * U);
@@ -1836,7 +1871,7 @@ void ADHPlayerController::RunClientTest()
 		int32 VX = 0, VY = 0;
 		GetViewportSize(VX, VY);
 		const FInputDeviceId Device = FInputDeviceId::CreateFromInternalId(0);
-		const float U = VY / 1080.f * FDHUserSettings::Get().ButtonScale;
+		const float U = VY / 1080.f * FDHUserSettings::LayoutFit(VX, VY) * FDHUserSettings::Get().ButtonScale;
 		const ADHHUD* TestHUD = Cast<ADHHUD>(GetHUD());
 		const float Edge = TestHUD ? TestHUD->GetTouchRightInset() : 0.f;
 		const FVector2D FireAt(VX - Edge - 250.f * U, VY - 300.f * U);

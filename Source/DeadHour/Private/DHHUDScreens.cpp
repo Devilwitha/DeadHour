@@ -621,7 +621,7 @@ void ADHHUD::DrawMinimap(ADHCharacter* C, ADHGameState* GS, float W, float H, fl
 	}
 	// top right; on phones under the weapon box and clear of the round buttons
 	const float Size = (bTouchLayout ? 190.f : 250.f) * S;
-	const float U = H / 1080.f * FDHUserSettings::Get().ButtonScale;
+	const float U = UnitS0 * FDHUserSettings::Get().ButtonScale;
 	const float X0 = bTouchLayout ? W - TouchRight - 150.f * U - Size : W - 24.f * S - Size;
 	const float Y0 = bTouchLayout ? 120.f * S : 24.f * S;
 	MinimapRect = FBox2D(FVector2D(X0, Y0), FVector2D(X0 + Size, Y0 + Size));

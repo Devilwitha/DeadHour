@@ -65,6 +65,11 @@ struct DEADHOUR_API FDHUserSettings
 	int32 BestNight = 0;
 	int32 BestScore = 0;
 
+	/** Touch layout: the HUD and the touch controls are laid out in 1080-tall units for wide phone screens. A narrower
+	 *  screen (a foldable's inner display is about 4:3, a split-screen window even narrower) shrinks them with its
+	 *  width, so the move stick, the item row and the right thumb cluster keep apart. 1 on 16:10 and wider. */
+	static float LayoutFit(float Width, float Height) { return FMath::Clamp(Width / FMath::Max(Height, 1.f) / 1.6f, 0.45f, 1.f); }
+
 	static FDHUserSettings& Get();
 	void Load();
 	void Save() const;

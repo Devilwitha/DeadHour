@@ -155,6 +155,8 @@ protected:
 	float LastCombatTouchTime = -100.f;
 	UPROPERTY() TObjectPtr<UTouchInterface> TouchStick;
 	FIntPoint TouchStickViewport = FIntPoint::ZeroValue;
+	/** Phones: the viewport last frame, to notice a foldable opening or closing (see PlayerTick). */
+	FIntPoint LastViewport = FIntPoint::ZeroValue;
 	float TouchStickScale = 0.f;
 	float TouchStickOpacity = 0.f;
 	int32 CheatRetries = 0;

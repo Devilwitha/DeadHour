@@ -122,12 +122,13 @@ void ADHHUD::DrawHUD()
 
 	const float W = Canvas->ClipX;
 	const float H = Canvas->ClipY;
-	// layout is in 1080-tall units; the HUD size option (bigger by default on phones) scales text and panels
-	const float S0 = H / 1080.f;
-	const float S = S0 * FDHUserSettings::Get().HudScale;
-
 	ADHPlayerController* PC = Cast<ADHPlayerController>(GetOwningPlayerController());
 	bTouchLayout = PC && PC->ShouldShowTouchControls();
+	// layout is in 1080-tall units; the HUD size option (bigger by default on phones) scales text and panels.
+	// Touch screens narrower than 16:10 (a foldable's inner display) shrink it so everything keeps apart.
+	const float S0 = H / 1080.f * (bTouchLayout ? FDHUserSettings::LayoutFit(W, H) : 1.f);
+	const float S = S0 * FDHUserSettings::Get().HudScale;
+	UnitS0 = S0;
 	bGamepad = !bTouchLayout && DHInput::IsUsingGamepad();
 	// Touch: Android takes touches that start in a strip along the side edges for its back gesture (about 30 dp,
 	// 78 px on a 1248 px tall phone), so nothing to tap sits there. Turned round, the camera cutout comes on top.
@@ -764,7 +765,7 @@ void ADHHUD::DrawWeaponInfo(ADHCharacter* C, float W, float H, float S)
 	{
 		// phones: compact box top right, left of the pause button
 		const float BoxW = 250.f * S, BoxH = 96.f * S;
-		const float X = W - TouchRight - BoxW - 112.f * (H / 1080.f) * FDHUserSettings::Get().ButtonScale;
+		const float X = W - TouchRight - BoxW - 112.f * UnitS0 * FDHUserSettings::Get().ButtonScale;
 		const float Y = 12.f * S;
 		DrawPanel(X, Y, BoxW, BoxH, S, FLinearColor(0.85f, 0.85f, 0.85f, 0.45f));
 		if (Wpn.Id == EDHWeaponId::None)
@@ -884,7 +885,7 @@ void ADHHUD::DrawPrompts(ADHCharacter* C, float W, float H, float S)
 		const FString Line = PS->bReady
 			? FString::Printf(TEXT("READY - waiting for others (%d/%d)"), GS->ReadyCount, FMath::Max(1, GS->LivingPlayers)) + (bTouchLayout ? FString() : TEXT("   ") + Key(TEXT("N")) + TEXT("cancel"))
 			: Key(TEXT("N")) + FString::Printf(TEXT("Ready - skip to %s"), *Next);
-		DrawCenteredText(Line, W * 0.5f, bTouchLayout ? H - 140.f * (H / 1080.f) : H - 66.f * S, PS->bReady ? FLinearColor(0.5f, 1.f, 0.5f) : FLinearColor(0.85f, 0.85f, 0.85f, 0.8f), 1.1f * S);
+		DrawCenteredText(Line, W * 0.5f, bTouchLayout ? H - 140.f * UnitS0 : H - 66.f * S, PS->bReady ? FLinearColor(0.5f, 1.f, 0.5f) : FLinearColor(0.85f, 0.85f, 0.85f, 0.8f), 1.1f * S);
 	}
 	if (C->IsBuildMode())
 	{
@@ -903,7 +904,7 @@ void ADHHUD::DrawPrompts(ADHCharacter* C, float W, float H, float S)
 			if (Def.Electronics > 0) Parts.Add(FString::Printf(TEXT("Electronics %d/%d"), Inv->GetCount(EDHItem::Electronics), Def.Electronics));
 			Cost = FString::Join(Parts, TEXT(", "));
 		}
-		const float LineY = bTouchLayout ? H - 250.f * (H / 1080.f) : H - 210.f * S;
+		const float LineY = bTouchLayout ? H - 250.f * UnitS0 : H - 210.f * S;
 		// the page: its pieces in a strip, the one in your hands lit
 		const EDHBuildCategory Cat = C->GetBuildCategory();
 		const TArray<EDHBuildPiece> Page = ADHCharacter::PiecesIn(Cat);
