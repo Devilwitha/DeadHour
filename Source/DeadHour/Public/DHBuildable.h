@@ -51,6 +51,11 @@ public:
 	UPROPERTY(ReplicatedUsing = OnRep_Piece, BlueprintReadOnly) EDHBuildPiece Piece = EDHBuildPiece::WoodWall;
 	UPROPERTY(ReplicatedUsing = OnRep_Health, BlueprintReadOnly) float Health = 100.f;
 	float MaxHealth = 100.f;
+	/** World time it last lost health (server: TakeDamage, clients: a drop seen in OnRep_Health); the HUD marks
+	 *  pieces under attack during the horde. */
+	float LastHitTime = -100.f;
+	/** Health the last OnRep_Health saw (-1: none yet, the first replication is no hit). */
+	float LastSeenHealth = -1.f;
 	/** Engineer perk: more health than the plain piece (and a bigger turret belt). */
 	UPROPERTY(Replicated) float HealthScale = 1.f;
 

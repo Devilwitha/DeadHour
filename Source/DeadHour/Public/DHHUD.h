@@ -181,4 +181,6 @@ protected:
 	TArray<FDHTouchButton> LayoutTools;
 	float LastW = 0.f;
 	float LastH = 0.f;
+	/** When the feed last said the base is under attack (at most every 20 s). */
+	float LastBaseAlert = -100.f;
 };

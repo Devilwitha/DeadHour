@@ -2016,6 +2016,43 @@ void ADHHUD::DrawWorldMarkers(ADHCharacter* C, ADHGameState* GS, float W, float 
 	APlayerController* OwnerPC = GetOwningPlayerController();
 	const FVector CamLoc = OwnerPC && OwnerPC->PlayerCameraManager ? OwnerPC->PlayerCameraManager->GetCameraLocation() : C->GetActorLocation();
 	const FVector CamFwd = OwnerPC && OwnerPC->PlayerCameraManager ? OwnerPC->PlayerCameraManager->GetCameraRotation().Vector() : C->GetActorForwardVector();
+	// the horde tearing at the base somewhere you are not: up to two spots, the freshest first
+	if (GS && GS->Phase == EDHPhase::Horde)
+	{
+		const float Now = GetWorld()->GetTimeSeconds();
+		TArray<const ADHBuildable*, TInlineAllocator<8>> Hit;
+		for (TActorIterator<ADHBuildable> It(GetWorld()); It; ++It)
+		{
+			if (Now - It->LastHitTime < 2.5f && It->Piece != EDHBuildPiece::Claymore
+				&& FVector::DistSquared2D(It->GetActorLocation(), C->GetActorLocation()) > FMath::Square(1200.f))
+			{
+				Hit.Add(*It);
+			}
+		}
+		Hit.Sort([](const ADHBuildable& A, const ADHBuildable& B) { return A.LastHitTime > B.LastHitTime; });
+		TArray<FVector, TInlineAllocator<2>> Spots;
+		for (const ADHBuildable* B : Hit)
+		{
+			const FVector At = B->GetActorLocation();
+			if (Spots.Num() < 2 && !Spots.ContainsByPredicate([&At](const FVector& S2) { return FVector::DistSquared2D(S2, At) < FMath::Square(900.f); }))
+			{
+				Spots.Add(At);
+			}
+		}
+		const float Pulse = 0.65f + 0.35f * FMath::Sin(GetWorld()->GetRealTimeSeconds() * 6.f);
+		for (const FVector& At : Spots)
+		{
+			DrawMarker(At + FVector(0.f, 0.f, 160.f), TEXT("UNDER ATTACK"), FLinearColor(1.f, 0.55f, 0.15f, Pulse), W, H, S);
+		}
+		if (Spots.Num() > 0 && Now - LastBaseAlert > 20.f)
+		{
+			LastBaseAlert = Now;
+			if (ADHPlayerController* AlertPC = Cast<ADHPlayerController>(OwnerPC))
+			{
+				AlertPC->PushMessage(TEXT("Your base is under attack!"), FLinearColor(1.f, 0.55f, 0.15f));
+			}
+		}
+	}
 	for (TActorIterator<ADHBuildable> It(GetWorld()); It; ++It)
 	{
 		if (!It->IsTurret())

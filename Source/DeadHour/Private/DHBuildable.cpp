@@ -147,6 +147,11 @@ void ADHBuildable::OnRep_Piece()
 
 void ADHBuildable::OnRep_Health()
 {
+	if (LastSeenHealth >= 0.f && Health < LastSeenHealth - 0.01f && GetWorld())
+	{
+		LastHitTime = GetWorld()->GetTimeSeconds();
+	}
+	LastSeenHealth = Health;
 	ApplyVisuals();
 }
 
@@ -600,6 +605,10 @@ float ADHBuildable::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
 		return 0.f;
 	}
 	Health -= DamageAmount;
+	if (DamageAmount > 0.f)
+	{
+		LastHitTime = GetWorld()->GetTimeSeconds();
+	}
 	OnRep_Health();
 	if (Health <= 0.f)
 	{

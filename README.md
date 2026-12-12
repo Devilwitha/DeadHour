@@ -122,6 +122,8 @@ Gebaut wird jederzeit, nicht nur am Abend. Der Baumodus (**B**) hat fünf Katego
 
 **F** vor einem Teil benutzt es. Über dem Teil stehen, was **F** tut, sein Zustand (rot bei *NO POWER* oder *NEEDS WATER*) und seine Gesundheit.
 
+**Unter Angriff:** Reißt die Horde nachts an einem Teil, das mehr als 12 m von dir entfernt ist, zeigt ein orange pulsierender Marker *UNDER ATTACK* mit Entfernung die Stelle (am Bildschirmrand, wenn sie hinter dir liegt). Es sind höchstens zwei Stellen, die zuletzt getroffenen zuerst, und der Marker bleibt 2,5 s nach dem letzten Treffer stehen. Dazu meldet das HUD höchstens alle 20 s *Your base is under attack!*. Claymores zählen nicht mit.
+
 | Kategorie | Teile |
 |---|---|
 | Defense | Stachelfalle, Sandsäcke, Claymore, Geschützturm, Flammenfalle, Elektrozaun |
@@ -387,6 +389,7 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 | `aimzed` | Blick immer auf die Brust des nächsten lebenden Zombies (mit `zoo,fire`: Treffer-Test). Jeder Schuss schreibt `DHTest shot: ... hit <Actor> (<Komponente>)` ins Log |
 | `gore`, `gorefly`, `dummies`, `near`, `close` | Sechs Zombies in einer Reihe: ganz, ohne Unterarm, ohne Arm, ohne Kopf, ohne Hand und Fuß, von einer Explosion zerfetzt. `gore` zerlegt sie nach 1 s, `gorefly` kurz vor dem Bild (Teile in der Luft), `dummies` lässt sie ganz (zum Beschießen mit `fire`). `near` stellt die Reihe näher, `close` in Schlagweite (1,5 m) |
 | `night`, `airdrop`, `nade`, `banner`, `gameover` | Sofort zur Horde / Abwurf vor dir / Granate werfen / Banner testen / Game-Over-Bildschirm |
+| `wallhit` | Eine Steinmauer 20 m hinter dir, die alle 0,4 s 4 Schaden nimmt (mit `night` zum Testen des *UNDER ATTACK*-Markers) |
 | `dusk` | Einmal bereit: Tag → Dämmerung (die Horde wird angekündigt), noch einmal: Dämmerung → Horde. `day5,dusk` kündigt die Horde von Nacht 5 an (Optionen mit Komma) |
 | `throwables`, `throwmolotov`, `throwflash`, `throwsmoke` | Je 3 Molotows, Blend- und Rauchgranaten / wählt die Sorte und wirft sie sofort |
 | `knife`, `axe`, `sledge`, `pickaxe`, `melee` | Diese Nahkampfwaffe ins Inventar und ausgerüstet / alle vier |

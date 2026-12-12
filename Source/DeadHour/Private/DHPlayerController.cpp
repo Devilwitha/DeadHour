@@ -1976,6 +1976,30 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 			}), 5.f, false);
 		}
 	}
+	if (Parts.Contains(TEXT("wallhit")) && Director)
+	{
+		// a stone wall 20 m behind you that keeps taking hits for 30 s (the horde's "under attack" marker)
+		FVector Ground;
+		if (Director->FindGround(Char->GetActorLocation() - Fwd * 2000.f + Right * 600.f, Ground))
+		{
+			const FDHBuildDef& Def = DHData::GetBuild(EDHBuildPiece::StoneWall);
+			const FTransform Xform(FRotator(0.f, Fwd.Rotation().Yaw + 90.f, 0.f), Ground - FVector(0.f, 0.f, 100.f) + FVector(0.f, 0.f, Def.Size.Z * 0.5f));
+			if (ADHBuildable* Wall = GetWorld()->SpawnActorDeferred<ADHBuildable>(ADHBuildable::StaticClass(), Xform, Char, Char, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+			{
+				Wall->Piece = EDHBuildPiece::StoneWall;
+				Wall->FinishSpawning(Xform);
+				TWeakObjectPtr<ADHBuildable> WeakWall(Wall);
+				FTimerHandle HitTimer;
+				GetWorldTimerManager().SetTimer(HitTimer, [WeakWall]()
+				{
+					if (WeakWall.IsValid())
+					{
+						UGameplayStatics::ApplyDamage(WeakWall.Get(), 4.f, nullptr, nullptr, UDamageType::StaticClass());
+					}
+				}, 0.4f, true);
+			}
+		}
+	}
 	if (Parts.Contains(TEXT("airdrop")))
 	{
 		FVector Ground;
