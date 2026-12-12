@@ -655,8 +655,28 @@ void ADHPlayerController::ClientContractDone_Implementation(const FString& Text,
 	}
 }
 
-void ADHPlayerController::ClientGameOver_Implementation()
+FString ADHPlayerController::DeathCauseText(uint8 Cause, const FString& Name)
 {
+	switch ((EDHDeathCause)Cause)
+	{
+	case EDHDeathCause::Infected:     return FString::Printf(TEXT("was killed by a %s"), *Name);
+	case EDHDeathCause::Npc:          return FString::Printf(TEXT("was killed by a %s"), *Name.ToLower());
+	case EDHDeathCause::Player:       return FString::Printf(TEXT("was killed by %s"), *Name);
+	case EDHDeathCause::Explosion:    return TEXT("was blown up");
+	case EDHDeathCause::OwnExplosion: return TEXT("blew themselves up");
+	case EDHDeathCause::Fire:         return TEXT("burned to death");
+	case EDHDeathCause::Bleeding:     return TEXT("bled out");
+	case EDHDeathCause::Hunger:       return TEXT("starved");
+	case EDHDeathCause::Thirst:       return TEXT("died of thirst");
+	case EDHDeathCause::Infection:    return TEXT("died of the infection");
+	default:                          return TEXT("died");
+	}
+}
+
+void ADHPlayerController::ClientGameOver_Implementation(uint8 Cause, const FString& CauseName)
+{
+	DeathCause = Cause;
+	DeathCauseName = CauseName;
 	FDHUserSettings& S = FDHUserSettings::Get();
 	PrevBestNight = S.BestNight;
 	PrevBestScore = S.BestScore;
@@ -1579,6 +1599,21 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 			if (Director->FindGround(Char->GetActorLocation() + Fwd * 2700.f + Right * (i - 2) * 160.f, Ground))
 			{
 				Director->SpawnZombie(Ground, false, EDHZombieType::Shambler);
+			}
+		}
+	}
+	// "dying": 3 HP and bleeding (bleeds out in a few seconds); "diebrute" (with "live"): 5 HP, a Brute 2.5 m ahead
+	if (Parts.Contains(TEXT("dying")) || Parts.Contains(TEXT("diebrute")))
+	{
+		Char->Survival->Health = Parts.Contains(TEXT("dying")) ? 3.f : 5.f;
+		Char->Survival->Armor = 0.f;
+		Char->Survival->bBleeding = Parts.Contains(TEXT("dying"));
+		FVector Ground;
+		if (Director && Parts.Contains(TEXT("diebrute")) && Director->FindGround(Char->GetActorLocation() + Fwd * 250.f, Ground))
+		{
+			if (ADHZombie* Z = Director->SpawnZombie(Ground, false, EDHZombieType::Brute))
+			{
+				Z->SetActorRotation(FRotator(0.f, (-Fwd).Rotation().Yaw, 0.f));
 			}
 		}
 	}

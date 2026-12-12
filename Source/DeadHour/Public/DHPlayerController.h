@@ -49,7 +49,12 @@ public:
 	UFUNCTION(Client, Unreliable) void ClientReward(int32 Cash, int32 XP, bool bHead);
 	UFUNCTION(Client, Reliable) void ClientContractDone(const FString& Text, int32 Cash, int32 XP);
 	/** Solo run is over: stats screen, best run saved. */
-	UFUNCTION(Client, Reliable) void ClientGameOver();
+	UFUNCTION(Client, Reliable) void ClientGameOver(uint8 Cause, const FString& CauseName);
+	/** Game over: EDHDeathCause and the name that goes with it. */
+	uint8 DeathCause = 0;
+	FString DeathCauseName;
+	/** "killed by a Brute", "bled out" ... (feed, English). */
+	static FString DeathCauseText(uint8 Cause, const FString& Name);
 	/** Lifetime stats (DHStat::Type) on the player's own device. */
 	UFUNCTION(Client, Reliable) void ClientStat(uint8 Stat, int32 Amount);
 	/** A kill for the lifetime stats (DHStat::KillFlag bits). */

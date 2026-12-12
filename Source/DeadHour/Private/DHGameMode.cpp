@@ -653,7 +653,7 @@ void ADHGameMode::OnPlayerKilled(AController* Victim, AController* Killer, ADHCh
 	}
 	else
 	{
-		Announce(FString::Printf(TEXT("%s died"), *VictimName), FLinearColor(0.8f, 0.8f, 0.8f));
+		Announce(FString::Printf(TEXT("%s %s"), *VictimName, VictimPawn ? *ADHPlayerController::DeathCauseText(VictimPawn->DeathCause, VictimPawn->DeathCauseName) : TEXT("died")), FLinearColor(0.8f, 0.8f, 0.8f));
 	}
 
 	if (IsSoloRun())
@@ -663,7 +663,7 @@ void ADHGameMode::OnPlayerKilled(AController* Victim, AController* Killer, ADHCh
 		// the run is over: the game over screen shows the record
 		if (ADHPlayerController* PC = Cast<ADHPlayerController>(Victim))
 		{
-			PC->ClientGameOver();
+			PC->ClientGameOver(VictimPawn ? VictimPawn->DeathCause : 0, VictimPawn ? VictimPawn->DeathCauseName : FString());
 		}
 		return;
 	}

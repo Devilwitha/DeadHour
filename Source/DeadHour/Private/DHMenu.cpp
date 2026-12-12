@@ -656,6 +656,11 @@ void SDHMenu::Construct(const FArguments& InArgs)
 	TSharedRef<SWidget> AgainButton = MakeButton(LOCTEXT("Again", "NOCHMAL SPIELEN"), FOnClicked::CreateLambda([this]() { Click(); StartNew(EKitThen::Restart); return FReply::Handled(); }), true);
 	AddFocus(EDHMenuPage::GameOver, LastFocusable);
 	TSharedRef<SVerticalBox> OverBox = SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
+		[
+			SNew(STextBlock).Text_Lambda([this]() { return GameOverCause(); }).Font(Font(18, true)).ColorAndOpacity(FLinearColor(1.f, 0.35f, 0.25f))
+			.Visibility_Lambda([this]() { return GameOverCause().IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
+		]
 		+ SVerticalBox::Slot().AutoHeight()
 		[
 			SNew(STextBlock).Text_Lambda([this]() { return GameOverStats(); }).Font(Font(16)).ColorAndOpacity(FLinearColor(0.9f, 0.9f, 0.9f))
@@ -863,7 +868,7 @@ void SDHMenu::Construct(const FArguments& InArgs)
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("JoinT", "BEITRETEN"), LOCTEXT("JoinSub", "Spiel im LAN / per IP beitreten (Port 7777)"), JoinBox)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[MakePanel(LOCTEXT("PerksT", "LEVEL UP"), LOCTEXT("PerksSub", "Waehle einen Perk. Er bleibt fuer den Rest des Spiels."), PerkBox, 560.f)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[MakePanel(LOCTEXT("ShopT", "HAENDLER"), LOCTEXT("ShopSub", "Geld gibt es fuer Kills, Kopfschuesse, Versorgungskisten und jede ueberlebte Nacht."), ShopBox, 620.f)]
-			+ SWidgetSwitcher::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[MakePanel(LOCTEXT("OverT", "DU BIST TOT"), LOCTEXT("OverSub", "Die Horde hat dich erwischt."), OverBox, 520.f)]
+			+ SWidgetSwitcher::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[MakePanel(LOCTEXT("OverT", "DU BIST TOT"), LOCTEXT("OverSub", "Die Stadt hat dich erwischt."), OverBox, 520.f)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("StatsT", "STATISTIK"), LOCTEXT("StatsSub", "Alle Spiele auf diesem Geraet, solo und online."), StatsBox, 560.f)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("KitT", "AUSRUESTUNG"), LOCTEXT("KitSub", "Womit beginnst du den Lauf? Weitere schaltest du ueber die Statistik frei."), KitBox, 600.f)]
 		]
@@ -1490,6 +1495,29 @@ FText SDHMenu::GameOverRecord() const
 		return LOCTEXT("NewBest", "NEUER REKORD!");
 	}
 	return FText::Format(LOCTEXT("OldBest", "Rekord: Nacht {0}  -  {1} Punkte"), Owner->PrevBestNight, Owner->PrevBestScore);
+}
+
+FText SDHMenu::GameOverCause() const
+{
+	if (!Owner.IsValid())
+	{
+		return FText::GetEmpty();
+	}
+	const FText Name = FText::FromString(Owner->DeathCauseName.ToUpper());
+	switch ((EDHDeathCause)Owner->DeathCause)
+	{
+	case EDHDeathCause::Infected:
+	case EDHDeathCause::Npc:
+	case EDHDeathCause::Player:       return FText::Format(LOCTEXT("CauseBy", "Getoetet von: {0}"), Name);
+	case EDHDeathCause::Explosion:    return LOCTEXT("CauseBlast", "Von einer Explosion zerfetzt");
+	case EDHDeathCause::OwnExplosion: return LOCTEXT("CauseOwnBlast", "Von der eigenen Explosion erwischt");
+	case EDHDeathCause::Fire:         return LOCTEXT("CauseFire", "Verbrannt");
+	case EDHDeathCause::Bleeding:     return LOCTEXT("CauseBleed", "Verblutet");
+	case EDHDeathCause::Hunger:       return LOCTEXT("CauseHunger", "Verhungert");
+	case EDHDeathCause::Thirst:       return LOCTEXT("CauseThirst", "Verdurstet");
+	case EDHDeathCause::Infection:    return LOCTEXT("CauseInfection", "An der Infektion gestorben");
+	default:                          return FText::GetEmpty();
+	}
 }
 
 FText SDHMenu::GameOverKits() const

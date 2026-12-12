@@ -27,6 +27,7 @@
 #include "DHProjectile.h"
 #include "DHPlayerState.h"
 #include "DHDamageTypes.h"
+#include "DHThrowables.h"
 
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
@@ -3522,6 +3523,41 @@ float ADHCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
 	{
 		PC->ClientDamaged(Applied, DamageCauser && DamageCauser != this ? DamageCauser->GetActorLocation() : FVector::ZeroVector);
 	}
+	// who did it, for the cause of death
+	if (Applied > 0.f)
+	{
+		const APawn* ByPawn = DamageCauser ? (Cast<APawn>(DamageCauser) ? Cast<APawn>(DamageCauser) : DamageCauser->GetInstigator()) : nullptr;
+		const bool bBlast = DamageEvent.DamageTypeClass && DamageEvent.DamageTypeClass->IsChildOf(UDHBlastDamage::StaticClass());
+		LastHitTime = GetWorld()->GetTimeSeconds();
+		LastHitName.Reset();
+		if (const ADHZombie* Z = Cast<ADHZombie>(ByPawn))
+		{
+			LastHitCause = (uint8)EDHDeathCause::Infected;
+			LastHitName = DHData::GetZombie(Z->Type).Name;
+		}
+		else if (const ADHNPC* N = Cast<ADHNPC>(ByPawn))
+		{
+			LastHitCause = (uint8)EDHDeathCause::Npc;
+			LastHitName = ADHNPC::KindName(N->Kind);
+		}
+		else if (EventInstigator && EventInstigator->IsPlayerController() && EventInstigator != GetController())
+		{
+			LastHitCause = (uint8)EDHDeathCause::Player;
+			LastHitName = EventInstigator->PlayerState ? EventInstigator->PlayerState->GetPlayerName() : TEXT("Survivor");
+		}
+		else if (bBlast)
+		{
+			LastHitCause = (uint8)(EventInstigator && EventInstigator == GetController() ? EDHDeathCause::OwnExplosion : EDHDeathCause::Explosion);
+		}
+		else if (DamageCauser && DamageCauser->IsA<ADHFireArea>())
+		{
+			LastHitCause = (uint8)EDHDeathCause::Fire;
+		}
+		else
+		{
+			LastHitCause = (uint8)EDHDeathCause::Unknown;
+		}
+	}
 	Survival->ApplyDamage(Applied, EventInstigator);
 	return Applied;
 }
@@ -3537,6 +3573,18 @@ void ADHCharacter::Die(AController* Killer)
 	bAiming = false;
 	bReloading = false;
 	GetWorldTimerManager().ClearTimer(ReloadTimer);
+	// a hit in the last 4 s killed them; otherwise what wore them down (bleeding from an old wound counts as bleeding)
+	if (GetWorld()->GetTimeSeconds() - LastHitTime < 4.f)
+	{
+		DeathCause = LastHitCause;
+		DeathCauseName = LastHitName;
+	}
+	else
+	{
+		DeathCause = (uint8)(Survival->bBleeding ? EDHDeathCause::Bleeding : Survival->Thirst <= 0.f ? EDHDeathCause::Thirst
+			: Survival->Hunger <= 0.f ? EDHDeathCause::Hunger : Survival->bInfected ? EDHDeathCause::Infection : (EDHDeathCause)LastHitCause);
+		DeathCauseName = LastHitName;
+	}
 
 	// DayZ style: everything you carried drops in a bag
 	TArray<FDHItemStack> Drop = Inventory->Items;

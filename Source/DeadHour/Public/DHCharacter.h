@@ -89,6 +89,13 @@ public:
 	UPROPERTY(ReplicatedUsing = OnRep_Dead) bool bDead = false;
 	/** Equipped melee weapon (stays in the inventory), None = rifle butt. */
 	UPROPERTY(Replicated) EDHItem MeleeItem = EDHItem::None;
+	/** Server: what hit this survivor last (EDHDeathCause, the name of whoever did it) and when; Die turns it into
+	 *  the cause of death the feed and the game over screen name. */
+	uint8 LastHitCause = 0;
+	FString LastHitName;
+	float LastHitTime = -100.f;
+	uint8 DeathCause = 0;
+	FString DeathCauseName;
 	/** Server: cut / stagger of the melee hit being dealt (the infected read them in TakeDamage). */
 	float LastMeleeCut = 1.f;
 	float LastMeleeStagger = 0.25f;

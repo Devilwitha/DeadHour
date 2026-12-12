@@ -83,6 +83,26 @@ enum class EDHItem : uint8
 	MAX UMETA(Hidden)
 };
 
+/** What killed a survivor (feed and game over screen). */
+UENUM()
+enum class EDHDeathCause : uint8
+{
+	Unknown,
+	/** Name: the kind of infected (a spitter's acid counts as the spitter). */
+	Infected,
+	/** Name: bandit, looter or stag. */
+	Npc,
+	/** Name: the other player. */
+	Player,
+	Explosion,
+	OwnExplosion,
+	Fire,
+	Bleeding,
+	Hunger,
+	Thirst,
+	Infection,
+};
+
 UENUM(BlueprintType)
 enum class EDHWeaponId : uint8
 {
