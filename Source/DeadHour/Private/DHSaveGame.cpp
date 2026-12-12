@@ -296,5 +296,9 @@ FText UDHSaveGame::DescribeRun()
 	{
 		Info += TEXT("  -  ") + DHMenuText::Difficulty((int32)Save->Difficulty).ToString();
 	}
+	if (Save->DailyDate > 0)
+	{
+		Info = FString::Printf(TEXT("Tageslauf %s  -  "), *ADHGameState::DateText(Save->DailyDate)) + Info;
+	}
 	return FText::FromString(Info);
 }

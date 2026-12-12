@@ -104,6 +104,8 @@ protected:
 	/** The run being continued ("?continue"), until the survivor has it back. */
 	UPROPERTY() UDHSaveGame* Loaded = nullptr;
 	int32 RunSeed = 0;
+	/** The daily run being played (YYYYMMDD), 0 otherwise: Normal, the first kit, the day's city. */
+	int32 DailyDate = 0;
 	float AutosaveTimer = 0.f;
 	bool bTestRun = false;
 	FDelegateHandle BackgroundHandle;

@@ -82,6 +82,10 @@ struct DEADHOUR_API FDHUserSettings
 	/** Best solo run. */
 	int32 BestNight = 0;
 	int32 BestScore = 0;
+	/** Best daily run of the most recent day played (YYYYMMDD). */
+	int32 DailyDate = 0;
+	int32 DailyBestNight = 0;
+	int32 DailyBestScore = 0;
 
 	/** Touch layout: the HUD and the touch controls are laid out in 1080-tall units for wide phone screens. A narrower
 	 *  screen (a foldable's inner display is about 4:3, a split-screen window even narrower) shrinks them with its
@@ -200,5 +204,8 @@ private:
 	/** Main menu: a saved solo run can be continued (and "new game" asks twice before it is replaced). */
 	bool bHasRun = false;
 	bool bConfirmNew = false;
+	bool bConfirmDaily = false;
+	/** Game over: the same kind of run again (the daily run after a daily run). */
+	void PlayAgain();
 	FText RunInfo;
 };

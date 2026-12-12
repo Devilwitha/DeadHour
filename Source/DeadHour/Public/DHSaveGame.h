@@ -57,6 +57,8 @@ public:
 
 	// ---- world ----
 	UPROPERTY() int32 Seed = 0;
+	/** A daily run: the day it belongs to (YYYYMMDD), else 0. */
+	UPROPERTY() int32 DailyDate = 0;
 	UPROPERTY() float TimeOfDay = 9.f;
 	UPROPERTY() int32 DayNumber = 1;
 	UPROPERTY() EDHNightEvent NightEvent = EDHNightEvent::None;

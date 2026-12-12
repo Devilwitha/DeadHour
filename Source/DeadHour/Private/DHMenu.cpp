@@ -134,6 +134,9 @@ void FDHUserSettings::Load()
 	GConfig->GetString(Section, TEXT("LastAddress"), LastAddress, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("BestNight"), BestNight, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("BestScore"), BestScore, GGameUserSettingsIni);
+	GConfig->GetInt(Section, TEXT("DailyDate"), DailyDate, GGameUserSettingsIni);
+	GConfig->GetInt(Section, TEXT("DailyBestNight"), DailyBestNight, GGameUserSettingsIni);
+	GConfig->GetInt(Section, TEXT("DailyBestScore"), DailyBestScore, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("TouchSensitivity"), TouchSensitivity, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("ButtonScale"), ButtonScale, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("ButtonOpacity"), ButtonOpacity, GGameUserSettingsIni);
@@ -200,6 +203,9 @@ void FDHUserSettings::Save() const
 	GConfig->SetString(Section, TEXT("LastAddress"), *LastAddress, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("BestNight"), BestNight, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("BestScore"), BestScore, GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("DailyDate"), DailyDate, GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("DailyBestNight"), DailyBestNight, GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("DailyBestScore"), DailyBestScore, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("TouchSensitivity"), TouchSensitivity, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("ButtonScale"), ButtonScale, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("ButtonOpacity"), ButtonOpacity, GGameUserSettingsIni);
@@ -390,12 +396,38 @@ void SDHMenu::Construct(const FArguments& InArgs)
 	TSharedRef<SWidget> SettingsButton = MakeButton(LOCTEXT("Settings", "EINSTELLUNGEN"), FOnClicked::CreateLambda([this]() { Click(); SettingsReturn = EDHMenuPage::Main; ShowPage(EDHMenuPage::Settings); return FReply::Handled(); }));
 	TSharedRef<SWidget> StatsButton = MakeButton(LOCTEXT("Stats", "STATISTIK"), FOnClicked::CreateLambda([this]() { Click(); StatsReturn = EDHMenuPage::Main; ShowPage(EDHMenuPage::Stats); return FReply::Handled(); }));
 	MainButtons->AddSlot().AutoHeight().Padding(0, 6)[Pair(SettingsButton, StatsButton)];
-	MainButtons->AddSlot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Quit", "BEENDEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuQuit(); return FReply::Handled(); }))];
+	// the daily run: today's city, Normal, the first kit (it replaces a saved run: the first tap asks)
+	TSharedRef<SWidget> DailyButton = MakeButton(
+		TAttribute<FText>::CreateLambda([this]() { return bConfirmDaily ? LOCTEXT("DailySure", "SICHER?") : LOCTEXT("Daily", "TAGESLAUF"); }),
+		FOnClicked::CreateLambda([this]()
+		{
+			Click();
+			if (bHasRun && !bConfirmDaily)
+			{
+				bConfirmDaily = true;
+			}
+			else if (Owner.IsValid())
+			{
+				Owner->MenuDaily();
+			}
+			return FReply::Handled();
+		}));
+	TSharedRef<SWidget> QuitButton = MakeButton(LOCTEXT("Quit", "BEENDEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuQuit(); return FReply::Handled(); }));
+	MainButtons->AddSlot().AutoHeight().Padding(0, 6)[Pair(DailyButton, QuitButton)];
 	MainButtons->AddSlot().AutoHeight().Padding(0, 14, 0, 0)
 		[
 			SNew(STextBlock)
-			.Visibility_Lambda([]() { return FDHUserSettings::Get().BestNight > 0 ? EVisibility::Visible : EVisibility::Collapsed; })
-			.Text_Lambda([]() { return FText::Format(LOCTEXT("Best", "Rekord: Nacht {0}  -  {1} Punkte"), FDHUserSettings::Get().BestNight, FDHUserSettings::Get().BestScore); })
+			.Visibility_Lambda([]() { const FDHUserSettings& S = FDHUserSettings::Get(); return S.BestNight > 0 || (S.DailyDate == ADHGameState::TodayDate() && S.DailyBestNight > 0) ? EVisibility::Visible : EVisibility::Collapsed; })
+			.Text_Lambda([]()
+			{
+				const FDHUserSettings& S = FDHUserSettings::Get();
+				FText Line = FText::Format(LOCTEXT("Best", "Rekord: Nacht {0}  -  {1} Punkte"), S.BestNight, S.BestScore);
+				if (S.DailyDate == ADHGameState::TodayDate() && S.DailyBestNight > 0)
+				{
+					Line = FText::Format(LOCTEXT("BestDaily", "{0}      Heute: Nacht {1}"), Line, S.DailyBestNight);
+				}
+				return Line;
+			})
 			.Font(Font(13, true))
 			.ColorAndOpacity(FLinearColor(1.f, 0.8f, 0.3f))
 		];
@@ -653,7 +685,9 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 14, 0, 0)[ShopClose];
 
 	// ---- game over (solo) ----
-	TSharedRef<SWidget> AgainButton = MakeButton(LOCTEXT("Again", "NOCHMAL SPIELEN"), FOnClicked::CreateLambda([this]() { Click(); StartNew(EKitThen::Restart); return FReply::Handled(); }), true);
+	TSharedRef<SWidget> AgainButton = MakeButton(
+		TAttribute<FText>::CreateLambda([this]() { return Owner.IsValid() && Owner->FinishedDaily > 0 ? LOCTEXT("AgainDaily", "TAGESLAUF NOCHMAL") : LOCTEXT("Again", "NOCHMAL SPIELEN"); }),
+		FOnClicked::CreateLambda([this]() { Click(); PlayAgain(); return FReply::Handled(); }), true);
 	AddFocus(EDHMenuPage::GameOver, LastFocusable);
 	TSharedRef<SVerticalBox> OverBox = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
@@ -755,7 +789,8 @@ void SDHMenu::Construct(const FArguments& InArgs)
 				+ SHorizontalBox::Slot().FillWidth(1.f)
 				[
 					SNew(STextBlock)
-					.Text(FText::Format(LOCTEXT("RunInfo", "{0} Kills  -  {1}  -  {2}"), FText::AsNumber(Run.Kills), FText::FromString(FDHStats::GetKit(Run.Kit).Name), DHMenuText::Difficulty(Run.Difficulty)))
+					.Text(FText::Format(LOCTEXT("RunInfo", "{0} Kills  -  {1}  -  {2}"), FText::AsNumber(Run.Kills),
+						Run.DailyDate > 0 ? LOCTEXT("RunDaily", "Tageslauf") : FText::FromString(FDHStats::GetKit(Run.Kit).Name), DHMenuText::Difficulty(Run.Difficulty)))
 					.Font(Font(12))
 					.ColorAndOpacity(FLinearColor(0.62f, 0.62f, 0.62f))
 				]
@@ -1093,6 +1128,7 @@ void SDHMenu::ShowPage(EDHMenuPage Page)
 	}
 	CurrentPage = Page;
 	bConfirmNew = false;
+	bConfirmDaily = false;
 	if (Switcher.IsValid())
 	{
 		Switcher->SetActiveWidgetIndex((int32)Page);
@@ -1221,7 +1257,7 @@ FReply SDHMenu::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEve
 		if ((Key == EKeys::Enter || Key == EKeys::Gamepad_FaceButton_Bottom) && Owner.IsValid())
 		{
 			Click();
-			StartNew(EKitThen::Restart);
+			PlayAgain();
 		}
 		return FReply::Handled();
 	}
@@ -1329,6 +1365,16 @@ TSharedRef<SWidget> SDHMenu::MakePerkButton(int32 Index)
 	[
 		FocusFrame(Button, Self)
 	];
+}
+
+void SDHMenu::PlayAgain()
+{
+	if (Owner.IsValid() && Owner->FinishedDaily > 0)
+	{
+		Owner->MenuDaily(); // today's (a new day has a new city)
+		return;
+	}
+	StartNew(EKitThen::Restart);
 }
 
 void SDHMenu::StartNew(EKitThen Then)
@@ -1505,6 +1551,15 @@ FText SDHMenu::GameOverRecord() const
 	if (Night > Owner->PrevBestNight || PS->TotalScore > Owner->PrevBestScore)
 	{
 		return LOCTEXT("NewBest", "NEUER REKORD!");
+	}
+	if (Owner->FinishedDaily > 0)
+	{
+		const FText Date = FText::FromString(ADHGameState::DateText(Owner->FinishedDaily));
+		if (Night > Owner->PrevDailyBestNight || PS->TotalScore > Owner->PrevDailyBestScore)
+		{
+			return FText::Format(LOCTEXT("NewDailyBest", "BESTER TAGESLAUF AM {0}"), Date);
+		}
+		return FText::Format(LOCTEXT("OldDailyBest", "Tageslauf {0}: Nacht {1}  -  {2} Punkte"), Date, Owner->PrevDailyBestNight, Owner->PrevDailyBestScore);
 	}
 	return FText::Format(LOCTEXT("OldBest", "Rekord: Nacht {0}  -  {1} Punkte"), Owner->PrevBestNight, Owner->PrevBestScore);
 }

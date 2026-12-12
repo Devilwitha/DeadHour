@@ -38,6 +38,14 @@ public:
 	FString HordeFromText(bool bShort) const;
 	/** Where the horde comes in from the side at Yaw (the director spawns it around there). */
 	static FVector HordeEntryPoint(const UObject* WorldContext, float Yaw);
+	/** The daily run being played (YYYYMMDD of the day it belongs to), 0 for any other game. */
+	UPROPERTY(Replicated, BlueprintReadOnly) int32 DailyDate = 0;
+	/** Today on this device as YYYYMMDD (local time). */
+	static int32 TodayDate();
+	/** The city of a day's daily run: the same everywhere. */
+	static int32 DailySeed(int32 Date);
+	/** "12.12." */
+	static FString DateText(int32 Date);
 	/** Local player: one voice of the horde's call at midnight, far off toward the side at Yaw. */
 	void PlayHordeCall(float Yaw, int32 Voice);
 	static FString CompassName(float Yaw, bool bShort);

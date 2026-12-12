@@ -31,6 +31,7 @@ void ADHGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(ADHGameState, BossType);
 	DOREPLIFETIME(ADHGameState, NightEvent);
 	DOREPLIFETIME(ADHGameState, HordeYaws);
+	DOREPLIFETIME(ADHGameState, DailyDate);
 	DOREPLIFETIME(ADHGameState, bAirdropActive);
 	DOREPLIFETIME(ADHGameState, AirdropLocation);
 	DOREPLIFETIME(ADHGameState, ReadyCount);
@@ -81,6 +82,27 @@ void ADHGameState::MulticastHordeStart_Implementation()
 				0.8f + i * 1.6f + Voice * 0.35f + FMath::FRandRange(0.f, 0.2f), false);
 		}
 	}
+}
+
+int32 ADHGameState::TodayDate()
+{
+	const FDateTime Now = FDateTime::Now();
+	return Now.GetYear() * 10000 + Now.GetMonth() * 100 + Now.GetDay();
+}
+
+int32 ADHGameState::DailySeed(int32 Date)
+{
+	// a cheap hash so days next to each other get cities far apart
+	uint32 H = (uint32)Date * 2654435761u;
+	H ^= H >> 15;
+	H *= 2246822519u;
+	H ^= H >> 13;
+	return 1 + (int32)(H % 999999u);
+}
+
+FString ADHGameState::DateText(int32 Date)
+{
+	return FString::Printf(TEXT("%02d.%02d."), Date % 100, (Date / 100) % 100);
 }
 
 FVector ADHGameState::HordeEntryPoint(const UObject* WorldContext, float Yaw)

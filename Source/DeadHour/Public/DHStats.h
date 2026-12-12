@@ -81,6 +81,8 @@ struct FDHRunRecord
 	/** EDHDeathCause and the name that goes with it (the kind of infected, a player ...). */
 	uint8 Cause = 0;
 	FString CauseName;
+	/** A daily run: its day (YYYYMMDD), else 0. */
+	int32 DailyDate = 0;
 };
 
 /** Lifetime stats and achievements, kept in GameUserSettings.ini ([DeadHour.Stats]). */

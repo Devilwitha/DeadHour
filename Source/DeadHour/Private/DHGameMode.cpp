@@ -58,18 +58,27 @@ void ADHGameMode::StartPlay()
 		// "-CitySeed=1234" on the command line replays a city (testing, bug reports)
 		int32 Seed = CitySeed;
 		FParse::Value(FCommandLine::Get(), TEXT("CitySeed="), Seed);
+		// the daily run ("?daily=YYYYMMDD" from the main menu, "-DHDaily=" in tests): the day's city for everyone
+		int32 Daily = GetNetMode() == NM_Standalone ? UGameplayStatics::GetIntOption(OptionsString, TEXT("daily"), 0) : 0;
+		FParse::Value(FCommandLine::Get(), TEXT("DHDaily="), Daily);
+		if (Daily > 0)
+		{
+			Seed = ADHGameState::DailySeed(Daily);
+		}
 		if (Loaded)
 		{
 			Seed = Loaded->Seed;
+			Daily = Loaded->DailyDate;
 		}
+		DailyDate = FMath::Max(0, Daily);
 		if (Seed == 0)
 		{
 			Seed = FMath::RandRange(1, 999999);
 		}
 		RunSeed = Seed;
 		UE_LOG(LogTemp, Log, TEXT("City seed %d"), Seed);
-		// test runs replay the same spawn point and rolls
-		if (FCString::Stristr(FCommandLine::Get(), TEXT("DHSeq=")) || FCString::Stristr(FCommandLine::Get(), TEXT("DHTest=")))
+		// test runs replay the same spawn point and rolls, and a new daily run starts out the same for everyone
+		if (FCString::Stristr(FCommandLine::Get(), TEXT("DHSeq=")) || FCString::Stristr(FCommandLine::Get(), TEXT("DHTest=")) || (DailyDate > 0 && !Loaded))
 		{
 			FMath::RandInit(Seed);
 			FMath::SRandInit(Seed);
@@ -86,6 +95,7 @@ void ADHGameMode::StartPlay()
 	if (ADHGameState* GS = GetGameState<ADHGameState>())
 	{
 		GS->TimeOfDay = StartHour;
+		GS->DailyDate = DailyDate;
 		GS->Phase = PhaseForTime(StartHour);
 		GS->HoursPerSecond = HoursPerSecondFor(GS->Phase);
 		// building is allowed around the clock (the base game is part of the day)
@@ -106,6 +116,10 @@ void ADHGameMode::StartPlay()
 		const bool bTesting = FCString::Stristr(FCommandLine::Get(), TEXT("DHSeq=")) || FCString::Stristr(FCommandLine::Get(), TEXT("DHTest="));
 		int32 Diff = Loaded ? (int32)Loaded->Difficulty : (GetNetMode() != NM_DedicatedServer && !bTesting) ? FDHUserSettings::Get().Difficulty : 1;
 		FParse::Value(FCommandLine::Get(), TEXT("DHDiff="), Diff);
+		if (DailyDate > 0)
+		{
+			Diff = (int32)EDHDifficulty::Normal; // the same game for everyone
+		}
 		GS->Difficulty = (EDHDifficulty)FMath::Clamp(Diff, 0, 3);
 		UE_LOG(LogTemp, Log, TEXT("Difficulty %d"), (int32)GS->Difficulty);
 	}
@@ -222,6 +236,7 @@ void ADHGameMode::WriteRun(bool bCheckpoint)
 	UDHSaveGame* Save = NewObject<UDHSaveGame>(this);
 	Save->CaptureWorld(GetWorld(), Char);
 	Save->Seed = RunSeed;
+	Save->DailyDate = DailyDate;
 	Save->AirdropHour = AirdropHour;
 	if (bCheckpoint)
 	{
@@ -581,7 +596,7 @@ void ADHGameMode::RestartPlayer(AController* NewPlayer)
 		if (ADHCharacter* Char = Cast<ADHCharacter>(NewPlayer->GetPawn()))
 		{
 			const ADHPlayerController* KitPC = Cast<ADHPlayerController>(NewPlayer);
-			Char->GiveStarterKit(KitPC ? KitPC->GetStarterKit() : 0);
+			Char->GiveStarterKit(DailyDate > 0 ? 0 : KitPC ? KitPC->GetStarterKit() : 0);
 			ADHPlayerState* PS = NewPlayer->GetPlayerState<ADHPlayerState>();
 			// wake up next to your bed (a continued run puts them back in HandleMatchHasStarted)
 			if (AActor* Bed = (PS && !Loaded) ? PS->SpawnBed.Get() : nullptr)

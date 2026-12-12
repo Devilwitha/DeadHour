@@ -80,6 +80,10 @@ public:
 	float LastKillTime = -100.f;
 	/** Best run before this one ended (for "new record" on the game over screen). */
 	int32 PrevBestNight = 0;
+	/** Game over of a daily run: its day and the best of that day before it. */
+	int32 FinishedDaily = 0;
+	int32 PrevDailyBestNight = 0;
+	int32 PrevDailyBestScore = 0;
 	int32 PrevBestScore = 0;
 	/** FDHStats::KitBits when this world began (game over names the kits unlocked since). */
 	uint32 RunStartKits = 0;
@@ -105,6 +109,8 @@ public:
 	void MenuRestart();
 	/** Main menu: continue the saved solo run. */
 	void MenuContinue();
+	/** Today's daily run (replaces a saved run). */
+	void MenuDaily();
 	/** Main menu: difficulty of a new run, applied to the fresh city behind the menu. */
 	void MenuSetDifficulty(int32 Level);
 	/** DHKit this player starts a run with: the menu's pick (if unlocked) for a local player, the join URL's for a

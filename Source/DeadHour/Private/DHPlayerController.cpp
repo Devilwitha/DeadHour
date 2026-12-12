@@ -684,6 +684,24 @@ void ADHPlayerController::ClientGameOver_Implementation(uint8 Cause, const FStri
 	const ADHPlayerState* PS = GetPlayerState<ADHPlayerState>();
 	S.BestNight = FMath::Max(S.BestNight, GS ? GS->DayNumber : 1);
 	S.BestScore = FMath::Max(S.BestScore, PS ? PS->TotalScore : 0);
+	// a daily run: the best of its day (a newer day starts over, an older one no longer counts)
+	FinishedDaily = GS ? GS->DailyDate : 0;
+	if (FinishedDaily > 0)
+	{
+		PrevDailyBestNight = S.DailyDate == FinishedDaily ? S.DailyBestNight : 0;
+		PrevDailyBestScore = S.DailyDate == FinishedDaily ? S.DailyBestScore : 0;
+		if (FinishedDaily > S.DailyDate)
+		{
+			S.DailyDate = FinishedDaily;
+			S.DailyBestNight = 0;
+			S.DailyBestScore = 0;
+		}
+		if (FinishedDaily == S.DailyDate)
+		{
+			S.DailyBestNight = FMath::Max(S.DailyBestNight, GS->DayNumber);
+			S.DailyBestScore = FMath::Max(S.DailyBestScore, PS ? PS->TotalScore : 0);
+		}
+	}
 	S.Save();
 	if (FDHStats::IsRecording())
 	{
@@ -696,6 +714,7 @@ void ADHPlayerController::ClientGameOver_Implementation(uint8 Cause, const FStri
 		Run.When = FDateTime::UtcNow();
 		Run.Cause = Cause;
 		Run.CauseName = CauseName;
+		Run.DailyDate = FinishedDaily;
 		FDHStats::Get().AddRun(Run);
 	}
 	FDHStats::Get().SaveIfDirty();
@@ -2700,6 +2719,12 @@ void ADHPlayerController::MenuSetDifficulty(int32 Level)
 	{
 		GM->SetDifficulty((EDHDifficulty)FMath::Clamp(Level, 0, 3));
 	}
+}
+
+void ADHPlayerController::MenuDaily()
+{
+	CloseMenu();
+	ClientTravel(FString::Printf(TEXT("/Engine/Maps/Entry?nomenu?daily=%d"), ADHGameState::TodayDate()), TRAVEL_Absolute);
 }
 
 void ADHPlayerController::MenuContinue()
