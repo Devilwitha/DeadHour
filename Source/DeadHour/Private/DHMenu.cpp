@@ -165,6 +165,8 @@ void FDHUserSettings::Load()
 	GConfig->GetBool(Section, TEXT("Tips"), bTips, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("Difficulty"), Difficulty, GGameUserSettingsIni);
 	Difficulty = FMath::Clamp(Difficulty, 0, 3);
+	GConfig->GetInt(Section, TEXT("StarterKit"), StarterKit, GGameUserSettingsIni);
+	StarterKit = FMath::Clamp(StarterKit, 0, DHKit::Count - 1);
 	GConfig->GetInt(Section, TEXT("TipsSeen"), TipsSeen, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("GfxView"), GfxView, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("GfxShadow"), GfxShadow, GGameUserSettingsIni);
@@ -218,6 +220,7 @@ void FDHUserSettings::Save() const
 	GConfig->SetBool(Section, TEXT("DamageNumbers"), bDamageNumbers, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("Tips"), bTips, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Difficulty"), Difficulty, GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("StarterKit"), StarterKit, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("TipsSeen"), TipsSeen, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("GfxView"), GfxView, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("GfxShadow"), GfxShadow, GGameUserSettingsIni);
@@ -339,16 +342,16 @@ void SDHMenu::Construct(const FArguments& InArgs)
 				{
 					bConfirmNew = true;
 				}
-				else if (Owner.IsValid())
+				else
 				{
-					Owner->MenuSolo();
+					StartNew(EKitThen::Solo);
 				}
 				return FReply::Handled();
 			}))];
 	}
 	else
 	{
-		TSharedRef<SWidget> SoloButton = MakeButton(LOCTEXT("Solo", "SOLO SPIELEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuSolo(); return FReply::Handled(); }), true);
+		TSharedRef<SWidget> SoloButton = MakeButton(LOCTEXT("Solo", "SOLO SPIELEN"), FOnClicked::CreateLambda([this]() { Click(); StartNew(EKitThen::Solo); return FReply::Handled(); }), true);
 		AddFocus(EDHMenuPage::Main, LastFocusable);
 		MainButtons->AddSlot().AutoHeight().Padding(0, 6)[SoloButton];
 	}
@@ -381,7 +384,7 @@ void SDHMenu::Construct(const FArguments& InArgs)
 			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, 0, 6, 0)[Left]
 			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(6, 0, 0, 0)[Right];
 	};
-	TSharedRef<SWidget> HostButton = MakeButton(LOCTEXT("Host", "HOSTEN (LAN)"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuHost(); return FReply::Handled(); }));
+	TSharedRef<SWidget> HostButton = MakeButton(LOCTEXT("Host", "HOSTEN (LAN)"), FOnClicked::CreateLambda([this]() { Click(); StartNew(EKitThen::Host); return FReply::Handled(); }));
 	TSharedRef<SWidget> JoinButton = MakeButton(LOCTEXT("Join", "BEITRETEN"), FOnClicked::CreateLambda([this]() { Click(); ShowPage(EDHMenuPage::Join); return FReply::Handled(); }));
 	MainButtons->AddSlot().AutoHeight().Padding(0, 6)[Pair(HostButton, JoinButton)];
 	TSharedRef<SWidget> SettingsButton = MakeButton(LOCTEXT("Settings", "EINSTELLUNGEN"), FOnClicked::CreateLambda([this]() { Click(); SettingsReturn = EDHMenuPage::Main; ShowPage(EDHMenuPage::Settings); return FReply::Handled(); }));
@@ -650,7 +653,7 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 14, 0, 0)[ShopClose];
 
 	// ---- game over (solo) ----
-	TSharedRef<SWidget> AgainButton = MakeButton(LOCTEXT("Again", "NOCHMAL SPIELEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuRestart(); return FReply::Handled(); }), true);
+	TSharedRef<SWidget> AgainButton = MakeButton(LOCTEXT("Again", "NOCHMAL SPIELEN"), FOnClicked::CreateLambda([this]() { Click(); StartNew(EKitThen::Restart); return FReply::Handled(); }), true);
 	AddFocus(EDHMenuPage::GameOver, LastFocusable);
 	TSharedRef<SVerticalBox> OverBox = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()
@@ -764,6 +767,25 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 16, 0, 0)[StatsBack];
 
+	// ---- starting kit (before a new run, once a second one is unlocked) ----
+	TSharedRef<SVerticalBox> KitList = SNew(SVerticalBox);
+	for (int32 i = 0; i < DHKit::Count; ++i)
+	{
+		KitList->AddSlot().AutoHeight().Padding(0, i == 0 ? 0 : 8, 0, 0)[MakeKitRow(i)];
+	}
+	TSharedRef<SWidget> KitBack = MakeButton(LOCTEXT("Back4", "ZURUECK"), FOnClicked::CreateLambda([this]() { Click(); return Back(); }));
+	AddFocus(EDHMenuPage::Kit, LastFocusable);
+	TSharedRef<SVerticalBox> KitBox = SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(SBox).MaxDesiredHeight(RowHeight(560.f, 360.f))
+			[
+				SNew(SScrollBox).ScrollWhenFocusChanges(EScrollWhenFocusChanges::AnimatedScroll)
+				+ SScrollBox::Slot().Padding(0, 0, 14, 0)[KitList]
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 14, 0, 0)[KitBack];
+
 	const FText Tagline = LOCTEXT("Tag", "Pluendern bei Tag.  Verbarrikadieren bei Daemmerung.  Ueberleben um Mitternacht.");
 
 	ChildSlot
@@ -776,7 +798,7 @@ void SDHMenu::Construct(const FArguments& InArgs)
 			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
 			.BorderBackgroundColor_Lambda([this]()
 			{
-				if (CurrentPage == EDHMenuPage::GameOver) return FLinearColor(0.12f, 0.f, 0.f, 0.7f);
+				if (IsOverGameOver()) return FLinearColor(0.12f, 0.f, 0.f, 0.7f);
 				if (CurrentPage == EDHMenuPage::Perks || CurrentPage == EDHMenuPage::Shop) return FLinearColor(0.f, 0.f, 0.f, 0.45f);
 				const bool bOverPause = CurrentPage == EDHMenuPage::Pause
 					|| (SettingsReturn == EDHMenuPage::Pause && CurrentPage == EDHMenuPage::Settings)
@@ -795,6 +817,7 @@ void SDHMenu::Construct(const FArguments& InArgs)
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[MakePanel(LOCTEXT("ShopT", "HAENDLER"), LOCTEXT("ShopSub", "Geld gibt es fuer Kills, Kopfschuesse, Versorgungskisten und jede ueberlebte Nacht."), ShopBox, 620.f)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[MakePanel(LOCTEXT("OverT", "DU BIST TOT"), LOCTEXT("OverSub", "Die Horde hat dich erwischt."), OverBox, 520.f)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("StatsT", "STATISTIK"), LOCTEXT("StatsSub", "Alle Spiele auf diesem Geraet, solo und online."), StatsBox, 560.f)]
+			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("KitT", "AUSRUESTUNG"), LOCTEXT("KitSub", "Womit beginnst du den Lauf? Weitere schaltest du ueber die Statistik frei."), KitBox, 600.f)]
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(24.f)
 		[
@@ -1114,6 +1137,10 @@ FReply SDHMenu::Back()
 	{
 		ShowPage(StatsReturn);
 	}
+	else if (CurrentPage == EDHMenuPage::Kit)
+	{
+		ShowPage(KitReturn);
+	}
 	else if ((CurrentPage == EDHMenuPage::Pause || CurrentPage == EDHMenuPage::Perks || CurrentPage == EDHMenuPage::Shop) && Owner.IsValid())
 	{
 		Owner->CloseMenu();
@@ -1129,7 +1156,7 @@ FReply SDHMenu::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEve
 		if ((Key == EKeys::Enter || Key == EKeys::Gamepad_FaceButton_Bottom) && Owner.IsValid())
 		{
 			Click();
-			Owner->MenuRestart();
+			StartNew(EKitThen::Restart);
 		}
 		return FReply::Handled();
 	}
@@ -1156,7 +1183,7 @@ FReply SDHMenu::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEve
 	}
 	if ((Key == EKeys::Enter || Key == EKeys::Gamepad_FaceButton_Bottom) && Owner.IsValid() && !(AddressBox.IsValid() && AddressBox->HasKeyboardFocus()))
 	{
-		if (CurrentPage == EDHMenuPage::Main) { Click(); if (bHasRun) { Owner->MenuContinue(); } else { Owner->MenuSolo(); } return FReply::Handled(); }
+		if (CurrentPage == EDHMenuPage::Main) { Click(); if (bHasRun) { Owner->MenuContinue(); } else { StartNew(EKitThen::Solo); } return FReply::Handled(); }
 		if (CurrentPage == EDHMenuPage::Pause) { Click(); Owner->CloseMenu(); return FReply::Handled(); }
 	}
 	return SCompoundWidget::OnKeyDown(MyGeometry, InKeyEvent);
@@ -1237,6 +1264,104 @@ TSharedRef<SWidget> SDHMenu::MakePerkButton(int32 Index)
 	[
 		FocusFrame(Button, Self)
 	];
+}
+
+void SDHMenu::StartNew(EKitThen Then)
+{
+	KitThen = Then;
+	if (FDHStats::Get().NumKitsUnlocked() > 1 && CurrentPage != EDHMenuPage::Kit)
+	{
+		KitReturn = CurrentPage == EDHMenuPage::GameOver ? EDHMenuPage::GameOver : EDHMenuPage::Main;
+		ShowPage(EDHMenuPage::Kit);
+		return;
+	}
+	RunKitThen();
+}
+
+void SDHMenu::RunKitThen()
+{
+	if (!Owner.IsValid())
+	{
+		return;
+	}
+	switch (KitThen)
+	{
+	case EKitThen::Restart: Owner->MenuRestart(); break;
+	case EKitThen::Host:    Owner->MenuHost();    break;
+	default:                Owner->MenuSolo();    break;
+	}
+}
+
+TSharedRef<SWidget> SDHMenu::MakeKitRow(int32 Kit)
+{
+	const FDHKitDef& Def = FDHStats::GetKit(Kit);
+	auto Open = [Kit]() { return FDHStats::Get().IsKitUnlocked(Kit); };
+	auto Picked = [Kit]() { return FDHStats::Get().ResolveKit(FDHUserSettings::Get().StarterKit) == Kit; };
+	const TSharedRef<TWeakPtr<SWidget>> Self = MakeShared<TWeakPtr<SWidget>>();
+	const TSharedRef<SButton> Button = SNew(SButton)
+		.ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button"))
+		.ButtonColorAndOpacity_Lambda([Self, Open]()
+		{
+			const FLinearColor Base = Open() ? FLinearColor(0.16f, 0.16f, 0.18f) : FLinearColor(0.07f, 0.07f, 0.08f);
+			return HasNavFocus(*Self) ? Brighter(Base) : Base;
+		})
+		.ContentPadding(FMargin(16.f, 8.f))
+		.VAlign(VAlign_Center)
+		.OnClicked_Lambda([this, Kit, Open]()
+		{
+			if (Open())
+			{
+				Click();
+				FDHUserSettings::Get().StarterKit = Kit;
+				FDHUserSettings::Get().Save();
+				RunKitThen();
+			}
+			return FReply::Handled();
+		})
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+				[
+					SNew(STextBlock).Text(FText::FromString(FString(Def.Name).ToUpper())).Font(Font(17, true))
+					.ColorAndOpacity_Lambda([Open]() -> FSlateColor { return Open() ? FLinearColor::White : FLinearColor(0.5f, 0.5f, 0.5f); })
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(12, 0, 0, 0)
+				[
+					// the last pick, or how far along the unlock is
+					SNew(STextBlock)
+					.Text_Lambda([Kit, Open, Picked]()
+					{
+						if (Open())
+						{
+							return Picked() ? LOCTEXT("KitLast", "ZULETZT") : FText::GetEmpty();
+						}
+						const FDHKitDef& K = FDHStats::GetKit(Kit);
+						return FText::Format(LOCTEXT("KitProgress", "{0} / {1}"), FText::AsNumber(FMath::Min(FDHStats::Get().Value(K.Stat), K.Goal)), FText::AsNumber(K.Goal));
+					})
+					.Font(Font(12, true))
+					.ColorAndOpacity_Lambda([Open]() -> FSlateColor { return Open() ? FLinearColor(1.f, 0.8f, 0.3f) : FLinearColor(0.55f, 0.55f, 0.55f); })
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
+			[
+				SNew(STextBlock).Text(FText::FromString(Def.Contents)).Font(Font(12)).AutoWrapText(true)
+				.ColorAndOpacity_Lambda([Open]() -> FSlateColor { return Open() ? FLinearColor(0.8f, 0.8f, 0.8f) : FLinearColor(0.45f, 0.45f, 0.45f); })
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 3, 0, 0)
+			[
+				SNew(STextBlock).Text(FText::Format(LOCTEXT("KitUnlock", "Freischalten: {0}"), FText::FromString(Def.Unlock))).Font(Font(12, true))
+				.ColorAndOpacity(FLinearColor(0.85f, 0.45f, 0.35f))
+				.Visibility_Lambda([Open]() { return Open() ? EVisibility::Collapsed : EVisibility::Visible; })
+			]
+		];
+	*Self = Button;
+	LastFocusable = Button;
+	// the gamepad starts on the last pick
+	AddPreferredFocus(EDHMenuPage::Kit, LastFocusable, Picked);
+	return FocusFrame(Button, Self);
 }
 
 TSharedRef<SWidget> SDHMenu::MakeShopRow(int32 Index)

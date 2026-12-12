@@ -75,6 +75,8 @@ struct DEADHOUR_API FDHUserSettings
 	FString LastAddress = TEXT("127.0.0.1");
 	/** EDHDifficulty of the next new run (and of a hosted server). */
 	int32 Difficulty = 1;
+	/** DHKit picked for the next new run (used only while it is unlocked). */
+	int32 StarterKit = 0;
 	/** Best solo run. */
 	int32 BestNight = 0;
 	int32 BestScore = 0;
@@ -98,7 +100,7 @@ struct DEADHOUR_API FDHUserSettings
 };
 
 /** Order = order of the pages in the widget switcher. */
-enum class EDHMenuPage : uint8 { Main, Pause, Settings, Join, Perks, Shop, GameOver, Stats };
+enum class EDHMenuPage : uint8 { Main, Pause, Settings, Join, Perks, Shop, GameOver, Stats, Kit, Count };
 
 /** Code-only menu (no UMG assets): main, pause, settings, join-by-IP, perk pick, trader and game over. */
 class DEADHOUR_API SDHMenu : public SCompoundWidget
@@ -117,7 +119,13 @@ public:
 	{
 		return CurrentPage == EDHMenuPage::Main || CurrentPage == EDHMenuPage::Join
 			|| (CurrentPage == EDHMenuPage::Settings && SettingsReturn == EDHMenuPage::Main)
-			|| (CurrentPage == EDHMenuPage::Stats && StatsReturn == EDHMenuPage::Main);
+			|| (CurrentPage == EDHMenuPage::Stats && StatsReturn == EDHMenuPage::Main)
+			|| (CurrentPage == EDHMenuPage::Kit && KitReturn == EDHMenuPage::Main);
+	}
+	/** Game over, or the kit pick opened from it (a new run is next). */
+	bool IsOverGameOver() const
+	{
+		return CurrentPage == EDHMenuPage::GameOver || (CurrentPage == EDHMenuPage::Kit && KitReturn == EDHMenuPage::GameOver);
 	}
 	/** Scrolls the settings / stats list (tests). */
 	void ScrollSettings(float Offset);
@@ -139,6 +147,16 @@ private:
 	TSharedRef<SWidget> MakePanel(const FText& Title, const FText& Subtitle, TSharedRef<SWidget> Content, float Width = 460.f);
 	TSharedRef<SWidget> MakePerkButton(int32 Index);
 	TSharedRef<SWidget> MakeShopRow(int32 Index);
+	/** Starting kit card: tap to start the run with it (locked ones show what unlocks them). */
+	TSharedRef<SWidget> MakeKitRow(int32 Kit);
+	/** What starts once a kit is picked. */
+	enum class EKitThen : uint8 { Solo, Restart, Host };
+	/** A new run: the kit page first when more than one kit is unlocked, else straight away. */
+	void StartNew(EKitThen Then);
+	void RunKitThen();
+	EKitThen KitThen = EKitThen::Solo;
+	/** Page the kit page returns to (main menu or game over). */
+	EDHMenuPage KitReturn = EDHMenuPage::Main;
 	void Click() const;
 	FReply Back();
 	ADHPlayerState* GetPS() const;
@@ -156,7 +174,7 @@ private:
 	void AddPreferredFocus(EDHMenuPage Page, const TWeakPtr<SWidget>& Widget, TFunction<bool()> Prefer);
 	TMap<const SWidget*, TFunction<bool()>> FocusPreferred;
 	EActiveTimerReturnType OnFocusTimer(double InCurrentTime, float InDeltaTime);
-	TArray<TWeakPtr<SWidget>> PageFocus[8];
+	TArray<TWeakPtr<SWidget>> PageFocus[(int32)EDHMenuPage::Count];
 	/** The control the last Make* call built (to register it with AddFocus). */
 	TWeakPtr<SWidget> LastFocusable;
 	/** "< value >" rows: the focusable value button -> step left / right with the d-pad or stick. */

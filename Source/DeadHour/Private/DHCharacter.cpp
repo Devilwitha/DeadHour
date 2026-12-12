@@ -2186,23 +2186,72 @@ void ADHCharacter::ReceiveWeapon(EDHWeaponId Id)
 	Inventory->Add(DHData::ItemFromWeapon(Id), 1); // both slots full -> spare (press T to swap)
 }
 
-void ADHCharacter::GiveStarterKit()
+void ADHCharacter::GiveStarterKit(uint8 Kit)
 {
+	// keep in step with the kit table in DHStats.cpp (the menu lists what is handed out here)
 	Survival->ResetVitals();
 	Inventory->Items.Reset();
-	Slots[0] = EDHWeaponId::Pistol;
-	Slots[1] = EDHWeaponId::None;
-	MagAmmo[0] = DHData::GetWeapon(EDHWeaponId::Pistol).MagSize;
-	MagAmmo[1] = 0;
-	Mods[0] = Mods[1] = FDHWeaponMods();
+	MeleeItem = EDHItem::None;
+	SelectedThrowable = EDHItem::Grenade;
+	// the hunter and the soldier carry a long gun first, everyone has the pistol
+	const EDHWeaponId Long = Kit == DHKit::Hunter ? EDHWeaponId::Sniper : Kit == DHKit::Soldier ? EDHWeaponId::M4A4 : EDHWeaponId::None;
+	Slots[0] = Long != EDHWeaponId::None ? Long : EDHWeaponId::Pistol;
+	Slots[1] = Long != EDHWeaponId::None ? EDHWeaponId::Pistol : EDHWeaponId::None;
+	for (int32 i = 0; i < 2; ++i)
+	{
+		MagAmmo[i] = Slots[i] != EDHWeaponId::None ? DHData::GetWeapon(Slots[i]).MagSize : 0;
+		Mods[i] = Slots[i] != EDHWeaponId::None ? FactoryMods(Slots[i]) : FDHWeaponMods();
+	}
 	ActiveSlot = 0;
 	Inventory->Add(EDHItem::AmmoPistol, 16);
 	Inventory->Add(EDHItem::Food, 1);
 	Inventory->Add(EDHItem::Water, 1);
 	Inventory->Add(EDHItem::Bandage, 1);
-	Inventory->Add(EDHItem::Wood, 4);
-	Inventory->Add(EDHItem::Scrap, 2);
-	Inventory->Add(EDHItem::Grenade, 1);
+	switch (Kit)
+	{
+	case DHKit::Medic:
+		Inventory->Add(EDHItem::Medkit, 1);
+		Inventory->Add(EDHItem::Bandage, 2);
+		Inventory->Add(EDHItem::Antibiotics, 1);
+		Inventory->Add(EDHItem::Food, 1);
+		Inventory->Add(EDHItem::Water, 1);
+		break;
+	case DHKit::Builder:
+		Inventory->Add(EDHItem::Wood, 14);
+		Inventory->Add(EDHItem::Scrap, 8);
+		Inventory->Add(EDHItem::Electronics, 2);
+		Inventory->Add(EDHItem::Claymore, 1);
+		break;
+	case DHKit::Brawler:
+		Inventory->Add(EDHItem::FireAxe, 1);
+		MeleeItem = EDHItem::FireAxe;
+		Inventory->Add(EDHItem::Bandage, 1);
+		Survival->Armor = 50.f;
+		break;
+	case DHKit::Hunter:
+		Mods[0].Optic = EDHMod::SniperScope;
+		Inventory->Add(EDHItem::AmmoSniper, 10);
+		Inventory->Add(EDHItem::Knife, 1);
+		MeleeItem = EDHItem::Knife;
+		break;
+	case DHKit::Demolition:
+		Inventory->Add(EDHItem::Grenade, 3);
+		Inventory->Add(EDHItem::Molotov, 2);
+		Inventory->Add(EDHItem::Claymore, 2);
+		break;
+	case DHKit::Soldier:
+		Inventory->Add(DHData::GetWeapon(EDHWeaponId::M4A4).AmmoItem, 60);
+		Inventory->Add(EDHItem::Grenade, 1);
+		Survival->Armor = 50.f;
+		break;
+	default:
+		Inventory->Add(EDHItem::Grenade, 1);
+		Inventory->Add(EDHItem::Wood, 4);
+		Inventory->Add(EDHItem::Scrap, 2);
+		break;
+	}
+	UE_LOG(LogTemp, Log, TEXT("Starter kit %d: %s %d, %s %d, armor %.0f"), Kit, CurrentWeapon().Name, MagAmmo[0],
+		DHData::GetWeapon(Slots[1]).Name, MagAmmo[1], Survival->Armor);
 	ApplyPerks();
 	Survival->Heal(1000.f);
 	ApplyWeaponVisuals();

@@ -38,6 +38,24 @@ namespace
 		{ TEXT("Massaker"),       TEXT("Toete 200 Infizierte in einer Nacht"),        TEXT("Massacre"),          DHStat::BestNightKills,  200 },
 	};
 	static_assert(UE_ARRAY_COUNT(Achievements) <= 32, "one bit per achievement");
+
+	// what ADHCharacter::GiveStarterKit hands out, in the menu's words
+	const FDHKitDef Kits[DHKit::Count] = {
+		{ TEXT("Ueberlebender"), TEXT("Pistole mit 16 Schuss, Granate, Verband, Essen, Wasser, 4 Holz, 2 Schrott"),
+			TEXT(""), TEXT("Survivor"), DHStat::Kills, 0 },
+		{ TEXT("Sanitaeter"), TEXT("Pistole mit 16 Schuss, Medikit, 3 Verbaende, Antibiotika, je 2 Essen und Wasser"),
+			TEXT("Ueberlebe insgesamt 3 Naechte"), TEXT("Medic"), DHStat::Nights, 3 },
+		{ TEXT("Bastler"), TEXT("Pistole mit 16 Schuss, 14 Holz, 8 Schrott, 2 Elektronik, Claymore, Verband, Essen, Wasser"),
+			TEXT("Baue 30 Teile"), TEXT("Tinkerer"), DHStat::Built, 30 },
+		{ TEXT("Schlaeger"), TEXT("Feueraxt, Pistole mit 16 Schuss, halbe Schutzweste, 2 Verbaende, Essen, Wasser"),
+			TEXT("30 Kills im Nahkampf"), TEXT("Brawler"), DHStat::MeleeKills, 30 },
+		{ TEXT("Jaeger"), TEXT("R700 mit Zielfernrohr und 10 Schuss, Pistole mit 16 Schuss, Messer, Verband, Essen, Wasser"),
+			TEXT("150 Kills mit Kopfschuss"), TEXT("Hunter"), DHStat::Headshots, 150 },
+		{ TEXT("Sprengmeister"), TEXT("Pistole mit 16 Schuss, 3 Granaten, 2 Molotows, 2 Claymores, Verband, Essen, Wasser"),
+			TEXT("50 Kills mit Explosionen"), TEXT("Demolitionist"), DHStat::BlastKills, 50 },
+		{ TEXT("Soldat"), TEXT("M4A4 mit Red Dot und 60 Schuss, Pistole mit 16 Schuss, halbe Schutzweste, Granate, Verband, Essen, Wasser"),
+			TEXT("Besiege einen Boss"), TEXT("Soldier"), DHStat::BossKills, 1 },
+	};
 }
 
 FDHStats& FDHStats::Get()
@@ -130,6 +148,36 @@ int32 FDHStats::NumAchievements()
 const FDHAchievementDef& FDHStats::GetAchievement(int32 Index)
 {
 	return Achievements[FMath::Clamp(Index, 0, NumAchievements() - 1)];
+}
+
+const FDHKitDef& FDHStats::GetKit(int32 Kit)
+{
+	return Kits[FMath::Clamp(Kit, 0, DHKit::Count - 1)];
+}
+
+bool FDHStats::IsKitUnlocked(int32 Kit) const
+{
+	return Kit >= 0 && Kit < DHKit::Count && Values[Kits[Kit].Stat] >= Kits[Kit].Goal;
+}
+
+uint32 FDHStats::KitBits() const
+{
+	uint32 Bits = 0;
+	for (int32 i = 0; i < DHKit::Count; ++i)
+	{
+		Bits |= IsKitUnlocked(i) ? 1u << i : 0u;
+	}
+	return Bits;
+}
+
+int32 FDHStats::ResolveKit(int32 Wanted) const
+{
+	int32 Forced = -1;
+	if (FParse::Value(FCommandLine::Get(), TEXT("DHKit="), Forced))
+	{
+		return FMath::Clamp(Forced, 0, DHKit::Count - 1);
+	}
+	return IsKitUnlocked(Wanted) ? Wanted : DHKit::Survivor;
 }
 
 bool FDHStats::IsRecording()

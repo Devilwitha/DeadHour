@@ -690,7 +690,22 @@ void ADHPlayerController::RecordStat(uint8 Stat, int64 Amount)
 	{
 		return;
 	}
-	for (const int32 Index : FDHStats::Get().Add((DHStat::Type)Stat, Amount))
+	const uint32 KitsBefore = FDHStats::Get().KitBits();
+	const TArray<int32> NewAchievements = FDHStats::Get().Add((DHStat::Type)Stat, Amount);
+	// a new starting kit: a line in the feed (it is picked in the menu before the next run)
+	if (const uint32 NewKits = FDHStats::Get().KitBits() & ~KitsBefore)
+	{
+		for (int32 i = 0; i < DHKit::Count; ++i)
+		{
+			if (NewKits & (1u << i))
+			{
+				UE_LOG(LogTemp, Log, TEXT("Starting kit %d unlocked: %s"), i, FDHStats::GetKit(i).NameEn);
+				PushMessage(FString::Printf(TEXT("New starting kit: %s"), FDHStats::GetKit(i).NameEn), FLinearColor(0.55f, 0.9f, 1.f));
+			}
+		}
+		FDHStats::Get().Save();
+	}
+	for (const int32 Index : NewAchievements)
 	{
 		const FDHAchievementDef& Def = FDHStats::GetAchievement(Index);
 		UE_LOG(LogTemp, Log, TEXT("Achievement %d: %s"), Index, Def.NameEn);
@@ -2234,6 +2249,10 @@ void ADHPlayerController::RunClientTest()
 	{
 		OpenMenu(EDHMenuPage::Perks);
 	}
+	if (Spec.Contains(TEXT("kitpage")))
+	{
+		OpenMenu(EDHMenuPage::Kit);
+	}
 	if (Spec.Contains(TEXT("statspage")))
 	{
 		OpenMenu(EDHMenuPage::Stats);
@@ -2367,7 +2386,7 @@ void ADHPlayerController::UpdateMenuMusic()
 	{
 		return;
 	}
-	const bool bWant = Menu.IsValid() && (Menu->IsOverMainMenu() || Menu->GetPage() == EDHMenuPage::GameOver);
+	const bool bWant = Menu.IsValid() && (Menu->IsOverMainMenu() || Menu->IsOverGameOver());
 	const float Vol = FDHUserSettings::Get().MusicVolume;
 	if (bWant && Vol > 0.01f)
 	{
@@ -2517,7 +2536,7 @@ void ADHPlayerController::PausePressed()
 	}
 	if (Menu.IsValid())
 	{
-		if (!IsMainMenuOpen() && Menu->GetPage() != EDHMenuPage::GameOver)
+		if (!IsMainMenuOpen() && !Menu->IsOverGameOver())
 		{
 			CloseMenu();
 		}
@@ -2541,8 +2560,18 @@ void ADHPlayerController::PausePressed()
 
 void ADHPlayerController::MenuSolo()
 {
-	// the city behind the menu is already a fresh single player game
+	// the city behind the menu is already a fresh single player game: it only needs the kit picked just now
+	ADHCharacter* Char = Cast<ADHCharacter>(GetPawn());
+	if (Char && !Char->bDead && GetNetMode() == NM_Standalone)
+	{
+		Char->GiveStarterKit(GetStarterKit());
+	}
 	CloseMenu();
+}
+
+uint8 ADHPlayerController::GetStarterKit() const
+{
+	return IsLocalController() ? (uint8)FDHStats::Get().ResolveKit(FDHUserSettings::Get().StarterKit) : JoinKit;
 }
 
 void ADHPlayerController::MenuHost()
@@ -2561,7 +2590,7 @@ void ADHPlayerController::MenuJoin(const FString& Address)
 	FDHUserSettings::Get().LastAddress = Addr;
 	FDHUserSettings::Get().Save();
 	CloseMenu();
-	ClientTravel(Addr + TEXT("?nomenu"), TRAVEL_Absolute);
+	ClientTravel(Addr + FString::Printf(TEXT("?nomenu?Kit=%d"), FDHStats::Get().ResolveKit(FDHUserSettings::Get().StarterKit)), TRAVEL_Absolute);
 }
 
 void ADHPlayerController::MenuMainMenu()

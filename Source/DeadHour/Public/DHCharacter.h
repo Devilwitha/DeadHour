@@ -221,7 +221,8 @@ public:
 	/** What the open chest holds, sorted like the backpack. */
 	TArray<FDHItemStack> GetStashList() const;
 
-	void GiveStarterKit();
+	/** Fresh vitals and the DHKit's weapons and items (a new run, or a respawn online). */
+	void GiveStarterKit(uint8 Kit = 0);
 	void OnRep_Weapons_Public() { OnRep_Weapons(); }
 	/** Tests: what others see of a shot from this survivor. */
 	void TestFireFX(const FVector& From, const FVector& To) { MulticastFireFX(From, To); }

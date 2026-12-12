@@ -308,6 +308,16 @@ void ADHGameMode::SetReady(AController* Player, bool bReady)
 	PS->bReady = bReady;
 }
 
+FString ADHGameMode::InitNewPlayer(APlayerController* NewPlayerController, const FUniqueNetIdRepl& UniqueId, const FString& Options, const FString& Portal)
+{
+	if (ADHPlayerController* PC = Cast<ADHPlayerController>(NewPlayerController))
+	{
+		// the client checked the unlock on its own device (its stats live there)
+		PC->JoinKit = (uint8)FMath::Clamp(UGameplayStatics::GetIntOption(Options, TEXT("Kit"), 0), 0, DHKit::Count - 1);
+	}
+	return Super::InitNewPlayer(NewPlayerController, UniqueId, Options, Portal);
+}
+
 void ADHGameMode::PostLogin(APlayerController* NewPlayer)
 {
 	Super::PostLogin(NewPlayer);
@@ -560,7 +570,8 @@ void ADHGameMode::RestartPlayer(AController* NewPlayer)
 	{
 		if (ADHCharacter* Char = Cast<ADHCharacter>(NewPlayer->GetPawn()))
 		{
-			Char->GiveStarterKit();
+			const ADHPlayerController* KitPC = Cast<ADHPlayerController>(NewPlayer);
+			Char->GiveStarterKit(KitPC ? KitPC->GetStarterKit() : 0);
 			ADHPlayerState* PS = NewPlayer->GetPlayerState<ADHPlayerState>();
 			// wake up next to your bed (a continued run puts them back in HandleMatchHasStarted)
 			if (AActor* Bed = (PS && !Loaded) ? PS->SpawnBed.Get() : nullptr)

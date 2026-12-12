@@ -39,6 +39,25 @@ namespace DHStat
 	};
 }
 
+/** Starting kits: a new run begins with the one picked in the menu, the others unlock with the lifetime numbers. */
+namespace DHKit
+{
+	enum Type : uint8 { Survivor, Medic, Builder, Brawler, Hunter, Demolition, Soldier, Count };
+}
+
+struct FDHKitDef
+{
+	/** Menu (German, ASCII umlauts). */
+	const TCHAR* Name;
+	const TCHAR* Contents;
+	/** What unlocks it (the survivor's is there from the start). */
+	const TCHAR* Unlock;
+	/** HUD announcement. */
+	const TCHAR* NameEn;
+	DHStat::Type Stat;
+	int64 Goal;
+};
+
 struct FDHAchievementDef
 {
 	/** Menu (German, ASCII umlauts). */
@@ -76,6 +95,14 @@ struct DEADHOUR_API FDHStats
 
 	static int32 NumAchievements();
 	static const FDHAchievementDef& GetAchievement(int32 Index);
+
+	static const FDHKitDef& GetKit(int32 Kit);
+	bool IsKitUnlocked(int32 Kit) const;
+	/** One bit per unlocked kit. */
+	uint32 KitBits() const;
+	int32 NumKitsUnlocked() const { return FMath::CountBits(KitBits()); }
+	/** The kit a new run starts with: Wanted if it is unlocked, else the survivor's (tests: -DHKit=n, locked or not). */
+	int32 ResolveKit(int32 Wanted) const;
 	/** Test runs (-DHTest / -DHSeq) leave the numbers alone unless started with -DHStatsTest. */
 	static bool IsRecording();
 

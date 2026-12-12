@@ -11,7 +11,7 @@ Ein Unreal Engine 5 Survival-Shooter in C++:
 - **Jedes Gebäude ist begehbar**: Hochhäuser, Krankenhaus, Polizeiwache, Supermarkt, Waffenladen, Lagerhallen, Baracken und Schuppen sind aus den Bauteilen des Survival Game Kit V2 zusammengesetzt, mit Türen, Fenstern, Zimmern, Möbeln und einem Treppenhaus bis aufs Dach.
 - **Inventar, Karte und Minimap**: Ein Inventar-Bildschirm zum Ausrüsten, Benutzen und Ablegen, eine Stadtkarte mit Vierteln, Händlern und Abwurf und eine Minimap oben rechts, die sich mit dir dreht und Zombies in der Nähe zeigt.
 - **Horden wie in Days Gone**: Hunderte Freaker strömen aus 1 bis 3 Richtungen durch die Straßen. Sie reißen deine Barrikaden ein. Jede Nacht wird die Horde größer und zäher, neue Zombie-Arten kommen dazu. Jede dritte Nacht kommt ein Boss, abwechselnd der Behemoth und die Matriarchin. Manche Nächte bringen ein Event wie Blutmond, Nebel, Schwarm oder Giftnacht.
-- **Ein Lauf, der zählt**: Geld und XP für jeden Kill, Level-ups mit Perks, drei tägliche Aufträge, ein Händler, Waffen-Upgrades bis Mk IV, Granaten, Claymores, Geschütztürme, explosive Fässer und ein täglicher Versorgungsabwurf. Im Solo-Spiel ist der Tod endgültig, dein bester Lauf wird gespeichert.
+- **Ein Lauf, der zählt**: Geld und XP für jeden Kill, Level-ups mit Perks, drei tägliche Aufträge, ein Händler, Waffen-Upgrades bis Mk IV, Granaten, Claymores, Geschütztürme, explosive Fässer und ein täglicher Versorgungsabwurf. Im Solo-Spiel ist der Tod endgültig, dein bester Lauf wird gespeichert. Über die Statistik schaltest du sechs weitere Startausrüstungen frei.
 
 > Alles (Stadt, Licht, Waffen, Zombies, HUD) wird **im Code generiert**. Das Projekt braucht keine einzige `.uasset`-Datei und läuft auf der leeren Engine-Map. Das macht das Repo klein. Echte Modelle, Animationen und Sounds kannst du später einsetzen.
 
@@ -41,7 +41,7 @@ Mit **N** (Gamepad: View halten) meldest du dich bereit. Sind alle Spieler berei
 
 Test-Läufe spielen auf Normal, `-DHDiff=0` bis `3` wählt eine Stufe.
 
-**Tod:** Im Solo-Spiel ist der Lauf vorbei und der Spielstand wird gelöscht. Der Bildschirm zeigt Nacht, Kills, Headshots, Boss-Kills, Level und Punkte, ein neuer Rekord wird gespeichert und im Hauptmenü angezeigt. *Nochmal spielen* startet sofort eine neue Stadt. Im Multiplayer spawnst du neu und lässt deinen Rucksack fallen.
+**Tod:** Im Solo-Spiel ist der Lauf vorbei und der Spielstand wird gelöscht. Der Bildschirm zeigt Nacht, Kills, Headshots, Boss-Kills, Level und Punkte, ein neuer Rekord wird gespeichert und im Hauptmenü angezeigt. *Nochmal spielen* startet sofort eine neue Stadt (mit mehr als einer freigeschalteten Startausrüstung erst nach deren Wahl). Im Multiplayer spawnst du neu und lässt deinen Rucksack fallen.
 
 ## Fortschritt: Geld, Level, Perks, Händler
 
@@ -205,6 +205,22 @@ Beim ersten Spielen erklären kurze Tipps das Wichtigste, jeder genau einmal und
 *Statistik* im Hauptmenü (und *Statistik & Erfolge* im Pausemenü) zählt über alle Spiele auf dem Gerät, solo und online: getötete Infizierte, Kopfschüsse (mit Quote), Kills im Nahkampf und mit Explosionen, besiegte Bosse, überlebte Nächte, den längsten Lauf, die meisten Kills in einer Nacht, den Rekord, Tode, durchsuchte Kisten, gebaute Teile, Hergestelltes und die Spielzeit (nur lebend und ohne offenes Menü). Darunter stehen 19 Erfolge mit Fortschritt, etwa *Erstes Blut* (erster Kill), *Kopfjäger* (250 Kopfschüsse), *Riesentöter* (ein Boss), *Eine Woche* (7 Nächte in einem Spiel), *Albtraum* (eine Nacht auf Albtraum), *Baumeister* (100 Teile), *Ausdauer* (5 Stunden) und *Massaker* (200 Kills in einer Nacht). Wird einer im Spiel geschafft, erscheint ein Banner mit Ton. Steht gerade ein anderes Banner (Nacht, Level, Boss), kommt nur die Meldung. Am Gamepad scrollt das Steuerkreuz die Liste.
 
 Gezählt wird auf dem Gerät des Spielers. Der Server meldet Kills, Nächte, Tode, Plündern, Bauen und Craften per RPC. Die Zahlen stehen in `GameUserSettings.ini` unter `[DeadHour.Stats]`. Sie werden alle 30 Sekunden geschrieben, außerdem beim Game Over, beim Verlassen und wenn die App in den Hintergrund geht. Testläufe (`-DHTest`/`-DHSeq`) zählen nur mit `-DHStatsTest`. Der längste Lauf übernimmt beim ersten Start den alten Rekord.
+
+## Startausrüstung
+
+Jeder Lauf beginnt mit einer Startausrüstung. Am Anfang gibt es nur den *Überlebenden*, die anderen schaltet die Statistik frei. Sobald eine zweite frei ist, erscheint vor jedem neuen Lauf die Seite *Ausrüstung*: nach *Solo spielen* oder *Neues Spiel*, beim *Hosten* und nach *Nochmal spielen* auf dem Endbildschirm. Ein Tipp auf eine Karte startet den Lauf damit. Die zuletzt gewählte steht mit *ZULETZT* da, gesperrte zeigen grau, was sie freischaltet, mit Fortschritt. Beim *Beitreten* gilt die zuletzt gewählte (der Client schickt sie in der Adresse mit), im Multiplayer bekommst du sie auch nach jedem Tod wieder. Ist eine neue frei, meldet das HUD *New starting kit*. Ein fortgesetzter Lauf behält seine Ausrüstung.
+
+| Ausrüstung | Inhalt (alle haben die Pistole mit 16 Schuss, Essen, Wasser und Verband) | Freischalten |
+|---|---|---|
+| Überlebender | Granate, 4 Holz, 2 Schrott | von Anfang an |
+| Sanitäter | Medikit, 2 weitere Verbände, Antibiotika, ein weiteres Essen und Wasser | 3 überlebte Nächte (insgesamt) |
+| Bastler | 14 Holz, 8 Schrott, 2 Elektronik, Claymore | 30 gebaute Teile |
+| Schläger | Feueraxt (ausgerüstet), halbe Schutzweste (50), ein weiterer Verband | 30 Kills im Nahkampf |
+| Jäger | R700 mit Zielfernrohr und 10 Schuss, Messer (ausgerüstet) | 150 Kopfschuss-Kills |
+| Sprengmeister | 3 Granaten, 2 Molotows, 2 Claymores | 50 Kills mit Explosionen |
+| Soldat | M4A4 mit Red Dot und 60 Schuss, halbe Schutzweste (50), Granate | ein besiegter Boss |
+
+Testläufe starten mit dem Überlebenden, `-DHKit=0` bis `6` wählt eine Ausrüstung, auch eine gesperrte.
 
 ## Zombies
 
@@ -373,6 +389,7 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 | `knife`, `axe`, `sledge`, `pickaxe`, `melee` | Diese Nahkampfwaffe ins Inventar und ausgerüstet / alle vier |
 | `swing51`, `meleehold3` (beliebige Zahl) | Schlägt 5,1 s nach Beginn des Schritts zu / hält den Schlag 0,3 s nach Beginn an (zum Ausrichten des Griffs) |
 | `settings`, `scroll400` | Öffnet die Einstellungen, auf Wunsch um 400 Einheiten nach unten gescrollt |
+| `kitpage` | Öffnet die Seite *Ausrüstung* (wie vor einem neuen Lauf) |
 | `statspage` | Öffnet die Statistik-Seite, mit `,scroll400` um 400 Einheiten gescrollt (der Scroll-Wert braucht ein Komma davor) |
 | `btnedit` / `btndrag` / `btndone` | Touch-Layout-Editor: öffnen, FIRE und den Stick mit einem simulierten Finger verschieben und FIRE zwei Stufen kleiner machen, mit *Fertig* schließen (speichert in `GameUserSettings.ini`) |
 | `res2448x1848` (beliebige Größe) | Stellt das Fenster auf diese Größe, z. B. Innendisplay (2448x1848), Außendisplay (1972x1248) oder Split-Screen (1224x1848). `-ResX`/`-ResY` beim Start werden im Offscreen-Modus auf 888x500 begrenzt |
@@ -632,7 +649,7 @@ Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committ
 | `DHFPAnimInstance` | Anim-Instanz der First-Person-Arme: mischt Idle, Laufen, Sprint, ADS, Schuss, Nachladen und Ziehen ohne Anim-Blueprint |
 | `DHPlayerController` | Eingaben, Haupt- und Pausemenü, Host / Join, Test-Befehle (`DHBench`, `DHTest`) |
 | `DHMenu` | Slate-Menüs (Haupt, Pause, Einstellungen, Beitreten, Perks, Händler, Game Over, Statistik), gespeicherte Einstellungen inklusive Grafik und Touch, Rekord |
-| `DHStats` | Statistik über alle Spiele und die 19 Erfolge (Ziele, Fortschritt, Speichern) |
+| `DHStats` | Statistik über alle Spiele, die 19 Erfolge (Ziele, Fortschritt, Speichern) und die Startausrüstungen (Inhalt laut Menü, Freischalten) |
 
 Die Werte für Waffen, Perks, Zombies und den Händler änderst du in `Source/DeadHour/Private/DHTypes.cpp` (`GWeapons`, `GPerks`, `GZombies`, `GShop`).
 

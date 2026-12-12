@@ -100,6 +100,11 @@ public:
 	void MenuContinue();
 	/** Main menu: difficulty of a new run, applied to the fresh city behind the menu. */
 	void MenuSetDifficulty(int32 Level);
+	/** DHKit this player starts a run with: the menu's pick (if unlocked) for a local player, the join URL's for a
+	 *  remote one. */
+	uint8 GetStarterKit() const;
+	/** Server: the kit a remote player asked for when joining. */
+	uint8 JoinKit = 0;
 	void MenuQuit();
 	/** Pushes sensitivity / FOV / invert from the settings to the pawn. */
 	void ApplyUserSettings();

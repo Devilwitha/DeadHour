@@ -36,6 +36,8 @@ public:
 	/** Always pick a start: the spot cached at login predates the city (it is the world origin). */
 	virtual bool ShouldSpawnAtStartSpot(AController* Player) override { return false; }
 	virtual void PostLogin(APlayerController* NewPlayer) override;
+	/** Reads the joining player's starting kit (?Kit=n in the join URL). */
+	virtual FString InitNewPlayer(APlayerController* NewPlayerController, const FUniqueNetIdRepl& UniqueId, const FString& Options, const FString& Portal = TEXT("")) override;
 	virtual void HandleMatchHasStarted() override;
 
 	/** Real seconds each phase lasts. Tweak in DefaultGame.ini under [/Script/DeadHour.DHGameMode]. */
