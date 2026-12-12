@@ -76,6 +76,8 @@ public:
 	/** Best run before this one ended (for "new record" on the game over screen). */
 	int32 PrevBestNight = 0;
 	int32 PrevBestScore = 0;
+	/** FDHStats::KitBits when this world began (game over names the kits unlocked since). */
+	uint32 RunStartKits = 0;
 	virtual void PlayerTick(float DeltaTime) override;
 
 	// ---------------- Menus ----------------

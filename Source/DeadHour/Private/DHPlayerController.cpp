@@ -56,6 +56,7 @@ void ADHPlayerController::BeginPlay()
 #endif
 	if (IsLocalController())
 	{
+		RunStartKits = FDHStats::Get().KitBits();
 		DHInput::Init();
 		bTouchShown = ShouldShowTouchControls();
 		FInputModeGameOnly Mode;

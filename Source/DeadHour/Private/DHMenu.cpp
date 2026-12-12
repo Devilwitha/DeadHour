@@ -664,6 +664,11 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		[
 			SNew(STextBlock).Text_Lambda([this]() { return GameOverRecord(); }).Font(Font(18, true)).ColorAndOpacity(FLinearColor(1.f, 0.8f, 0.3f))
 		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 14)
+		[
+			SNew(STextBlock).Text_Lambda([this]() { return GameOverKits(); }).Font(Font(14, true)).AutoWrapText(true).ColorAndOpacity(FLinearColor(0.55f, 0.9f, 1.f))
+			.Visibility_Lambda([this]() { return GameOverKits().IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
+		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[AgainButton]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("ToMain3", "HAUPTMENUE"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuMainMenu(); return FReply::Handled(); }))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Quit3", "BEENDEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuQuit(); return FReply::Handled(); }))];
@@ -1485,6 +1490,20 @@ FText SDHMenu::GameOverRecord() const
 		return LOCTEXT("NewBest", "NEUER REKORD!");
 	}
 	return FText::Format(LOCTEXT("OldBest", "Rekord: Nacht {0}  -  {1} Punkte"), Owner->PrevBestNight, Owner->PrevBestScore);
+}
+
+FText SDHMenu::GameOverKits() const
+{
+	const uint32 New = Owner.IsValid() ? FDHStats::Get().KitBits() & ~Owner->RunStartKits : 0u;
+	TArray<FString> Names;
+	for (int32 i = 0; i < DHKit::Count; ++i)
+	{
+		if (New & (1u << i))
+		{
+			Names.Add(FString(FDHStats::GetKit(i).Name).ToUpper());
+		}
+	}
+	return Names.Num() > 0 ? FText::Format(LOCTEXT("NewKits", "Neue Startausruestung: {0}"), FText::FromString(FString::Join(Names, TEXT(", ")))) : FText::GetEmpty();
 }
 
 FText DHMenuText::Difficulty(int32 Level)

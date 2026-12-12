@@ -11,6 +11,7 @@
 #include "DHWorkbench.h"
 #include "DHTrader.h"
 #include "DHBuildable.h"
+#include "DHZombie.h"
 #include "EngineUtils.h"
 #include "Camera/PlayerCameraManager.h"
 
@@ -1996,6 +1997,20 @@ void ADHHUD::DrawWorldMarkers(ADHCharacter* C, ADHGameState* GS, float W, float 
 	if (Best && BestDist > FMath::Square(900.f) && GS && GS->Phase != EDHPhase::Horde)
 	{
 		DrawMarker(Best->GetActorLocation() + FVector(0.f, 0.f, 200.f), TEXT("$ TRADER"), FLinearColor(0.45f, 1.f, 0.5f, 0.75f), W, H, S);
+	}
+	// a boss more than 20 m off: where it is, through walls too (it is coming for you anyway)
+	if (GS && GS->bBossAlive)
+	{
+		const float Pulse = 0.7f + 0.3f * FMath::Sin(GetWorld()->GetRealTimeSeconds() * 4.f);
+		for (TActorIterator<ADHZombie> It(GetWorld()); It; ++It)
+		{
+			if (It->IsBoss() && !It->bDead && FVector::DistSquared(It->GetActorLocation(), C->GetActorLocation()) > FMath::Square(2000.f))
+			{
+				const bool bMatriarch = It->Type == EDHZombieType::Matriarch;
+				DrawMarker(It->GetActorLocation() + FVector(0.f, 0.f, bMatriarch ? 260.f : 380.f), bMatriarch ? TEXT("MATRIARCH") : TEXT("BEHEMOTH"),
+					bMatriarch ? FLinearColor(0.8f, 0.4f, 1.f, Pulse) : FLinearColor(1.f, 0.3f, 0.2f, Pulse), W, H, S);
+			}
+		}
 	}
 	// your turrets: belt and health over them
 	APlayerController* OwnerPC = GetOwningPlayerController();

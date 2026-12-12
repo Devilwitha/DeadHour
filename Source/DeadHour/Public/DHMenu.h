@@ -165,6 +165,8 @@ private:
 	void PickPerk(int32 Index);
 	FText GameOverStats() const;
 	FText GameOverRecord() const;
+	/** "Neue Startausruestung: ..." for kits this run unlocked, else empty. */
+	FText GameOverKits() const;
 	double LastPickTime = 0.0;
 
 	// ---- gamepad / keyboard navigation ----
