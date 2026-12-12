@@ -557,6 +557,7 @@ void ADHHUD::DrawHUD()
 			EditorButtons.Reset();
 			DrawCrosshair(C, W, H, S);
 			DrawHitMarker(PC, W, H, S);
+			DrawDamageNumbers(PC, W, H, S);
 			DrawVitals(C, W, H, S);
 			DrawWeaponInfo(C, W, H, S);
 			DrawPrompts(C, W, H, S);
@@ -1758,6 +1759,41 @@ void ADHHUD::DrawProgress(ADHCharacter* C, ADHPlayerController* PC, float W, flo
 	else if (!PerkTags.IsEmpty())
 	{
 		DrawText(PerkTags, FLinearColor(0.6f, 0.9f, 1.f), X, Y, Small, 1.1f * S);
+	}
+}
+
+void ADHHUD::DrawDamageNumbers(ADHPlayerController* PC, float W, float H, float S)
+{
+	if (!PC || !PC->PlayerCameraManager || PC->DamageNumbers.Num() == 0 || !Canvas)
+	{
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	const float Life = 0.9f;
+	PC->DamageNumbers.RemoveAll([Now, Life](const ADHPlayerController::FDHDamageNumber& N) { return Now - N.Time > Life || Now < N.Time; });
+	const FVector CamLoc = PC->PlayerCameraManager->GetCameraLocation();
+	const FVector CamFwd = PC->PlayerCameraManager->GetCameraRotation().Vector();
+	UFont* Font = GEngine->GetMediumFont();
+	for (const ADHPlayerController::FDHDamageNumber& N : PC->DamageNumbers)
+	{
+		if (FVector::DotProduct(N.At - CamLoc, CamFwd) <= 10.f)
+		{
+			continue; // behind the camera
+		}
+		const FVector Screen = Canvas->Project(N.At);
+		const float Age = Now - N.Time;
+		const float Pop = 1.f + 0.5f * FMath::Max(0.f, 1.f - Age * 8.f);   // pops in, then settles
+		const float A = FMath::Clamp((Life - Age) / 0.35f, 0.f, 1.f);
+		const FLinearColor Col = N.bKill ? FLinearColor(1.f, 0.32f, 0.22f, A) : N.bHead ? FLinearColor(1.f, 0.85f, 0.25f, A) : FLinearColor(1.f, 1.f, 1.f, A);
+		const float Scale = (N.bKill ? 1.45f : N.bHead ? 1.3f : 1.1f) * S * Pop;
+		const FString Text = FString::FromInt(FMath::Max(1, FMath::RoundToInt(N.Amount)));
+		float TW = 0.f, TH = 0.f;
+		GetTextSize(Text, TW, TH, Font, Scale);
+		const float X = Screen.X + N.Nudge * S - TW * 0.5f;
+		const float Y = Screen.Y - 30.f * S - Age * 70.f * S - TH * 0.5f;
+		// a dark copy one pixel down and right keeps it readable on snow and sky
+		DrawText(Text, FLinearColor(0.f, 0.f, 0.f, 0.7f * A), X + FMath::Max(1.f, 1.5f * S), Y + FMath::Max(1.f, 1.5f * S), Font, Scale);
+		DrawText(Text, Col, X, Y, Font, Scale);
 	}
 }
 

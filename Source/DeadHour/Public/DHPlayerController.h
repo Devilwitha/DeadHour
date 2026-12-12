@@ -36,7 +36,8 @@ public:
 	virtual void BeginPlay() override;
 
 	UFUNCTION(Client, Reliable) void ClientNotify(const FString& Text, FLinearColor Color);
-	UFUNCTION(Client, Unreliable) void ClientHitMarker(bool bKill, bool bHead);
+	/** A shot or swing of ours hit a body: hit marker, sounds, and a damage number at At (Damage = what it took). */
+	UFUNCTION(Client, Unreliable) void ClientHitMarker(bool bKill, bool bHead, float Damage, FVector_NetQuantize At);
 	/** From: where the hit came from (zero: no direction, like bleeding or a fall). */
 	UFUNCTION(Client, Unreliable) void ClientDamaged(float Amount, FVector_NetQuantize From);
 
@@ -122,6 +123,18 @@ public:
 
 	UPROPERTY() TArray<FDHMessage> Messages;
 	float HitMarkerTime = -10.f;
+	/** Damage numbers rising from hits (FDHUserSettings::bDamageNumbers). Quick hits on the same spot add up. */
+	struct FDHDamageNumber
+	{
+		FVector At = FVector::ZeroVector;
+		float Amount = 0.f;
+		float Time = 0.f;
+		/** Sideways nudge in HUD units, so numbers from one burst do not sit on top of each other. */
+		float Nudge = 0.f;
+		bool bHead = false;
+		bool bKill = false;
+	};
+	TArray<FDHDamageNumber> DamageNumbers;
 	bool bHitKill = false;
 	bool bHitHead = false;
 	float DamageFlashTime = -10.f;

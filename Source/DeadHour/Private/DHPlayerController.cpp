@@ -417,9 +417,35 @@ void ADHPlayerController::PushMessage(const FString& Text, const FLinearColor& C
 	}
 }
 
-void ADHPlayerController::ClientHitMarker_Implementation(bool bKill, bool bHead)
+void ADHPlayerController::ClientHitMarker_Implementation(bool bKill, bool bHead, float Damage, FVector_NetQuantize At)
 {
 	HitMarkerTime = GetWorld()->GetTimeSeconds();
+	if (FDHUserSettings::Get().bDamageNumbers && Damage >= 0.5f && !At.IsZero())
+	{
+		// a burst into one body adds up on one number (until it pauses for a quarter second)
+		FDHDamageNumber* Last = DamageNumbers.Num() > 0 ? &DamageNumbers.Last() : nullptr;
+		if (Last && HitMarkerTime - Last->Time < 0.25f && !Last->bKill && FVector::Dist(Last->At, At) < 120.f)
+		{
+			Last->Amount += Damage;
+			Last->Time = HitMarkerTime;
+			Last->bHead |= bHead;
+			Last->bKill |= bKill;
+		}
+		else
+		{
+			FDHDamageNumber& Num = DamageNumbers.AddDefaulted_GetRef();
+			Num.At = At;
+			Num.Amount = Damage;
+			Num.Time = HitMarkerTime;
+			Num.Nudge = FMath::FRandRange(-28.f, 28.f);
+			Num.bHead = bHead;
+			Num.bKill = bKill;
+			if (DamageNumbers.Num() > 20)
+			{
+				DamageNumbers.RemoveAt(0);
+			}
+		}
+	}
 	bHitKill = bKill;
 	bHitHead = bHead;
 	const UDHAssetSettings* Art = UDHAssetSettings::Get();

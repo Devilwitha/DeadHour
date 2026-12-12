@@ -65,6 +65,8 @@ protected:
 	void DrawScope(ADHCharacter* C, float W, float H, float S);
 	void DrawCrosshair(ADHCharacter* C, float W, float H, float S);
 	void DrawHitMarker(ADHPlayerController* PC, float W, float H, float S);
+	/** Damage numbers over what you hit, rising and fading in under a second. */
+	void DrawDamageNumbers(ADHPlayerController* PC, float W, float H, float S);
 	void DrawVitals(ADHCharacter* C, float W, float H, float S);
 	void DrawWeaponInfo(ADHCharacter* C, float W, float H, float S);
 	void DrawPrompts(ADHCharacter* C, float W, float H, float S);

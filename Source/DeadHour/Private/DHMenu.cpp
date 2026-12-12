@@ -161,6 +161,7 @@ void FDHUserSettings::Load()
 	GConfig->GetFloat(Section, TEXT("GamepadSensitivity"), GamepadSensitivity, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("HudScale"), HudScale, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("ShowFps"), bShowFps, GGameUserSettingsIni);
+	GConfig->GetBool(Section, TEXT("DamageNumbers"), bDamageNumbers, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("Tips"), bTips, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("Difficulty"), Difficulty, GGameUserSettingsIni);
 	Difficulty = FMath::Clamp(Difficulty, 0, 3);
@@ -214,6 +215,7 @@ void FDHUserSettings::Save() const
 	GConfig->SetFloat(Section, TEXT("GamepadSensitivity"), GamepadSensitivity, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("HudScale"), HudScale, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("ShowFps"), bShowFps, GGameUserSettingsIni);
+	GConfig->SetBool(Section, TEXT("DamageNumbers"), bDamageNumbers, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("Tips"), bTips, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Difficulty"), Difficulty, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("TipsSeen"), TipsSeen, GGameUserSettingsIni);
@@ -531,6 +533,9 @@ void SDHMenu::Construct(const FArguments& InArgs)
 	Row(MakeCheck(LOCTEXT("ShowFps", "FPS anzeigen"),
 		[]() { return FDHUserSettings::Get().bShowFps; },
 		[](bool b) { FDHUserSettings::Get().bShowFps = b; }));
+	Row(MakeCheck(LOCTEXT("DamageNumbers", "Schadenszahlen (gelb = Kopf, rot = Kill)"),
+		[]() { return FDHUserSettings::Get().bDamageNumbers; },
+		[](bool b) { FDHUserSettings::Get().bDamageNumbers = b; }));
 	// switching tips back on shows all of them again
 	Row(MakeCheck(LOCTEXT("Tips", "Tipps anzeigen"),
 		[]() { return FDHUserSettings::Get().bTips; },

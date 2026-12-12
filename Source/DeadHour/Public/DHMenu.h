@@ -55,6 +55,8 @@ struct DEADHOUR_API FDHUserSettings
 	float GamepadSensitivity = 1.f;
 	float HudScale = 1.f;
 	bool bShowFps = false;
+	/** Numbers rise from what you hit: the damage dealt, yellow for the head, red for the kill. */
+	bool bDamageNumbers = true;
 	/** First-run tips in the HUD, and which of them were shown already (one bit each). */
 	bool bTips = true;
 	int32 TipsSeen = 0;

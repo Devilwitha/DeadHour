@@ -1080,6 +1080,8 @@ void ADHCharacter::ServerFire_Implementation(FVector_NetQuantize Start, FVector_
 	FRandomStream Rng(Seed);
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(DHServerFire), false, this);
 	bool bHitAny = false, bKill = false, bHead = false;
+	float Dealt = 0.f;                       // damage the bodies took, all pellets together
+	FVector BodyHit = FVector::ZeroVector;   // first body hit, for the damage number
 	FVector FirstEnd = Origin + Dir * W.Range;
 
 	for (int32 Pellet = 0; Pellet < FMath::Max(1, W.Pellets); ++Pellet)
@@ -1111,9 +1113,14 @@ void ADHCharacter::ServerFire_Implementation(FVector_NetQuantize Start, FVector_
 				{
 					Damage *= 0.35f; // bullets are weak against walls
 				}
-				UGameplayStatics::ApplyPointDamage(Target, Damage, D, Hit, GetController(), this, UDamageType::StaticClass());
+				const float Took = UGameplayStatics::ApplyPointDamage(Target, Damage, D, Hit, GetController(), this, UDamageType::StaticClass());
 				if (bBody)
 				{
+					Dealt += Took;
+					if (BodyHit.IsZero())
+					{
+						BodyHit = Hit.ImpactPoint;
+					}
 					bHitAny = true;
 					bHead |= bIsHead;
 					bKill |= IsActorDead(Target);
@@ -1137,7 +1144,7 @@ void ADHCharacter::ServerFire_Implementation(FVector_NetQuantize Start, FVector_
 	{
 		if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
 		{
-			PC->ClientHitMarker(bKill, bHead);
+			PC->ClientHitMarker(bKill, bHead, Dealt, BodyHit);
 		}
 	}
 
@@ -1359,7 +1366,7 @@ void ADHCharacter::ServerMelee_Implementation(FVector_NetQuantize Start, FVector
 			const float Fist = GetPerk(EDHPerk::IronFist) > 0 ? (Def.Item == EDHItem::None ? 2.5f : 1.5f) : 1.f;
 			LastMeleeCut = Def.Cut;
 			LastMeleeStagger = Def.Stagger;
-			UGameplayStatics::ApplyPointDamage(Target, Def.Damage * (bIsHead ? Def.HeadMultiplier : 1.f) * Fist, Dir, Hit, GetController(), this, UDHMeleeDamage::StaticClass());
+			const float Took = UGameplayStatics::ApplyPointDamage(Target, Def.Damage * (bIsHead ? Def.HeadMultiplier : 1.f) * Fist, Dir, Hit, GetController(), this, UDHMeleeDamage::StaticClass());
 			UE_LOG(LogTemp, Log, TEXT("DHTest melee: %s hit %s (%s) for %.0f%s"), Def.Name, *Target->GetName(), *GetNameSafe(Hit.GetComponent()), Def.Damage * (bIsHead ? Def.HeadMultiplier : 1.f) * Fist, IsActorDead(Target) ? TEXT(", killed") : TEXT(""));
 			LastMeleeCut = 1.f;
 			LastMeleeStagger = 0.25f;
@@ -1368,7 +1375,7 @@ void ADHCharacter::ServerMelee_Implementation(FVector_NetQuantize Start, FVector
 			{
 				if (Target->IsA<ADHCharacter>() || Target->IsA<ADHZombie>() || Target->IsA<ADHNPC>())
 				{
-					PC->ClientHitMarker(IsActorDead(Target), bIsHead);
+					PC->ClientHitMarker(IsActorDead(Target), bIsHead, Took, Hit.ImpactPoint);
 				}
 			}
 		}
