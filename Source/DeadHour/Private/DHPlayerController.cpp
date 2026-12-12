@@ -1064,7 +1064,8 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 			ADHGameMode* TestGM = GetWorld()->GetAuthGameMode<ADHGameMode>();
 			const FString Name = P.RightChop(5);
 			const EDHNightEvent E = Name == TEXT("blood") ? EDHNightEvent::BloodMoon : Name == TEXT("fog") ? EDHNightEvent::Fog
-				: Name == TEXT("swarm") ? EDHNightEvent::Swarm : Name == TEXT("toxic") ? EDHNightEvent::Toxic : EDHNightEvent::None;
+				: Name == TEXT("swarm") ? EDHNightEvent::Swarm : Name == TEXT("toxic") ? EDHNightEvent::Toxic
+				: Name == TEXT("siege") ? EDHNightEvent::Siege : EDHNightEvent::None;
 			if (TestGM) TestGM->ForceNightEvent(E);
 		}
 		else if (P.StartsWith(TEXT("tier"))) Mods.Tier = (uint8)FMath::Clamp(FCString::Atoi(*P.RightChop(4)), 0, 3);

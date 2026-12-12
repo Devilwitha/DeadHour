@@ -266,6 +266,8 @@ enum class EDHNightEvent : uint8
 	Swarm,
 	/** Spitters and bloaters everywhere. */
 	Toxic,
+	/** Brutes and riot infected go for the walls and hit them harder. */
+	Siege,
 	MAX UMETA(Hidden)
 };
 

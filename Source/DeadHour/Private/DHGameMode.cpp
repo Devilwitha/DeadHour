@@ -730,6 +730,7 @@ void ADHGameMode::OnZombieKilled(AController* Killer, EDHZombieType Type, bool b
 	{
 		if (EventGS->NightEvent == EDHNightEvent::BloodMoon) Cash *= 2.f;
 		if (EventGS->NightEvent == EDHNightEvent::Swarm)     Cash *= 1.5f;
+		if (EventGS->NightEvent == EDHNightEvent::Siege)     Cash *= 1.5f;
 	}
 	// contracts
 	PS->ProgressContract(EDHContractKind::Kills);
@@ -801,6 +802,10 @@ EDHNightEvent ADHGameMode::RollNightEvent(int32 Night)
 	if (Night >= 3)
 	{
 		Pool.Add(EDHNightEvent::Toxic);
+	}
+	if (Night >= 4)
+	{
+		Pool.Add(EDHNightEvent::Siege); // once there is a base worth besieging (and riot infected)
 	}
 	Pool.Remove(LastEvent);
 	LastEvent = Pool[FMath::RandRange(0, Pool.Num() - 1)];

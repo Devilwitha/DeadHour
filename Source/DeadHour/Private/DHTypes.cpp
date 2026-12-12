@@ -731,6 +731,7 @@ namespace DHData
 		case EDHNightEvent::Fog:       return TEXT("FOG NIGHT");
 		case EDHNightEvent::Swarm:     return TEXT("THE SWARM");
 		case EDHNightEvent::Toxic:     return TEXT("TOXIC NIGHT");
+		case EDHNightEvent::Siege:     return TEXT("SIEGE");
 		default:                       return TEXT("");
 		}
 	}
@@ -743,6 +744,7 @@ namespace DHData
 		case EDHNightEvent::Fog:       return TEXT("Thick fog rolls in. You will see them late - listen.");
 		case EDHNightEvent::Swarm:     return TEXT("Only runners and leapers, but twice as many. Kills pay +50%.");
 		case EDHNightEvent::Toxic:     return TEXT("Spitters and bloaters everywhere. Keep moving, stay out of the acid.");
+		case EDHNightEvent::Siege:     return TEXT("Brutes and riot infected come for your walls and hit them harder. Kills pay +50%.");
 		default:                       return TEXT("");
 		}
 	}

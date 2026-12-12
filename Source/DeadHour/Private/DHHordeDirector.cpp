@@ -344,6 +344,15 @@ EDHZombieType ADHHordeDirector::PickType(int32 Night, bool bHorde, EDHNightEvent
 		Weights[(int32)EDHZombieType::Runner] = 72.f;
 		Weights[(int32)EDHZombieType::Leaper] = 28.f;
 	}
+	else if (bHorde && Event == EDHNightEvent::Siege)
+	{
+		// the heavy ones, and bloaters to blow the walls open
+		Weights[(int32)EDHZombieType::Brute] = 30.f;
+		Weights[(int32)EDHZombieType::Armored] = 25.f;
+		Weights[(int32)EDHZombieType::Shambler] = 28.f;
+		Weights[(int32)EDHZombieType::Runner] = 12.f;
+		Weights[(int32)EDHZombieType::Bloater] = 5.f;
+	}
 	else if (bHorde)
 	{
 		// Freaker-style horde: mostly runners
@@ -447,6 +456,7 @@ void ADHHordeDirector::BeginHorde(int32 Day, EDHNightEvent InEvent, const TArray
 	float Size = HordeBase + HordePerDay * FMath::Max(0, Day - 1);
 	if (HordeEvent == EDHNightEvent::BloodMoon) Size *= 1.5f;
 	if (HordeEvent == EDHNightEvent::Swarm)     Size *= 1.8f;
+	if (HordeEvent == EDHNightEvent::Siege)     Size *= 0.85f; // fewer, but each one is a lot of work
 	const float Count = ADHGameState::DifficultyOf(this).Count;
 	Size *= Count;
 	HordeToSpawn = FMath::Min(FMath::RoundToInt(Size), FMath::RoundToInt(HordeCap * FMath::Max(1.f, Count)));

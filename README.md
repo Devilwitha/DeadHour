@@ -195,7 +195,7 @@ Unter Dächern regnet es nicht: Eine Tiefenaufnahme von oben zeigt den Regen-Mat
 
 ## Nacht-Events
 
-Ab Nacht 2 bringt etwa jede zweite Nacht ein Event, die Giftnacht erst ab Nacht 3. Zweimal hintereinander kommt nie dasselbe. Das Banner am Abend kündigt das Event an, oben im HUD steht sein Name, und der Himmel verändert sich schon in der Dämmerung.
+Ab Nacht 2 bringt etwa jede zweite Nacht ein Event, die Giftnacht erst ab Nacht 3, die Belagerung ab Nacht 4. Zweimal hintereinander kommt nie dasselbe. Das Banner am Abend kündigt das Event an, oben im HUD steht sein Name, und der Himmel verändert sich schon in der Dämmerung.
 
 | Event | Was passiert |
 |---|---|
@@ -203,6 +203,7 @@ Ab Nacht 2 bringt etwa jede zweite Nacht ein Event, die Giftnacht erst ab Nacht 
 | **Nebel** | Dichter Nebel, du siehst die Zombies erst spät. Hör auf ihr Knurren |
 | **Schwarm** | Nur Runner und Leaper, dafür 80 % mehr. Kills zahlen 50 % mehr |
 | **Giftnacht** | Grüner Nebel, viel mehr Spitter und Bloater. Bleib in Bewegung und raus aus der Säure |
+| **Belagerung** | Staubiger, braun-oranger Dunst. Vor allem Brutes und Gepanzerte, dazu Bloater, die Mauern sprengen; die Horde ist 15 % kleiner, aber die Horde schlägt 50 % härter auf deine Bauteile ein. Kills zahlen 50 % mehr |
 
 ## Aufträge
 
@@ -414,7 +415,7 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 | `deploy` | 3 Claymores und 2 Geschütztürme ins Inventar, dazu ein Turm, eine Claymore und zwei Fässer vor dir |
 | `day6` (beliebige Zahl) | Setzt die Nacht, z. B. für Boss-Nächte |
 | `pitch10` (beliebige Zahl) | Neigt die Kamera um so viele Grad nach unten |
-| `eventblood`, `eventfog`, `eventswarm`, `eventtoxic` | Erzwingt das Event der nächsten Nacht |
+| `eventblood`, `eventfog`, `eventswarm`, `eventtoxic`, `eventsiege` | Erzwingt das Event der nächsten Nacht |
 | `seemil`, `seedown`, `seeres`, `seeind`, `seecon`, `seepark`, `seehosp`, `seegas`, `seepol`, `seeshop`, `seehouse`, `seemap` | Schwebt über dem ersten Block dieses Viertels (Militär, Innenstadt, Wohnviertel, Industrie, Baustelle, Park, Krankenhaus, Tankstelle, Polizei, Einkaufsstraße), über dem ersten Haus oder hoch über der ganzen Stadt |
 | `seeshoplow`, `seedownlow` … (jedes Viertel mit `low` dahinter) | Steht an der Ecke des Blocks auf der Straße und schaut an den Fassaden entlang |
 | `seecamp0`, `seecamp1` / `seeedge0` bis `seeedge3` | Schwebt über einem Lager im Umland / steht am Stadtrand auf einem Highway und schaut hinaus |

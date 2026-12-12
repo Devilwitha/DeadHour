@@ -565,6 +565,12 @@ void ADHEnvironment::Tick(float DeltaSeconds)
 			Fog->SetFogDensity(FMath::Lerp(Fog->FogDensity, 0.08f, EventBlend));
 			Fog->SetFogInscatteringColor(FMath::Lerp(Fog->FogInscatteringLuminance, FLinearColor(0.05f, 0.09f, 0.01f), EventBlend));
 			break;
+		case EDHNightEvent::Siege:
+			// dust and smoke over the city, a dirty orange moon
+			Fog->SetFogDensity(FMath::Lerp(Fog->FogDensity, 0.06f, EventBlend));
+			Fog->SetFogInscatteringColor(FMath::Lerp(Fog->FogInscatteringLuminance, FLinearColor(0.07f, 0.045f, 0.02f), EventBlend));
+			Sun->SetLightColor(FMath::Lerp(Sun->GetLightColor(), FLinearColor(1.f, 0.6f, 0.3f), EventBlend));
+			break;
 		default:
 			break;
 		}

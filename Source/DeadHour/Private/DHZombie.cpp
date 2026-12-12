@@ -569,7 +569,12 @@ void ADHZombie::Tick(float DeltaSeconds)
 			if (FVector::Dist2D(Smash->GetActorLocation(), GetActorLocation()) < 450.f * FMath::Max(1.f, GetActorScale3D().X * 0.8f))
 			{
 				NextAttackTime = Now + 1.2f;
-				const float StructureDamage = Damage * (Type == EDHZombieType::Brute ? 3.f : IsBoss() ? 6.f : 1.f);
+				float StructureDamage = Damage * (Type == EDHZombieType::Brute ? 3.f : IsBoss() ? 6.f : 1.f);
+				const ADHGameState* SiegeGS = GetWorld()->GetGameState<ADHGameState>();
+				if (SiegeGS && SiegeGS->NightEvent == EDHNightEvent::Siege && SiegeGS->Phase == EDHPhase::Horde && IsHorde())
+				{
+					StructureDamage *= 1.5f;
+				}
 				UGameplayStatics::ApplyDamage(Smash, StructureDamage, GetController(), this, UDamageType::StaticClass());
 				MulticastAttackFX();
 				if (Type == EDHZombieType::Bloater && !bFuseLit)
