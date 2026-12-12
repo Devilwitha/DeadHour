@@ -21,6 +21,7 @@ void ADHPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(ADHPlayerState, Deaths);
 	DOREPLIFETIME(ADHPlayerState, NightsSurvived);
 	DOREPLIFETIME(ADHPlayerState, Cash);
+	DOREPLIFETIME(ADHPlayerState, StarterKit);
 	DOREPLIFETIME(ADHPlayerState, TotalScore);
 	DOREPLIFETIME(ADHPlayerState, XP);
 	DOREPLIFETIME(ADHPlayerState, Level);

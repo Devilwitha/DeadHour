@@ -69,12 +69,28 @@ struct FDHAchievementDef
 	int64 Goal;
 };
 
+/** A finished solo run; the stats page lists the last ones. */
+struct FDHRunRecord
+{
+	int32 Night = 1;
+	int32 Kills = 0;
+	int32 Score = 0;
+	uint8 Kit = 0;
+	uint8 Difficulty = 1;
+	FDateTime When;
+};
+
 /** Lifetime stats and achievements, kept in GameUserSettings.ini ([DeadHour.Stats]). */
 struct DEADHOUR_API FDHStats
 {
 	int64 Values[DHStat::Count] = {};
 	/** One bit per achievement that is done. */
 	uint32 Unlocked = 0;
+	/** Finished solo runs, newest first. */
+	TArray<FDHRunRecord> Runs;
+	static constexpr int32 MaxRuns = 8;
+	/** Game over in solo: the run goes on top of the list (saved right away). */
+	void AddRun(const FDHRunRecord& Run);
 
 	/** Loads on first use. */
 	static FDHStats& Get();

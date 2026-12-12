@@ -95,6 +95,7 @@ public:
 	UPROPERTY() int32 Deaths = 0;
 	UPROPERTY() int32 NightsSurvived = 0;
 	UPROPERTY() int32 Cash = 0;
+	UPROPERTY() uint8 StarterKit = 0;
 	UPROPERTY() int32 TotalScore = 0;
 	UPROPERTY() int32 XP = 0;
 	UPROPERTY() int32 Level = 1;

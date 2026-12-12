@@ -2250,6 +2250,10 @@ void ADHCharacter::GiveStarterKit(uint8 Kit)
 		Inventory->Add(EDHItem::Scrap, 2);
 		break;
 	}
+	if (ADHPlayerState* KitPS = GetPlayerState<ADHPlayerState>())
+	{
+		KitPS->StarterKit = Kit;
+	}
 	UE_LOG(LogTemp, Log, TEXT("Starter kit %d: %s %d, %s %d, armor %.0f"), Kit, CurrentWeapon().Name, MagAmmo[0],
 		DHData::GetWeapon(Slots[1]).Name, MagAmmo[1], Survival->Armor);
 	ApplyPerks();

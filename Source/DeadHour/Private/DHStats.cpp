@@ -79,6 +79,28 @@ void FDHStats::Load()
 	int32 Bits = 0;
 	GConfig->GetInt(StatsSection, TEXT("Achievements"), Bits, GGameUserSettingsIni);
 	Unlocked = (uint32)Bits;
+	// "night:kills:score:kit:difficulty:unixtime;..." newest first
+	FString RunText;
+	GConfig->GetString(StatsSection, TEXT("Runs"), RunText, GGameUserSettingsIni);
+	TArray<FString> Entries;
+	RunText.ParseIntoArray(Entries, TEXT(";"));
+	Runs.Reset();
+	for (const FString& Entry : Entries)
+	{
+		TArray<FString> F;
+		Entry.ParseIntoArray(F, TEXT(":"));
+		if (F.Num() >= 6 && Runs.Num() < MaxRuns)
+		{
+			FDHRunRecord Run;
+			Run.Night = FMath::Max(1, FCString::Atoi(*F[0]));
+			Run.Kills = FMath::Max(0, FCString::Atoi(*F[1]));
+			Run.Score = FMath::Max(0, FCString::Atoi(*F[2]));
+			Run.Kit = (uint8)FMath::Clamp(FCString::Atoi(*F[3]), 0, DHKit::Count - 1);
+			Run.Difficulty = (uint8)FMath::Clamp(FCString::Atoi(*F[4]), 0, 3);
+			Run.When = FDateTime::FromUnixTimestamp(FCString::Atoi64(*F[5]));
+			Runs.Add(Run);
+		}
+	}
 	// runs from before the stats existed: the record night is the best run so far
 	Values[DHStat::BestNights] = FMath::Max<int64>(Values[DHStat::BestNights], FDHUserSettings::Get().BestNight - 1);
 	// goals met earlier (or new achievements) count as done without an announcement
@@ -95,6 +117,12 @@ void FDHStats::Save()
 		GConfig->SetString(StatsSection, StatKeys[i], *LexToString(Values[i]), GGameUserSettingsIni);
 	}
 	GConfig->SetInt(StatsSection, TEXT("Achievements"), (int32)Unlocked, GGameUserSettingsIni);
+	TArray<FString> Entries;
+	for (const FDHRunRecord& Run : Runs)
+	{
+		Entries.Add(FString::Printf(TEXT("%d:%d:%d:%d:%d:%lld"), Run.Night, Run.Kills, Run.Score, Run.Kit, Run.Difficulty, Run.When.ToUnixTimestamp()));
+	}
+	GConfig->SetString(StatsSection, TEXT("Runs"), *FString::Join(Entries, TEXT(";")), GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 	bDirty = false;
 }
@@ -119,6 +147,16 @@ TArray<int32> FDHStats::Add(DHStat::Type Stat, int64 Amount)
 	}
 	bDirty = true;
 	return CheckUnlocks();
+}
+
+void FDHStats::AddRun(const FDHRunRecord& Run)
+{
+	Runs.Insert(Run, 0);
+	if (Runs.Num() > MaxRuns)
+	{
+		Runs.SetNum(MaxRuns);
+	}
+	Save();
 }
 
 TArray<int32> FDHStats::CheckUnlocks()

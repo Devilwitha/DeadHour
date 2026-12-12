@@ -705,6 +705,49 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		const int64 Secs = FDHStats::Get().Value(DHStat::PlaySeconds);
 		return FText::Format(LOCTEXT("StTimeV", "{0} h {1} min"), FText::AsNumber(Secs / 3600), FText::AsNumber((Secs / 60) % 60));
 	});
+	// the last finished solo runs, newest first
+	StatsList->AddSlot().AutoHeight().Padding(0, 18, 0, 0)[MakeHeader(LOCTEXT("HdrRuns", "LETZTE LAEUFE"))];
+	const TArray<FDHRunRecord>& Runs = FDHStats::Get().Runs;
+	if (Runs.Num() == 0)
+	{
+		StatsList->AddSlot().AutoHeight().Padding(0, 5, 0, 0)
+		[
+			SNew(STextBlock).Text(LOCTEXT("NoRuns", "Noch kein Solo-Lauf zu Ende gespielt.")).Font(Font(12)).ColorAndOpacity(FLinearColor(0.62f, 0.62f, 0.62f))
+		];
+	}
+	for (const FDHRunRecord& Run : Runs)
+	{
+		const FDateTime Local = Run.When + (FDateTime::Now() - FDateTime::UtcNow());
+		StatsList->AddSlot().AutoHeight().Padding(0, 8, 0, 0)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.f)
+				[
+					SNew(STextBlock)
+					.Text(FText::Format(LOCTEXT("RunLine", "Nacht {0}  -  {1} Punkte"), Run.Night, FText::AsNumber(Run.Score)))
+					.Font(Font(14, true))
+					.ColorAndOpacity(FLinearColor::White)
+				]
+				+ SHorizontalBox::Slot().AutoWidth()
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(FString::Printf(TEXT("%02d.%02d.%04d"), Local.GetDay(), Local.GetMonth(), Local.GetYear())))
+					.Font(Font(12))
+					.ColorAndOpacity(FLinearColor(0.62f, 0.62f, 0.62f))
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(STextBlock)
+				.Text(FText::Format(LOCTEXT("RunInfo", "{0} Kills  -  {1}  -  {2}"), FText::AsNumber(Run.Kills), FText::FromString(FDHStats::GetKit(Run.Kit).Name), DHMenuText::Difficulty(Run.Difficulty)))
+				.Font(Font(12))
+				.ColorAndOpacity(FLinearColor(0.62f, 0.62f, 0.62f))
+			]
+		];
+	}
 	StatsList->AddSlot().AutoHeight().Padding(0, 18, 0, 0)
 	[
 		SNew(STextBlock)

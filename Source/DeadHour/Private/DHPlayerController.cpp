@@ -664,6 +664,17 @@ void ADHPlayerController::ClientGameOver_Implementation()
 	S.BestNight = FMath::Max(S.BestNight, GS ? GS->DayNumber : 1);
 	S.BestScore = FMath::Max(S.BestScore, PS ? PS->TotalScore : 0);
 	S.Save();
+	if (FDHStats::IsRecording())
+	{
+		FDHRunRecord Run;
+		Run.Night = GS ? GS->DayNumber : 1;
+		Run.Kills = PS ? PS->ZombieKills : 0;
+		Run.Score = PS ? PS->TotalScore : 0;
+		Run.Kit = PS ? PS->StarterKit : 0;
+		Run.Difficulty = GS ? (uint8)GS->Difficulty : 1;
+		Run.When = FDateTime::UtcNow();
+		FDHStats::Get().AddRun(Run);
+	}
 	FDHStats::Get().SaveIfDirty();
 	// let the death sink in, then the stats
 	FTimerHandle Handle;

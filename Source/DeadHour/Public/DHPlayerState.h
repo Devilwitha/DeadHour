@@ -25,6 +25,8 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly) int32 NightsSurvived = 0;
 
 	UPROPERTY(Replicated, BlueprintReadOnly) int32 Cash = 0;
+	/** DHKit this run started with (the stats page's run list shows it). */
+	UPROPERTY(Replicated, BlueprintReadOnly) uint8 StarterKit = 0;
 	UPROPERTY(Replicated, BlueprintReadOnly) int32 TotalScore = 0;
 	UPROPERTY(Replicated, BlueprintReadOnly) int32 XP = 0;
 	UPROPERTY(Replicated, BlueprintReadOnly) int32 Level = 1;

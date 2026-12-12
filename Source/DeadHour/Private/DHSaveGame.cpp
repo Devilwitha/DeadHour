@@ -98,6 +98,7 @@ void UDHSaveGame::CaptureWorld(UWorld* World, const ADHCharacter* Char)
 		Deaths = PS->Deaths;
 		NightsSurvived = PS->NightsSurvived;
 		Cash = PS->Cash;
+		StarterKit = PS->StarterKit;
 		TotalScore = PS->TotalScore;
 		XP = PS->XP;
 		Level = PS->Level;
@@ -125,6 +126,7 @@ void UDHSaveGame::ApplySurvivor(ADHCharacter* Char) const
 		PS->Deaths = Deaths;
 		PS->NightsSurvived = NightsSurvived;
 		PS->Cash = Cash;
+		PS->StarterKit = StarterKit;
 		PS->TotalScore = TotalScore;
 		PS->XP = XP;
 		PS->Level = FMath::Max(1, Level);
