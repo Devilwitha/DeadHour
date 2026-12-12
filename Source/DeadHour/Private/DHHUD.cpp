@@ -986,10 +986,50 @@ void ADHHUD::DrawHitMarker(ADHPlayerController* PC, float W, float H, float S)
 	DrawLine(CX + Out, CY + Out, CX + In, CY + In, Col, T);
 }
 
+void ADHHUD::WarnVitals(ADHCharacter* C)
+{
+	ADHPlayerController* PC = Cast<ADHPlayerController>(GetOwningPlayerController());
+	if (!PC || C->bDead)
+	{
+		return;
+	}
+	auto Check = [PC](float Value, uint8& Warned, const TCHAR* Low, const TCHAR* Empty)
+	{
+		if (Value > 30.f)
+		{
+			Warned = 0;
+		}
+		else if (Value <= 0.f && Warned < 2)
+		{
+			Warned = 2;
+			PC->PushMessage(Empty, FLinearColor(1.f, 0.3f, 0.2f));
+		}
+		else if (Value < 20.f && Warned < 1)
+		{
+			Warned = 1;
+			PC->PushMessage(Low, FLinearColor(1.f, 0.75f, 0.3f));
+		}
+	};
+	Check(C->Survival->Hunger, HungerWarned, TEXT("You are getting hungry"), TEXT("You are starving - eat or lose health"));
+	Check(C->Survival->Thirst, ThirstWarned, TEXT("You are getting thirsty"), TEXT("You are dehydrated - drink or lose health"));
+}
+
+void ADHHUD::DrawLowFrame(float X, float Y, float BW, float BH, float Value)
+{
+	if (Value < 20.f)
+	{
+		// faster and brighter once it is empty and eating into your health
+		const float Speed = Value <= 0.f ? 9.f : 5.f;
+		const float Pulse = 0.5f + 0.5f * FMath::Sin(GetWorld()->GetRealTimeSeconds() * Speed);
+		DrawFrame(X - 1.f, Y - 1.f, BW + 2.f, BH + 2.f, FLinearColor(1.f, 0.15f, 0.1f, (Value <= 0.f ? 0.55f : 0.3f) + 0.45f * Pulse), 2.f);
+	}
+}
+
 void ADHHUD::DrawVitals(ADHCharacter* C, float W, float H, float S)
 {
 	const UDHSurvivalComponent* V = C->Survival;
 	const ADHPlayerState* CPS = C->GetPlayerState<ADHPlayerState>();
+	WarnVitals(C);
 	auto DrawContracts = [this, CPS, S](float CX, float CY)
 	{
 		if (!CPS || CPS->Contracts.Num() == 0)
@@ -1026,12 +1066,16 @@ void ADHHUD::DrawVitals(ADHCharacter* C, float W, float H, float S)
 		const float Half = (BW - 6.f * S) * 0.5f;
 		DrawBar(X, Y, Half, 18.f * S, V->Hunger / 100.f, FLinearColor(0.75f, 0.5f, 0.1f), TEXT("FOOD"), S * 0.85f);
 		DrawBar(X + Half + 6.f * S, Y, Half, 18.f * S, V->Thirst / 100.f, FLinearColor(0.15f, 0.45f, 0.85f), TEXT("WATER"), S * 0.85f);
+		DrawLowFrame(X, Y, Half, 18.f * S, V->Hunger);
+		DrawLowFrame(X + Half + 6.f * S, Y, Half, 18.f * S, V->Thirst);
 		Y += 21.f * S;
 		DrawBar(X, Y, BW, 8.f * S, V->Stamina / 100.f, FLinearColor(0.85f, 0.85f, 0.85f), TEXT(""), S);
 		Y += 14.f * S;
 		FString Status;
 		if (V->bBleeding) Status += TEXT("BLEEDING - HEAL   ");
-		if (V->bInfected) Status += TEXT("INFECTED - CURE");
+		if (V->bInfected) Status += TEXT("INFECTED - CURE   ");
+		if (V->Hunger <= 0.f) Status += TEXT("STARVING - EAT   ");
+		if (V->Thirst <= 0.f) Status += TEXT("DEHYDRATED - DRINK");
 		if (!Status.IsEmpty())
 		{
 			DrawText(Status, FLinearColor(1.f, 0.3f, 0.2f), X, Y, GEngine->GetSmallFont(), 1.05f * S);
@@ -1056,19 +1100,22 @@ void ADHHUD::DrawVitals(ADHCharacter* C, float W, float H, float S)
 		DrawBar(X, Y - 22.f * S, BW, 18.f * S, V->Armor / 100.f, FLinearColor(0.25f, 0.55f, 0.95f), FString::Printf(TEXT("ARMOR %d"), FMath::CeilToInt(V->Armor)), S * 0.85f);
 	}
 	DrawBar(X, Y, BW, BH, V->Health / FMath::Max(1.f, V->MaxHealthRep), FLinearColor(0.75f, 0.1f, 0.1f), FString::Printf(TEXT("HEALTH %d / %d"), FMath::CeilToInt(V->Health), FMath::RoundToInt(V->MaxHealthRep)), S); Y += Pad;
-	DrawBar(X, Y, BW, BH, V->Hunger / 100.f, FLinearColor(0.75f, 0.5f, 0.1f), TEXT("FOOD"), S); Y += Pad;
-	DrawBar(X, Y, BW, BH, V->Thirst / 100.f, FLinearColor(0.15f, 0.45f, 0.85f), TEXT("WATER"), S); Y += Pad;
+	DrawBar(X, Y, BW, BH, V->Hunger / 100.f, FLinearColor(0.75f, 0.5f, 0.1f), TEXT("FOOD"), S); DrawLowFrame(X, Y, BW, BH, V->Hunger); Y += Pad;
+	DrawBar(X, Y, BW, BH, V->Thirst / 100.f, FLinearColor(0.15f, 0.45f, 0.85f), TEXT("WATER"), S); DrawLowFrame(X, Y, BW, BH, V->Thirst); Y += Pad;
 	DrawBar(X, Y, BW, BH * 0.6f, V->Stamina / 100.f, FLinearColor(0.85f, 0.85f, 0.85f), TEXT(""), S);
 
+	// what is eating your health, one line each beside the bars
 	float SX = X + BW + 14.f * S;
-	if (V->bBleeding)
+	float SY = H - 170.f * S;
+	auto Status = [&](const FString& Text, const FLinearColor& Color)
 	{
-		DrawText(TEXT("BLEEDING ") + Key(TEXT("5")), FLinearColor(1.f, 0.15f, 0.15f), SX, H - 170.f * S, GEngine->GetMediumFont(), 1.2f * S);
-	}
-	if (V->bInfected)
-	{
-		DrawText(TEXT("INFECTED ") + Key(TEXT("7")), FLinearColor(0.5f, 1.f, 0.2f), SX, H - 140.f * S, GEngine->GetMediumFont(), 1.2f * S);
-	}
+		DrawText(Text, Color, SX, SY, GEngine->GetMediumFont(), 1.2f * S);
+		SY += 30.f * S;
+	};
+	if (V->bBleeding)     Status(TEXT("BLEEDING ") + Key(TEXT("5")), FLinearColor(1.f, 0.15f, 0.15f));
+	if (V->bInfected)     Status(TEXT("INFECTED ") + Key(TEXT("7")), FLinearColor(0.5f, 1.f, 0.2f));
+	if (V->Hunger <= 0.f) Status(TEXT("STARVING ") + Key(TEXT("3")), FLinearColor(1.f, 0.6f, 0.15f));
+	if (V->Thirst <= 0.f) Status(TEXT("DEHYDRATED ") + Key(TEXT("4")), FLinearColor(0.35f, 0.65f, 1.f));
 
 	// Compact inventory line
 	const UDHInventoryComponent* Inv = C->Inventory;

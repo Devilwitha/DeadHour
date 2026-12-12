@@ -47,6 +47,8 @@ Test-Läufe spielen auf Normal, `-DHDiff=0` bis `3` wählt eine Stufe.
 
 **Todesursache:** Der Endbildschirm nennt oben in Rot, woran du gestorben bist, und der Feed meldet es allen (*X was killed by a Brute*, *X bled out*). Zählt der letzte Treffer der letzten 4 Sekunden, heißt es *Getoetet von: BRUTE* (jeder Infizierte mit seinem Namen, die Säure eines Spitters zählt als Spitter), *BANDIT*, *LOOTER*, *STAG* oder der Name des Spielers, außerdem *Von einer Explosion zerfetzt*, *Von der eigenen Explosion erwischt* oder *Verbrannt* (Molotow-Feuer). Ist der letzte Treffer älter, war es das, was dich langsam umgebracht hat: *Verblutet*, *Verdurstet*, *Verhungert* oder *An der Infektion gestorben*, in dieser Reihenfolge geprüft.
 
+**Hunger und Durst:** Fällt Essen oder Wasser unter 20, meldet der Feed *You are getting hungry* bzw. *thirsty*, und der Balken bekommt einen rot pulsierenden Rahmen. Ist er leer, kostet er Leben: der Rahmen pulsiert schneller, der Feed meldet *You are starving* bzw. *dehydrated*, und neben *BLEEDING* und *INFECTED* steht *STARVING* bzw. *DEHYDRATED* mit der Taste (am Handy in der Statuszeile unter den Balken). Jede Meldung kommt einmal je Absinken, wieder möglich ab 30.
+
 ## Fortschritt: Geld, Level, Perks, Händler
 
 **Geld und XP** gibt es für jeden Kill (Headshots zahlen mehr), für Kill-Serien (DOUBLE KILL bis UNSTOPPABLE) und für jede überlebte Nacht. Etwa jeder fünfte Zombie lässt etwas fallen, meist Munition (ein Dreiviertel-Magazin für deine Waffe), sonst Geld, Medizin oder eine Granate. Brutes, Armored und Screamer lassen jedes zweite Mal etwas fallen, Spitter und Bloater jedes dritte. Kisten, Kofferräume, Militärkisten und der Versorgungsabwurf enthalten ebenfalls mehr Munition, der Abwurf vier Magazine für deine Waffe und eine zweite Munitionssorte. Gepanzerte Zombies verlieren oft eine Rüstungsplatte.
@@ -391,6 +393,7 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 | `aimzed` | Blick immer auf die Brust des nächsten lebenden Zombies (mit `zoo,fire`: Treffer-Test). Jeder Schuss schreibt `DHTest shot: ... hit <Actor> (<Komponente>)` ins Log |
 | `gore`, `gorefly`, `dummies`, `near`, `close` | Sechs Zombies in einer Reihe: ganz, ohne Unterarm, ohne Arm, ohne Kopf, ohne Hand und Fuß, von einer Explosion zerfetzt. `gore` zerlegt sie nach 1 s, `gorefly` kurz vor dem Bild (Teile in der Luft), `dummies` lässt sie ganz (zum Beschießen mit `fire`). `near` stellt die Reihe näher, `close` in Schlagweite (1,5 m) |
 | `night`, `airdrop`, `nade`, `banner`, `gameover` | Sofort zur Horde / Abwurf vor dir / Granate werfen / Banner testen / Game-Over-Bildschirm |
+| `starve` | Essen leer, Wasser auf 12 (Warnungen im Feed und an den Balken) |
 | `dying`, `diebrute` | 3 Leben und eine Blutung (du verblutest nach etwa 3 s) / mit `live`: 5 Leben und ein Brute 2,5 m vor dir. Zum Testen der Todesursache im Feed und auf dem Endbildschirm |
 | `wallhit` | Eine Steinmauer 20 m hinter dir, die alle 0,4 s 4 Schaden nimmt (mit `night` zum Testen des *UNDER ATTACK*-Markers) |
 | `dusk` | Einmal bereit: Tag → Dämmerung (die Horde wird angekündigt), noch einmal: Dämmerung → Horde. `day5,dusk` kündigt die Horde von Nacht 5 an (Optionen mit Komma) |

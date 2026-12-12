@@ -1604,6 +1604,12 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 			}
 		}
 	}
+	// "starve": no food left and water at 12 (the warnings in the feed and on the bars)
+	if (Parts.Contains(TEXT("starve")))
+	{
+		Char->Survival->Hunger = 0.f;
+		Char->Survival->Thirst = 12.f;
+	}
 	// "dying": 3 HP and bleeding (bleeds out in a few seconds); "diebrute" (with "live"): 5 HP, a Brute 2.5 m ahead
 	if (Parts.Contains(TEXT("dying")) || Parts.Contains(TEXT("diebrute")))
 	{

@@ -183,4 +183,12 @@ protected:
 	float LastH = 0.f;
 	/** When the feed last said the base is under attack (at most every 20 s). */
 	float LastBaseAlert = -100.f;
+	/** Food and water warnings in the feed: 0 fine, 1 said "hungry" (under 20), 2 said "starving" (empty);
+	 *  back to 0 above 30. */
+	uint8 HungerWarned = 0;
+	uint8 ThirstWarned = 0;
+	/** Feed warnings as food and water run low, once per drop. */
+	void WarnVitals(ADHCharacter* C);
+	/** A red pulsing frame round a food or water bar under 20. */
+	void DrawLowFrame(float X, float Y, float BW, float BH, float Value);
 };
