@@ -24,6 +24,8 @@ namespace DHStat
 		Built,
 		Crafted,
 		PlaySeconds,
+		/** Most infected killed from the horde's start to dawn (kept as a maximum). */
+		BestNightKills,
 		Count
 	};
 
@@ -66,7 +68,7 @@ struct DEADHOUR_API FDHStats
 			Save();
 		}
 	}
-	/** Adds Amount (BestNights: raises it to Amount) and returns the achievements this completed. */
+	/** Adds Amount (BestNights, BestNightKills: raises it to Amount) and returns the achievements this completed. */
 	TArray<int32> Add(DHStat::Type Stat, int64 Amount);
 	int64 Value(DHStat::Type Stat) const { return Values[Stat]; }
 	bool IsUnlocked(int32 Index) const { return ((Unlocked >> Index) & 1u) != 0; }

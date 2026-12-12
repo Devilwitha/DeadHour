@@ -686,6 +686,7 @@ void SDHMenu::Construct(const FArguments& InArgs)
 	StatLine(LOCTEXT("StBoss", "Bosse besiegt"), CountOf(DHStat::BossKills));
 	StatLine(LOCTEXT("StNights", "Ueberlebte Naechte"), CountOf(DHStat::Nights));
 	StatLine(LOCTEXT("StBestRun", "Laengster Lauf"), []() { return FText::Format(LOCTEXT("StBestRunV", "{0} Naechte"), FText::AsNumber(FDHStats::Get().Value(DHStat::BestNights))); });
+	StatLine(LOCTEXT("StNightKills", "Meiste Kills in einer Nacht"), CountOf(DHStat::BestNightKills));
 	StatLine(LOCTEXT("StRecord", "Rekord"), []() { return FText::Format(LOCTEXT("StRecordV", "Nacht {0}  -  {1} Punkte"), FDHUserSettings::Get().BestNight, FText::AsNumber(FDHUserSettings::Get().BestScore)); });
 	StatLine(LOCTEXT("StDeaths", "Tode"), CountOf(DHStat::Deaths));
 	StatLine(LOCTEXT("StLoot", "Kisten durchsucht"), CountOf(DHStat::Looted));

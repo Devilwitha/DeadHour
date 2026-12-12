@@ -593,6 +593,7 @@ void ADHHUD::DrawHUD()
 	if (PC)
 	{
 		DrawBanner(PC, W, H, S);
+		DrawNightReport(PC, W, H, S);
 		DrawMessages(PC, W, H, S);
 		if (bTouchLayout)
 		{
@@ -1808,6 +1809,62 @@ void ADHHUD::DrawBanner(ADHPlayerController* PC, float W, float H, float S)
 	if (!PC->BannerSub.IsEmpty())
 	{
 		DrawCenteredText(PC->BannerSub, W * 0.5f, CY + 34.f * S, FLinearColor(1.f, 1.f, 1.f, A * 0.9f), 1.3f * S);
+	}
+}
+
+void ADHHUD::DrawNightReport(ADHPlayerController* PC, float W, float H, float S)
+{
+	const float Age = GetWorld()->GetTimeSeconds() - PC->NightReportTime;
+	const float Life = 9.f;
+	if (Age < 0.f || Age > Life)
+	{
+		return;
+	}
+	const ADHPlayerController::FDHNightReport& R = PC->NightReport;
+	struct FTile { FString Value; const TCHAR* Caption; FLinearColor Color; };
+	TArray<FTile> Tiles;
+	Tiles.Add({ FString::FromInt(R.Kills), TEXT("KILLS"), FLinearColor::White });
+	Tiles.Add({ R.Kills > 0 ? FString::Printf(TEXT("%d  (%d%%)"), R.Headshots, FMath::RoundToInt(100.f * R.Headshots / R.Kills)) : FString(TEXT("0")), TEXT("HEADSHOTS"), FLinearColor(1.f, 0.85f, 0.4f) });
+	if (R.Bosses > 0)
+	{
+		Tiles.Add({ FString::FromInt(R.Bosses), R.Bosses == 1 ? TEXT("BOSS") : TEXT("BOSSES"), FLinearColor(1.f, 0.4f, 0.3f) });
+	}
+	Tiles.Add({ FString::FromInt(R.Damage), TEXT("DAMAGE TAKEN"), R.Damage == 0 ? FLinearColor(0.5f, 1.f, 0.5f) : FLinearColor(1.f, 0.6f, 0.55f) });
+	Tiles.Add({ FString::Printf(TEXT("%s$%d"), R.Cash >= 0 ? TEXT("+") : TEXT("-"), FMath::Abs(R.Cash)), TEXT("CASH"), FLinearColor(0.55f, 1.f, 0.55f) });
+	Tiles.Add({ FString::Printf(TEXT("+%d"), R.Score), TEXT("SCORE"), FLinearColor(0.6f, 0.85f, 1.f) });
+
+	const float TW = 150.f * S, TH = 80.f * S, Gap = 10.f * S;
+	const float Total = Tiles.Num() * TW + (Tiles.Num() - 1) * Gap;
+	const float Y = H * 0.24f + 70.f * S;
+	const float FadeOut = FMath::Clamp((Life - Age) / 0.8f, 0.f, 1.f);
+	UFont* Small = GEngine->GetSmallFont();
+	for (int32 i = 0; i < Tiles.Num(); ++i)
+	{
+		// one after another, each sliding up a little
+		const float T = FMath::Clamp((Age - 0.12f * i) / 0.3f, 0.f, 1.f);
+		const float A = T * FadeOut;
+		if (A <= 0.f)
+		{
+			continue;
+		}
+		const float X = (W - Total) * 0.5f + i * (TW + Gap);
+		const float TY = Y + (1.f - T) * 14.f * S;
+		DrawRect(FLinearColor(0.02f, 0.025f, 0.035f, 0.72f * A), X, TY, TW, TH);
+		FLinearColor Accent = Tiles[i].Color;
+		Accent.A = A;
+		DrawRect(Accent, X, TY, TW, FMath::Max(2.f, 3.f * S));
+		FLinearColor ValueCol = Tiles[i].Color;
+		ValueCol.A = A;
+		DrawCenteredText(Tiles[i].Value, X + TW * 0.5f, TY + 33.f * S, ValueCol, 1.6f * S);
+		float CW = 0.f, CH = 0.f;
+		GetTextSize(Tiles[i].Caption, CW, CH, Small, 0.95f * S);
+		DrawText(Tiles[i].Caption, FLinearColor(0.75f, 0.75f, 0.75f, A), X + (TW - CW) * 0.5f, TY + TH - CH - 8.f * S, Small, 0.95f * S);
+		if (i == 0 && R.bBest)
+		{
+			// a gold tag over the kills: the most in any night so far
+			const float Pulse = 0.75f + 0.25f * FMath::Sin(Age * 6.f);
+			DrawCenteredText(TEXT("NEW BEST"), X + TW * 0.5f, TY - 14.f * S, FLinearColor(1.f, 0.8f, 0.25f, A * Pulse), 1.05f * S);
+		}
 	}
 }
 

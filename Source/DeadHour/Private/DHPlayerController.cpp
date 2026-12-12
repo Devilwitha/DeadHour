@@ -445,6 +445,10 @@ void ADHPlayerController::ClientDamaged_Implementation(float Amount, FVector_Net
 		DamageFromTime = DamageFlashTime;
 	}
 	DamageFlashAmount = FMath::Clamp(Amount / 40.f, 0.2f, 1.f);
+	if (bNightTracked)
+	{
+		NightDamage += Amount;
+	}
 	if (const ADHCharacter* Char = Cast<ADHCharacter>(GetPawn()))
 	{
 		Char->Rumble(0.3f + DamageFlashAmount * 0.6f, 0.2f, true);
@@ -465,6 +469,10 @@ void ADHPlayerController::PlayerTick(float DeltaTime)
 {
 	FlushDeferredReleases(); // last frame's quick taps, before this frame's input
 	Super::PlayerTick(DeltaTime);
+	if (IsLocalController())
+	{
+		TickNightReport();
+	}
 	if (bShowTouch && IsLocalController())
 	{
 		// a gamepad on a phone or tablet: the touch controls step aside while it is in use
@@ -672,6 +680,63 @@ void ADHPlayerController::RecordStat(uint8 Stat, int64 Amount)
 		}
 		FDHStats::Get().Save();
 	}
+}
+
+void ADHPlayerController::TickNightReport()
+{
+	const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
+	const ADHPlayerState* PS = GetPlayerState<ADHPlayerState>();
+	if (!GS || !PS)
+	{
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	if ((uint8)GS->Phase != LastPhase)
+	{
+		LastPhase = (uint8)GS->Phase;
+		if (GS->Phase == EDHPhase::Horde)
+		{
+			// also when the game starts in the horde (a run continued from the midnight checkpoint, a late join)
+			bNightTracked = true;
+			NightStartKills = PS->ZombieKills;
+			NightStartHeads = PS->Headshots;
+			NightStartBosses = PS->BossKills;
+			NightStartCash = PS->Cash;
+			NightStartScore = PS->TotalScore;
+			NightDamage = 0.f;
+		}
+		else if (GS->Phase == EDHPhase::Dawn && bNightTracked)
+		{
+			NightReportDue = Now + 2.f; // after the last kill's streak and reward pops have gone
+		}
+		else
+		{
+			bNightTracked = false;
+		}
+	}
+	if (NightReportDue < 0.f || Now < NightReportDue)
+	{
+		return;
+	}
+	NightReportDue = -1.f;
+	bNightTracked = false;
+	const ADHCharacter* Char = Cast<ADHCharacter>(GetPawn());
+	if (!Char || Char->bDead)
+	{
+		return; // only who saw the sun come up
+	}
+	NightReport.Night = GS->DayNumber;
+	NightReport.Kills = FMath::Max(0, PS->ZombieKills - NightStartKills);
+	NightReport.Headshots = FMath::Clamp(PS->Headshots - NightStartHeads, 0, NightReport.Kills);
+	NightReport.Bosses = FMath::Max(0, PS->BossKills - NightStartBosses);
+	NightReport.Damage = FMath::RoundToInt(NightDamage);
+	NightReport.Cash = PS->Cash - NightStartCash;
+	NightReport.Score = FMath::Max(0, PS->TotalScore - NightStartScore);
+	NightReport.bBest = NightReport.Kills >= 10 && NightReport.Kills > FDHStats::Get().Value(DHStat::BestNightKills);
+	NightReportTime = Now;
+	UE_LOG(LogTemp, Log, TEXT("Night report %d: kills %d, headshots %d, bosses %d, damage %d, cash %d, score %d, best %d"), NightReport.Night,
+		NightReport.Kills, NightReport.Headshots, NightReport.Bosses, NightReport.Damage, NightReport.Cash, NightReport.Score, NightReport.bBest ? 1 : 0);
+	RecordStat(DHStat::BestNightKills, NightReport.Kills);
 }
 
 void ADHPlayerController::ServerChoosePerk_Implementation(int32 Index)
@@ -1511,6 +1576,32 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 				ClientSetRotation((Best->BodyMesh->GetComponentLocation() - Char->GetPawnViewLocation()).Rotation());
 			}
 		}, 0.1f, true, 0.3f);
+	}
+	if (Parts.Contains(TEXT("killhorde")))
+	{
+		// every infected dies from the player's hand, twice a second for a minute: the horde is cleared, dawn comes early
+		TSharedRef<int32> Rounds = MakeShared<int32>(0);
+		TSharedRef<FTimerHandle> Handle = MakeShared<FTimerHandle>();
+		GetWorldTimerManager().SetTimer(*Handle, [this, Char, Rounds, Handle]()
+		{
+			if (!IsValid(Char) || ++(*Rounds) > 120)
+			{
+				GetWorldTimerManager().ClearTimer(*Handle);
+				return;
+			}
+			TArray<ADHZombie*> Victims;
+			for (TActorIterator<ADHZombie> It(GetWorld()); It; ++It)
+			{
+				if (!It->bDead)
+				{
+					Victims.Add(*It);
+				}
+			}
+			for (ADHZombie* Z : Victims)
+			{
+				UGameplayStatics::ApplyPointDamage(Z, 100000.f, Char->GetActorForwardVector(), FHitResult(), this, Char, nullptr);
+			}
+		}, 0.5f, true, 0.5f);
 	}
 	if (Parts.Contains(TEXT("killnpcs")))
 	{

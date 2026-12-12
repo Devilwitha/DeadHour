@@ -12,6 +12,7 @@ namespace
 		TEXT("Kills"), TEXT("Headshots"), TEXT("MeleeKills"), TEXT("BlastKills"), TEXT("BossKills"),
 		TEXT("Nights"), TEXT("BestNights"), TEXT("HardNights"), TEXT("NightmareNights"),
 		TEXT("Deaths"), TEXT("Looted"), TEXT("Built"), TEXT("Crafted"), TEXT("PlaySeconds"),
+		TEXT("BestNightKills"),
 	};
 
 	const FDHAchievementDef Achievements[] = {
@@ -33,6 +34,8 @@ namespace
 		{ TEXT("Baumeister"),     TEXT("Baue 100 Teile"),                             TEXT("Builder"),           DHStat::Built,           100 },
 		{ TEXT("Handwerker"),     TEXT("Stelle 50 Dinge her"),                        TEXT("Crafter"),           DHStat::Crafted,         50 },
 		{ TEXT("Ausdauer"),       TEXT("Spiele 5 Stunden"),                           TEXT("Dedicated"),         DHStat::PlaySeconds,     5 * 3600 },
+		// new ones go at the end: the saved bits follow this order
+		{ TEXT("Massaker"),       TEXT("Toete 200 Infizierte in einer Nacht"),        TEXT("Massacre"),          DHStat::BestNightKills,  200 },
 	};
 	static_assert(UE_ARRAY_COUNT(Achievements) <= 32, "one bit per achievement");
 }
@@ -84,7 +87,7 @@ TArray<int32> FDHStats::Add(DHStat::Type Stat, int64 Amount)
 	{
 		return {};
 	}
-	if (Stat == DHStat::BestNights)
+	if (Stat == DHStat::BestNights || Stat == DHStat::BestNightKills)
 	{
 		if (Amount <= Values[Stat])
 		{

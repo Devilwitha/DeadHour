@@ -131,6 +131,23 @@ public:
 	FVector DamageFrom = FVector::ZeroVector;
 	float DamageFromTime = -10.f;
 
+	/** Night report: what this player did from the horde's start to dawn, shown under the dawn banner for a while. */
+	struct FDHNightReport
+	{
+		int32 Night = 0;
+		int32 Kills = 0;
+		int32 Headshots = 0;
+		int32 Bosses = 0;
+		int32 Damage = 0;
+		int32 Cash = 0;
+		int32 Score = 0;
+		/** More kills than in any night before (lifetime stats). */
+		bool bBest = false;
+	};
+	FDHNightReport NightReport;
+	/** When the report came up (game time). */
+	float NightReportTime = -100.f;
+
 	/** Touch device, and no gamepad in use right now. */
 	bool ShouldShowTouchControls() const;
 	/** A finger is on this touch button right now (HUD draws it pressed). */
@@ -173,6 +190,19 @@ protected:
 	float LastStatsSave = 0.f;
 	float TouchStickScale = 0.f;
 	float TouchStickOpacity = 0.f;
+	/** Night report: the phase seen last frame (255 = none yet), the player's numbers when the horde came, the
+	 *  damage taken since, and when the dawn report is due (2 s after dawn: the dawn reward has reached the player
+	 *  state, and the last kill's streak and reward pops are gone). */
+	void TickNightReport();
+	uint8 LastPhase = 255;
+	bool bNightTracked = false;
+	int32 NightStartKills = 0;
+	int32 NightStartHeads = 0;
+	int32 NightStartBosses = 0;
+	int32 NightStartCash = 0;
+	int32 NightStartScore = 0;
+	float NightDamage = 0.f;
+	float NightReportDue = -1.f;
 	/** FDHUserSettings::TouchLayoutStamp the move stick was built with. */
 	int32 TouchStickLayout = -1;
 	bool bLayoutEditing = false;

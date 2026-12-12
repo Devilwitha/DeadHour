@@ -79,6 +79,8 @@ protected:
 	void DrawTips(ADHCharacter* C, ADHPlayerController* PC, ADHGameState* GS, float W, float H, float S);
 	int32 PickTip(ADHCharacter* C, ADHPlayerController* PC, ADHGameState* GS, float Now);
 	void DrawBanner(ADHPlayerController* PC, float W, float H, float S);
+	/** Dawn: a row of tiles under the banner with the night's kills, headshots, bosses, damage taken, cash and score. */
+	void DrawNightReport(ADHPlayerController* PC, float W, float H, float S);
 	void DrawBossBar(ADHGameState* GS, float W, float S);
 	void DrawWorldMarkers(ADHCharacter* C, ADHGameState* GS, float W, float H, float S);
 	/** Marker at a world location; off screen it sits on the screen edge with an arrow. */
