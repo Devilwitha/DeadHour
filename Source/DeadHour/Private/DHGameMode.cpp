@@ -95,6 +95,11 @@ void ADHGameMode::StartPlay()
 			GS->DayNumber = FMath::Max(1, Loaded->DayNumber);
 			GS->NightEvent = Loaded->NightEvent;
 			LastEvent = Loaded->NightEvent;
+			// dusk (or the midnight checkpoint): the sides that were announced; older saves roll new ones
+			if (GS->Phase == EDHPhase::Dusk || GS->Phase == EDHPhase::Horde)
+			{
+				GS->HordeYaws = Loaded->HordeYaws.Num() > 0 ? Loaded->HordeYaws : ADHHordeDirector::RollHordeYaws(GS->DayNumber);
+			}
 		}
 		// difficulty: the saved run's, else what the player picked in the menu (the host's on a server);
 		// test runs play Normal unless -DHDiff=0..3
@@ -457,6 +462,7 @@ void ADHGameMode::EnterPhase(EDHPhase NewPhase)
 	case EDHPhase::Day:
 		GS->DayNumber++;
 		GS->NightEvent = EDHNightEvent::None;
+		GS->HordeYaws.Reset();
 		for (APlayerState* PS : GS->PlayerArray)
 		{
 			if (ADHPlayerState* DHPS = Cast<ADHPlayerState>(PS))
@@ -493,6 +499,9 @@ void ADHGameMode::EnterPhase(EDHPhase NewPhase)
 			}
 		}
 		GS->NightEvent = RollNightEvent(GS->DayNumber);
+		// where the horde comes from is known from now on: the map shows it, the banner says it
+		GS->HordeYaws = ADHHordeDirector::RollHordeYaws(GS->DayNumber);
+		UE_LOG(LogTemp, Log, TEXT("Horde %d comes from %s"), GS->DayNumber, *GS->HordeFromText(true));
 		if (GS->NightEvent != EDHNightEvent::None)
 		{
 			FString Sub = DHData::NightEventText(GS->NightEvent);
@@ -500,12 +509,13 @@ void ADHGameMode::EnterPhase(EDHPhase NewPhase)
 			{
 				Sub += FString::Printf(TEXT("  New: %s."), *FString::Join(New, TEXT(", ")));
 			}
+			Sub += FString::Printf(TEXT("  Horde from the %s."), *GS->HordeFromText(false));
 			GS->MulticastBanner(TEXT("DUSK - ") + DHData::NightEventName(GS->NightEvent), Sub, FLinearColor(1.f, 0.3f, 0.2f));
 			break;
 		}
 		const FString Sub = New.Num() > 0
-			? FString::Printf(TEXT("New tonight: %s. Build barricades and stock up at the trader."), *FString::Join(New, TEXT(", ")))
-			: TEXT("Build barricades [B] and stock up at the trader. The horde comes at midnight.");
+			? FString::Printf(TEXT("New tonight: %s. The horde comes from the %s."), *FString::Join(New, TEXT(", ")), *GS->HordeFromText(false))
+			: FString::Printf(TEXT("The horde comes from the %s at midnight. Build barricades on that side."), *GS->HordeFromText(false));
 		GS->MulticastBanner(TEXT("DUSK"), Sub, FLinearColor(1.f, 0.55f, 0.2f));
 		break;
 	}
@@ -515,7 +525,7 @@ void ADHGameMode::EnterPhase(EDHPhase NewPhase)
 		WriteRun(true);
 		if (Director)
 		{
-			Director->BeginHorde(GS->DayNumber, GS->NightEvent);
+			Director->BeginHorde(GS->DayNumber, GS->NightEvent, GS->HordeYaws);
 		}
 		HordeStartTime = GetWorld()->GetTimeSeconds();
 		bNightCleared = false;

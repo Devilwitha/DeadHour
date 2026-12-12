@@ -2307,6 +2307,10 @@ void ADHPlayerController::RunClientTest()
 			}
 		}, FMath::Max(SwingAt * 0.1f - 1.5f, 0.05f), false);
 	}
+	if (Spec.Contains(TEXT("dusk")))
+	{
+		Char->ReadyPressed(); // day -> dusk: the horde's sides are announced
+	}
 	if (Spec.Contains(TEXT("night")))
 	{
 		// the real loop: ready -> dusk, ready again -> the horde

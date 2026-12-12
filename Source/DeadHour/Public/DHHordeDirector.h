@@ -28,7 +28,10 @@ public:
 	static ADHHordeDirector* Get(const UObject* WorldContext);
 
 	void SetCityExtent(float HalfExtent) { CityHalfExtent = HalfExtent; }
-	void BeginHorde(int32 Day, EDHNightEvent Event = EDHNightEvent::None);
+	/** Yaws: the sides announced at dusk (ADHGameState::HordeYaws); empty picks them now. */
+	void BeginHorde(int32 Day, EDHNightEvent Event = EDHNightEvent::None, const TArray<float>& Yaws = TArray<float>());
+	/** How many sides the horde comes from on this night (1 to 3) and a random set of them, evenly spread. */
+	static TArray<float> RollHordeYaws(int32 Day);
 	void EndHorde();
 	/** Horde phase: everything spawned and nothing of it left alive. */
 	bool IsHordeCleared() const { return bHordeActive && HordeToSpawn <= 0 && PendingBosses.Num() == 0 && HordeAlive() == 0; }

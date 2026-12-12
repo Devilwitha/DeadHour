@@ -830,7 +830,10 @@ void ADHHUD::DrawTopBar(ADHGameState* GS, float W, float S)
 	switch (GS->Phase)
 	{
 	case EDHPhase::Day:   PhaseColor = FLinearColor(1.f, 0.9f, 0.5f); Next = TEXT("Dusk in "); break;
-	case EDHPhase::Dusk:  PhaseColor = FLinearColor(1.f, 0.5f, 0.2f); Next = TEXT("HORDE in "); break;
+	case EDHPhase::Dusk:
+		PhaseColor = FLinearColor(1.f, 0.5f, 0.2f);
+		Next = GS->HordeYaws.Num() > 0 ? FString::Printf(TEXT("HORDE from %s in "), *GS->HordeFromText(true)) : TEXT("HORDE in ");
+		break;
 	case EDHPhase::Horde: PhaseColor = FLinearColor(1.f, 0.15f, 0.1f); Next = TEXT("Dawn in "); break;
 	case EDHPhase::Dawn:  PhaseColor = FLinearColor(0.6f, 0.85f, 1.f); Next = TEXT("Day in "); break;
 	}

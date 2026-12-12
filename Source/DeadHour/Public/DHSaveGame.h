@@ -60,6 +60,8 @@ public:
 	UPROPERTY() float TimeOfDay = 9.f;
 	UPROPERTY() int32 DayNumber = 1;
 	UPROPERTY() EDHNightEvent NightEvent = EDHNightEvent::None;
+	/** Dusk: the sides the horde comes from (ADHGameState::HordeYaws). */
+	UPROPERTY() TArray<float> HordeYaws;
 	UPROPERTY() EDHWeather Weather = EDHWeather::Clear;
 	UPROPERTY() EDHDifficulty Difficulty = EDHDifficulty::Normal;
 	/** Hour today's supply drop comes down, -1 = already came. */

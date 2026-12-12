@@ -589,6 +589,34 @@ void ADHHUD::DrawMapMarkers(ADHCharacter* C, ADHGameState* GS, float S, bool bMi
 		}
 	}
 
+	// dusk and night: where the horde comes in, a blinking red arrow (minimap: on the rim, pointing at you;
+	// map: outside the city, pointing at its centre)
+	if (GS && (GS->Phase == EDHPhase::Dusk || GS->Phase == EDHPhase::Horde))
+	{
+		const ADHCityGenerator* HordeCity = GetCity();
+		const float Dist = (HordeCity ? HordeCity->GetHalfExtent() : 20000.f) + 2500.f;
+		const float Blink = 0.65f + 0.35f * FMath::Sin(World->GetRealTimeSeconds() * 4.f);
+		for (const float Yaw : GS->HordeYaws)
+		{
+			const float Rad = FMath::DegreesToRadians(Yaw);
+			const FVector Entry(FMath::Cos(Rad) * Dist, FMath::Sin(Rad) * Dist, 0.f);
+			if (!Place(Entry, true, P))
+			{
+				continue;
+			}
+			const float Toward = bMinimap ? (C->GetActorLocation() - Entry).Rotation().Yaw : Yaw + 180.f;
+			if (!bMinimap)
+			{
+				DrawRing(P, 26.f * S, FLinearColor(1.f, 0.15f, 0.1f, Blink), 2.5f);
+			}
+			DrawMapArrow(P, Toward, (bMinimap ? 8.f : 18.f) * S, FLinearColor(1.f, 0.12f, 0.08f, Blink));
+			if (!bMinimap)
+			{
+				DrawCenteredText(TEXT("HORDE"), P.X, P.Y - 38.f * S, FLinearColor(1.f, 0.3f, 0.2f, Blink), 1.1f * S);
+			}
+		}
+	}
+
 	// other survivors, only close ones (it is PvP by day, the map must not give everyone away)
 	for (TActorIterator<ADHCharacter> It(World); It; ++It)
 	{

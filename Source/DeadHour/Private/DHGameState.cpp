@@ -27,6 +27,7 @@ void ADHGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(ADHGameState, BossHealth);
 	DOREPLIFETIME(ADHGameState, BossType);
 	DOREPLIFETIME(ADHGameState, NightEvent);
+	DOREPLIFETIME(ADHGameState, HordeYaws);
 	DOREPLIFETIME(ADHGameState, bAirdropActive);
 	DOREPLIFETIME(ADHGameState, AirdropLocation);
 	DOREPLIFETIME(ADHGameState, ReadyCount);
@@ -96,4 +97,27 @@ void ADHGameState::MulticastBanner_Implementation(const FString& Title, const FS
 			PC->ShowBanner(Title, Subtitle, Color);
 		}
 	}
+}
+
+FString ADHGameState::CompassName(float Yaw, bool bShort)
+{
+	static const TCHAR* Short[8] = { TEXT("N"), TEXT("NE"), TEXT("E"), TEXT("SE"), TEXT("S"), TEXT("SW"), TEXT("W"), TEXT("NW") };
+	static const TCHAR* Long[8] = { TEXT("NORTH"), TEXT("NORTH-EAST"), TEXT("EAST"), TEXT("SOUTH-EAST"), TEXT("SOUTH"), TEXT("SOUTH-WEST"), TEXT("WEST"), TEXT("NORTH-WEST") };
+	const int32 Index = FMath::RoundToInt(FRotator::ClampAxis(Yaw) / 45.f) % 8;
+	return bShort ? Short[Index] : Long[Index];
+}
+
+FString ADHGameState::HordeFromText(bool bShort) const
+{
+	TArray<FString> Names;
+	for (const float Yaw : HordeYaws)
+	{
+		Names.AddUnique(CompassName(Yaw, bShort));
+	}
+	if (bShort || Names.Num() < 2)
+	{
+		return FString::Join(Names, TEXT(" + "));
+	}
+	const FString Last = Names.Pop();
+	return FString::Join(Names, TEXT(", ")) + TEXT(" and ") + Last;
 }

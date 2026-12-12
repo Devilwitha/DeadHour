@@ -428,7 +428,19 @@ ADHZombie* ADHHordeDirector::SpawnZombie(const FVector& Location, bool bHorde, E
 	return Z;
 }
 
-void ADHHordeDirector::BeginHorde(int32 Day, EDHNightEvent InEvent)
+TArray<float> ADHHordeDirector::RollHordeYaws(int32 Day)
+{
+	TArray<float> Yaws;
+	const int32 Streams = FMath::Clamp(1 + Day / 2, 1, 3);
+	const float StartYaw = FMath::FRandRange(0.f, 360.f);
+	for (int32 i = 0; i < Streams; ++i)
+	{
+		Yaws.Add(FRotator::ClampAxis(StartYaw + i * (360.f / Streams)));
+	}
+	return Yaws;
+}
+
+void ADHHordeDirector::BeginHorde(int32 Day, EDHNightEvent InEvent, const TArray<float>& Yaws)
 {
 	bHordeActive = true;
 	HordeEvent = InEvent;
@@ -452,13 +464,11 @@ void ADHHordeDirector::BeginHorde(int32 Day, EDHNightEvent InEvent)
 	}
 	SpawnAccumulator = 0.f;
 
-	// The horde enters from 1-3 sides of the city and flows through the streets
+	// The horde enters from 1-3 sides of the city (the ones announced at dusk) and flows through the streets
 	HordeEntryPoints.Reset();
-	const int32 Streams = FMath::Clamp(1 + Day / 2, 1, 3);
-	const float StartAngle = FMath::FRandRange(0.f, 360.f);
-	for (int32 i = 0; i < Streams; ++i)
+	for (const float Yaw : Yaws.Num() > 0 ? Yaws : RollHordeYaws(Day))
 	{
-		const float Angle = FMath::DegreesToRadians(StartAngle + i * (360.f / Streams));
+		const float Angle = FMath::DegreesToRadians(Yaw);
 		const float Dist = CityHalfExtent + 2500.f;
 		HordeEntryPoints.Add(FVector(FMath::Cos(Angle) * Dist, FMath::Sin(Angle) * Dist, 0.f));
 	}

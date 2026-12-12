@@ -38,6 +38,7 @@ void UDHSaveGame::CaptureWorld(UWorld* World, const ADHCharacter* Char)
 		TimeOfDay = GS->TimeOfDay;
 		DayNumber = GS->DayNumber;
 		NightEvent = GS->NightEvent;
+		HordeYaws = GS->HordeYaws;
 		Weather = GS->Weather;
 		Difficulty = GS->Difficulty;
 	}

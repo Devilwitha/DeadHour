@@ -31,6 +31,12 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly) EDHZombieType BossType = EDHZombieType::Boss;
 	/** Tonight's special event (rolled at dusk, cleared at dawn). */
 	UPROPERTY(Replicated, BlueprintReadOnly) EDHNightEvent NightEvent = EDHNightEvent::None;
+	/** Dusk until dawn: the sides the horde comes from tonight, as world yaw seen from the city centre
+	 *  (0 = north = +X, 90 = east = +Y, like the map). Empty by day. */
+	UPROPERTY(Replicated, BlueprintReadOnly) TArray<float> HordeYaws;
+	/** "N + SW" (bShort) or "NORTH and SOUTH-WEST". */
+	FString HordeFromText(bool bShort) const;
+	static FString CompassName(float Yaw, bool bShort);
 	/** Supply drop marker. */
 	UPROPERTY(Replicated, BlueprintReadOnly) bool bAirdropActive = false;
 	UPROPERTY(Replicated, BlueprintReadOnly) FVector_NetQuantize AirdropLocation = FVector::ZeroVector;
