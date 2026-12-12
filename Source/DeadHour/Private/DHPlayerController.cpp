@@ -1809,6 +1809,10 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 	{
 		OpenMenu(EDHMenuPage::Main);
 	}
+	if (Parts.Contains(TEXT("pausemenu")))
+	{
+		OpenMenu(EDHMenuPage::Pause);
+	}
 	if (Parts.Contains(TEXT("savenow")))
 	{
 		// solo save test (needs -DHSaveTest, test runs never save otherwise)

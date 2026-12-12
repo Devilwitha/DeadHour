@@ -432,6 +432,11 @@ void SDHMenu::Construct(const FArguments& InArgs)
 			.ColorAndOpacity(FLinearColor(1.f, 0.8f, 0.3f))
 		];
 
+	// in a daily run the pause menu says so (the menu is built once per world, the day is set by then)
+	const ADHGameState* MenuGS = Owner.IsValid() ? Owner->GetWorld()->GetGameState<ADHGameState>() : nullptr;
+	const FText PauseSub = MenuGS && MenuGS->DailyDate > 0
+		? FText::Format(LOCTEXT("PauseDaily", "Tageslauf vom {0}"), FText::FromString(ADHGameState::DateText(MenuGS->DailyDate)))
+		: FText::GetEmpty();
 	TSharedRef<SWidget> ResumeButton = MakeButton(LOCTEXT("Resume", "WEITERSPIELEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->CloseMenu(); return FReply::Handled(); }), true);
 	AddFocus(EDHMenuPage::Pause, LastFocusable);
 	TSharedRef<SVerticalBox> PauseButtons = SNew(SVerticalBox)
@@ -910,7 +915,7 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		[
 			SAssignNew(Switcher, SWidgetSwitcher)
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("Title", "DEAD HOUR"), Tagline, MainButtons, 540.f)]
-			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("Paused", "PAUSE"), FText::GetEmpty(), PauseButtons)]
+			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("Paused", "PAUSE"), PauseSub, PauseButtons)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("SettingsT", "EINSTELLUNGEN"), FText::GetEmpty(), SettingsBox, 600.f)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("JoinT", "BEITRETEN"), LOCTEXT("JoinSub", "Spiel im LAN / per IP beitreten (Port 7777)"), JoinBox)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[MakePanel(LOCTEXT("PerksT", "LEVEL UP"), LOCTEXT("PerksSub", "Waehle einen Perk. Er bleibt fuer den Rest des Spiels."), PerkBox, 560.f)]
