@@ -751,10 +751,22 @@ void SDHMenu::Construct(const FArguments& InArgs)
 			]
 			+ SVerticalBox::Slot().AutoHeight()
 			[
-				SNew(STextBlock)
-				.Text(FText::Format(LOCTEXT("RunInfo", "{0} Kills  -  {1}  -  {2}"), FText::AsNumber(Run.Kills), FText::FromString(FDHStats::GetKit(Run.Kit).Name), DHMenuText::Difficulty(Run.Difficulty)))
-				.Font(Font(12))
-				.ColorAndOpacity(FLinearColor(0.62f, 0.62f, 0.62f))
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.f)
+				[
+					SNew(STextBlock)
+					.Text(FText::Format(LOCTEXT("RunInfo", "{0} Kills  -  {1}  -  {2}"), FText::AsNumber(Run.Kills), FText::FromString(FDHStats::GetKit(Run.Kit).Name), DHMenuText::Difficulty(Run.Difficulty)))
+					.Font(Font(12))
+					.ColorAndOpacity(FLinearColor(0.62f, 0.62f, 0.62f))
+				]
+				// what ended it
+				+ SHorizontalBox::Slot().AutoWidth().Padding(12, 0, 0, 0)
+				[
+					SNew(STextBlock)
+					.Text(DHMenuText::DeathCause(Run.Cause, Run.CauseName, true))
+					.Font(Font(12))
+					.ColorAndOpacity(FLinearColor(0.95f, 0.45f, 0.35f))
+				]
 			]
 		];
 	}
@@ -1499,23 +1511,23 @@ FText SDHMenu::GameOverRecord() const
 
 FText SDHMenu::GameOverCause() const
 {
-	if (!Owner.IsValid())
-	{
-		return FText::GetEmpty();
-	}
-	const FText Name = FText::FromString(Owner->DeathCauseName.ToUpper());
-	switch ((EDHDeathCause)Owner->DeathCause)
+	return Owner.IsValid() ? DHMenuText::DeathCause(Owner->DeathCause, Owner->DeathCauseName, false) : FText::GetEmpty();
+}
+
+FText DHMenuText::DeathCause(uint8 Cause, const FString& Name, bool bShort)
+{
+	switch ((EDHDeathCause)Cause)
 	{
 	case EDHDeathCause::Infected:
 	case EDHDeathCause::Npc:
-	case EDHDeathCause::Player:       return FText::Format(LOCTEXT("CauseBy", "Getoetet von: {0}"), Name);
-	case EDHDeathCause::Explosion:    return LOCTEXT("CauseBlast", "Von einer Explosion zerfetzt");
-	case EDHDeathCause::OwnExplosion: return LOCTEXT("CauseOwnBlast", "Von der eigenen Explosion erwischt");
+	case EDHDeathCause::Player:       return bShort ? FText::FromString(Name) : FText::Format(LOCTEXT("CauseBy", "Getoetet von: {0}"), FText::FromString(Name.ToUpper()));
+	case EDHDeathCause::Explosion:    return bShort ? LOCTEXT("CauseBlastS", "Explosion") : LOCTEXT("CauseBlast", "Von einer Explosion zerfetzt");
+	case EDHDeathCause::OwnExplosion: return bShort ? LOCTEXT("CauseOwnBlastS", "Eigene Explosion") : LOCTEXT("CauseOwnBlast", "Von der eigenen Explosion erwischt");
 	case EDHDeathCause::Fire:         return LOCTEXT("CauseFire", "Verbrannt");
 	case EDHDeathCause::Bleeding:     return LOCTEXT("CauseBleed", "Verblutet");
 	case EDHDeathCause::Hunger:       return LOCTEXT("CauseHunger", "Verhungert");
 	case EDHDeathCause::Thirst:       return LOCTEXT("CauseThirst", "Verdurstet");
-	case EDHDeathCause::Infection:    return LOCTEXT("CauseInfection", "An der Infektion gestorben");
+	case EDHDeathCause::Infection:    return bShort ? LOCTEXT("CauseInfectionS", "Infektion") : LOCTEXT("CauseInfection", "An der Infektion gestorben");
 	default:                          return FText::GetEmpty();
 	}
 }

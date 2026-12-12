@@ -694,6 +694,8 @@ void ADHPlayerController::ClientGameOver_Implementation(uint8 Cause, const FStri
 		Run.Kit = PS ? PS->StarterKit : 0;
 		Run.Difficulty = GS ? (uint8)GS->Difficulty : 1;
 		Run.When = FDateTime::UtcNow();
+		Run.Cause = Cause;
+		Run.CauseName = CauseName;
 		FDHStats::Get().AddRun(Run);
 	}
 	FDHStats::Get().SaveIfDirty();

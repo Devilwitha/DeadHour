@@ -13,6 +13,8 @@ namespace DHMenuText
 	/** LEICHT, NORMAL, SCHWER, ALBTRAUM and a line on what each one changes. */
 	DEADHOUR_API FText Difficulty(int32 Level);
 	DEADHOUR_API FText DifficultyInfo(int32 Level);
+	/** EDHDeathCause: "Getoetet von: BRUTE", "Verblutet" ... or, short, "Brute", "Verblutet" (empty when unknown). */
+	DEADHOUR_API FText DeathCause(uint8 Cause, const FString& Name, bool bShort);
 }
 
 namespace DHLoading

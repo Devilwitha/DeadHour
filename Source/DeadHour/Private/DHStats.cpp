@@ -79,7 +79,7 @@ void FDHStats::Load()
 	int32 Bits = 0;
 	GConfig->GetInt(StatsSection, TEXT("Achievements"), Bits, GGameUserSettingsIni);
 	Unlocked = (uint32)Bits;
-	// "night:kills:score:kit:difficulty:unixtime;..." newest first
+	// "night:kills:score:kit:difficulty:unixtime:cause:causename;..." newest first (runs from before the cause have 6 fields)
 	FString RunText;
 	GConfig->GetString(StatsSection, TEXT("Runs"), RunText, GGameUserSettingsIni);
 	TArray<FString> Entries;
@@ -98,6 +98,14 @@ void FDHStats::Load()
 			Run.Kit = (uint8)FMath::Clamp(FCString::Atoi(*F[3]), 0, DHKit::Count - 1);
 			Run.Difficulty = (uint8)FMath::Clamp(FCString::Atoi(*F[4]), 0, 3);
 			Run.When = FDateTime::FromUnixTimestamp(FCString::Atoi64(*F[5]));
+			if (F.Num() >= 7)
+			{
+				Run.Cause = (uint8)FMath::Clamp(FCString::Atoi(*F[6]), 0, 255);
+			}
+			if (F.Num() >= 8)
+			{
+				Run.CauseName = F[7];
+			}
 			Runs.Add(Run);
 		}
 	}
@@ -120,7 +128,9 @@ void FDHStats::Save()
 	TArray<FString> Entries;
 	for (const FDHRunRecord& Run : Runs)
 	{
-		Entries.Add(FString::Printf(TEXT("%d:%d:%d:%d:%d:%lld"), Run.Night, Run.Kills, Run.Score, Run.Kit, Run.Difficulty, Run.When.ToUnixTimestamp()));
+		// a player's name could hold the separators
+		const FString Name = Run.CauseName.Replace(TEXT(":"), TEXT(" ")).Replace(TEXT(";"), TEXT(" ")).TrimStartAndEnd();
+		Entries.Add(FString::Printf(TEXT("%d:%d:%d:%d:%d:%lld:%d:%s"), Run.Night, Run.Kills, Run.Score, Run.Kit, Run.Difficulty, Run.When.ToUnixTimestamp(), Run.Cause, *Name));
 	}
 	GConfig->SetString(StatsSection, TEXT("Runs"), *FString::Join(Entries, TEXT(";")), GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);

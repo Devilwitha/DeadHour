@@ -78,6 +78,9 @@ struct FDHRunRecord
 	uint8 Kit = 0;
 	uint8 Difficulty = 1;
 	FDateTime When;
+	/** EDHDeathCause and the name that goes with it (the kind of infected, a player ...). */
+	uint8 Cause = 0;
+	FString CauseName;
 };
 
 /** Lifetime stats and achievements, kept in GameUserSettings.ini ([DeadHour.Stats]). */
