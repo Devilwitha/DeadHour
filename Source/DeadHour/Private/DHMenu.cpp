@@ -7,6 +7,7 @@
 #include "DHGameState.h"
 #include "DHTypes.h"
 #include "DHInputDevice.h"
+#include "DHStats.h"
 
 #include "AudioDevice.h"
 #include "Engine/Engine.h"
@@ -345,9 +346,19 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		.Font(Font(12, false))
 		.ColorAndOpacity(FLinearColor(0.75f, 0.75f, 0.75f))
 	];
-	MainButtons->AddSlot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Host", "SERVER HOSTEN (LAN)"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuHost(); return FReply::Handled(); }))];
-	MainButtons->AddSlot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Join", "SERVER BEITRETEN"), FOnClicked::CreateLambda([this]() { Click(); ShowPage(EDHMenuPage::Join); return FReply::Handled(); }))];
-	MainButtons->AddSlot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Settings", "EINSTELLUNGEN"), FOnClicked::CreateLambda([this]() { Click(); SettingsReturn = EDHMenuPage::Main; ShowPage(EDHMenuPage::Settings); return FReply::Handled(); }))];
+	// two buttons a row: with a saved run the menu still fits a phone in landscape
+	auto Pair = [](TSharedRef<SWidget> Left, TSharedRef<SWidget> Right) -> TSharedRef<SWidget>
+	{
+		return SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, 0, 6, 0)[Left]
+			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(6, 0, 0, 0)[Right];
+	};
+	TSharedRef<SWidget> HostButton = MakeButton(LOCTEXT("Host", "HOSTEN (LAN)"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuHost(); return FReply::Handled(); }));
+	TSharedRef<SWidget> JoinButton = MakeButton(LOCTEXT("Join", "BEITRETEN"), FOnClicked::CreateLambda([this]() { Click(); ShowPage(EDHMenuPage::Join); return FReply::Handled(); }));
+	MainButtons->AddSlot().AutoHeight().Padding(0, 6)[Pair(HostButton, JoinButton)];
+	TSharedRef<SWidget> SettingsButton = MakeButton(LOCTEXT("Settings", "EINSTELLUNGEN"), FOnClicked::CreateLambda([this]() { Click(); SettingsReturn = EDHMenuPage::Main; ShowPage(EDHMenuPage::Settings); return FReply::Handled(); }));
+	TSharedRef<SWidget> StatsButton = MakeButton(LOCTEXT("Stats", "STATISTIK"), FOnClicked::CreateLambda([this]() { Click(); StatsReturn = EDHMenuPage::Main; ShowPage(EDHMenuPage::Stats); return FReply::Handled(); }));
+	MainButtons->AddSlot().AutoHeight().Padding(0, 6)[Pair(SettingsButton, StatsButton)];
 	MainButtons->AddSlot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Quit", "BEENDEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuQuit(); return FReply::Handled(); }))];
 	MainButtons->AddSlot().AutoHeight().Padding(0, 14, 0, 0)
 		[
@@ -363,6 +374,7 @@ void SDHMenu::Construct(const FArguments& InArgs)
 	TSharedRef<SVerticalBox> PauseButtons = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[ResumeButton]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Settings2", "EINSTELLUNGEN"), FOnClicked::CreateLambda([this]() { Click(); SettingsReturn = EDHMenuPage::Pause; ShowPage(EDHMenuPage::Settings); return FReply::Handled(); }))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Stats2", "STATISTIK & ERFOLGE"), FOnClicked::CreateLambda([this]() { Click(); StatsReturn = EDHMenuPage::Pause; ShowPage(EDHMenuPage::Stats); return FReply::Handled(); }))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("ToMain", "HAUPTMENUE"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuMainMenu(); return FReply::Handled(); }))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Quit2", "SPIEL BEENDEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuQuit(); return FReply::Handled(); }))];
 
@@ -612,6 +624,104 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("ToMain3", "HAUPTMENUE"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuMainMenu(); return FReply::Handled(); }))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Quit3", "BEENDEN"), FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuQuit(); return FReply::Handled(); }))];
 
+	// ---- lifetime stats and achievements ----
+	TSharedRef<SVerticalBox> StatsList = SNew(SVerticalBox);
+	const FLinearColor Gold(1.f, 0.8f, 0.3f);
+	auto StatLine = [&StatsList](const FText& Label, TFunction<FText()> Value)
+	{
+		StatsList->AddSlot().AutoHeight().Padding(0, 5, 0, 0)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f)[SNew(STextBlock).Text(Label).Font(Font(14)).ColorAndOpacity(FLinearColor::White)]
+			+ SHorizontalBox::Slot().AutoWidth()[SNew(STextBlock).Text_Lambda(MoveTemp(Value)).Font(Font(14, true)).ColorAndOpacity(Accent)]
+		];
+	};
+	auto CountOf = [](DHStat::Type Stat) -> TFunction<FText()> { return [Stat]() { return FText::AsNumber(FDHStats::Get().Value(Stat)); }; };
+	StatsList->AddSlot().AutoHeight()[MakeHeader(LOCTEXT("HdrStats", "STATISTIK"))];
+	StatLine(LOCTEXT("StKills", "Infizierte getoetet"), CountOf(DHStat::Kills));
+	StatLine(LOCTEXT("StHead", "Kopfschuesse"), []()
+	{
+		const FDHStats& St = FDHStats::Get();
+		const int64 Kills = St.Value(DHStat::Kills);
+		return FText::Format(LOCTEXT("StHeadV", "{0}  ({1})"), FText::AsNumber(St.Value(DHStat::Headshots)), FText::AsPercent(Kills > 0 ? (double)St.Value(DHStat::Headshots) / Kills : 0.0));
+	});
+	StatLine(LOCTEXT("StMelee", "Kills im Nahkampf"), CountOf(DHStat::MeleeKills));
+	StatLine(LOCTEXT("StBlast", "Kills mit Explosionen"), CountOf(DHStat::BlastKills));
+	StatLine(LOCTEXT("StBoss", "Bosse besiegt"), CountOf(DHStat::BossKills));
+	StatLine(LOCTEXT("StNights", "Ueberlebte Naechte"), CountOf(DHStat::Nights));
+	StatLine(LOCTEXT("StBestRun", "Laengster Lauf"), []() { return FText::Format(LOCTEXT("StBestRunV", "{0} Naechte"), FText::AsNumber(FDHStats::Get().Value(DHStat::BestNights))); });
+	StatLine(LOCTEXT("StRecord", "Rekord"), []() { return FText::Format(LOCTEXT("StRecordV", "Nacht {0}  -  {1} Punkte"), FDHUserSettings::Get().BestNight, FText::AsNumber(FDHUserSettings::Get().BestScore)); });
+	StatLine(LOCTEXT("StDeaths", "Tode"), CountOf(DHStat::Deaths));
+	StatLine(LOCTEXT("StLoot", "Kisten durchsucht"), CountOf(DHStat::Looted));
+	StatLine(LOCTEXT("StBuilt", "Gebaute Teile"), CountOf(DHStat::Built));
+	StatLine(LOCTEXT("StCraft", "Hergestellt"), CountOf(DHStat::Crafted));
+	StatLine(LOCTEXT("StTime", "Spielzeit"), []()
+	{
+		const int64 Secs = FDHStats::Get().Value(DHStat::PlaySeconds);
+		return FText::Format(LOCTEXT("StTimeV", "{0} h {1} min"), FText::AsNumber(Secs / 3600), FText::AsNumber((Secs / 60) % 60));
+	});
+	StatsList->AddSlot().AutoHeight().Padding(0, 18, 0, 0)
+	[
+		SNew(STextBlock)
+		.Text_Lambda([]() { return FText::Format(LOCTEXT("HdrAch", "ERFOLGE   {0} / {1}"), FDHStats::Get().NumUnlocked(), FDHStats::NumAchievements()); })
+		.Font(Font(13, true))
+		.ColorAndOpacity(Accent)
+	];
+	for (int32 i = 0; i < FDHStats::NumAchievements(); ++i)
+	{
+		const FDHAchievementDef& Def = FDHStats::GetAchievement(i);
+		StatsList->AddSlot().AutoHeight().Padding(0, 9, 0, 0)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(Def.Name))
+					.Font(Font(14, true))
+					.ColorAndOpacity_Lambda([i, Gold]() -> FSlateColor { return FDHStats::Get().IsUnlocked(i) ? Gold : FLinearColor(0.8f, 0.8f, 0.8f); })
+				]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(STextBlock).Text(FText::FromString(Def.Info)).Font(Font(12)).AutoWrapText(true).ColorAndOpacity(FLinearColor(0.62f, 0.62f, 0.62f))
+				]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(12, 0, 0, 0)
+			[
+				SNew(STextBlock)
+				.Text_Lambda([i]()
+				{
+					const FDHStats& St = FDHStats::Get();
+					const FDHAchievementDef& A = FDHStats::GetAchievement(i);
+					if (St.IsUnlocked(i))
+					{
+						return LOCTEXT("AchDone", "GESCHAFFT");
+					}
+					const int64 Have = FMath::Min(St.Value(A.Stat), A.Goal);
+					return A.Stat == DHStat::PlaySeconds
+						? FText::Format(LOCTEXT("AchHours", "{0} / {1} h"), FText::AsNumber(Have / 3600), FText::AsNumber(A.Goal / 3600))
+						: FText::Format(LOCTEXT("AchCount", "{0} / {1}"), FText::AsNumber(Have), FText::AsNumber(A.Goal));
+				})
+				.Font(Font(13, true))
+				.ColorAndOpacity_Lambda([i, Gold]() -> FSlateColor { return FDHStats::Get().IsUnlocked(i) ? Gold : FLinearColor(0.55f, 0.55f, 0.55f); })
+			]
+		];
+	}
+	TSharedRef<SWidget> StatsBack = MakeButton(LOCTEXT("Back3", "ZURUECK"), FOnClicked::CreateLambda([this]() { Click(); return Back(); }), true);
+	AddFocus(EDHMenuPage::Stats, LastFocusable);
+	TSharedRef<SVerticalBox> StatsBox = SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(SBox).MaxDesiredHeight(RowHeight(560.f, 380.f))
+			[
+				SAssignNew(StatsScroll, SScrollBox)
+				+ SScrollBox::Slot().Padding(0, 0, 14, 0)[StatsList]
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 16, 0, 0)[StatsBack];
+
 	const FText Tagline = LOCTEXT("Tag", "Pluendern bei Tag.  Verbarrikadieren bei Daemmerung.  Ueberleben um Mitternacht.");
 
 	ChildSlot
@@ -626,19 +736,23 @@ void SDHMenu::Construct(const FArguments& InArgs)
 			{
 				if (CurrentPage == EDHMenuPage::GameOver) return FLinearColor(0.12f, 0.f, 0.f, 0.7f);
 				if (CurrentPage == EDHMenuPage::Perks || CurrentPage == EDHMenuPage::Shop) return FLinearColor(0.f, 0.f, 0.f, 0.45f);
-				return CurrentPage == EDHMenuPage::Pause || SettingsReturn == EDHMenuPage::Pause && CurrentPage == EDHMenuPage::Settings ? FLinearColor(0.f, 0.f, 0.f, 0.55f) : FLinearColor(0.f, 0.f, 0.f, 0.35f);
+				const bool bOverPause = CurrentPage == EDHMenuPage::Pause
+					|| (SettingsReturn == EDHMenuPage::Pause && CurrentPage == EDHMenuPage::Settings)
+					|| (StatsReturn == EDHMenuPage::Pause && CurrentPage == EDHMenuPage::Stats);
+				return bOverPause ? FLinearColor(0.f, 0.f, 0.f, 0.55f) : FLinearColor(0.f, 0.f, 0.f, 0.35f);
 			})
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Fill).VAlign(VAlign_Fill)
 		[
 			SAssignNew(Switcher, SWidgetSwitcher)
-			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("Title", "DEAD HOUR"), Tagline, MainButtons)]
+			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("Title", "DEAD HOUR"), Tagline, MainButtons, 540.f)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("Paused", "PAUSE"), FText::GetEmpty(), PauseButtons)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("SettingsT", "EINSTELLUNGEN"), FText::GetEmpty(), SettingsBox, 600.f)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("JoinT", "BEITRETEN"), LOCTEXT("JoinSub", "Spiel im LAN / per IP beitreten (Port 7777)"), JoinBox)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[MakePanel(LOCTEXT("PerksT", "LEVEL UP"), LOCTEXT("PerksSub", "Waehle einen Perk. Er bleibt fuer den Rest des Spiels."), PerkBox, 560.f)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[MakePanel(LOCTEXT("ShopT", "HAENDLER"), LOCTEXT("ShopSub", "Geld gibt es fuer Kills, Kopfschuesse, Versorgungskisten und jede ueberlebte Nacht."), ShopBox, 620.f)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[MakePanel(LOCTEXT("OverT", "DU BIST TOT"), LOCTEXT("OverSub", "Die Horde hat dich erwischt."), OverBox, 520.f)]
+			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("StatsT", "STATISTIK"), LOCTEXT("StatsSub", "Alle Spiele auf diesem Geraet, solo und online."), StatsBox, 560.f)]
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(24.f)
 		[
@@ -756,6 +870,14 @@ void SDHMenu::ScrollSettings(float Offset)
 	if (SettingsScroll.IsValid())
 	{
 		SettingsScroll->SetScrollOffset(Offset);
+	}
+}
+
+void SDHMenu::ScrollStats(float Offset)
+{
+	if (StatsScroll.IsValid())
+	{
+		StatsScroll->SetScrollOffset(Offset);
 	}
 }
 
@@ -913,6 +1035,11 @@ FNavigationReply SDHMenu::OnNavigation(const FGeometry& MyGeometry, const FNavig
 		}
 		return SCompoundWidget::OnNavigation(MyGeometry, InNavigationEvent);
 	}
+	if (CurrentPage == EDHMenuPage::Stats && StatsScroll.IsValid() && (Dir == EUINavigation::Up || Dir == EUINavigation::Down))
+	{
+		StatsScroll->SetScrollOffset(FMath::Max(0.f, StatsScroll->GetScrollOffset() + (Dir == EUINavigation::Down ? 90.f : -90.f)));
+		return FNavigationReply::Stop();
+	}
 	if (Dir == EUINavigation::Left || Dir == EUINavigation::Right)
 	{
 		if (const TFunction<void(int32)>* Step = ChoiceSteps.Find(Focused.Get()))
@@ -940,6 +1067,10 @@ FReply SDHMenu::Back()
 	else if (CurrentPage == EDHMenuPage::Join)
 	{
 		ShowPage(EDHMenuPage::Main);
+	}
+	else if (CurrentPage == EDHMenuPage::Stats)
+	{
+		ShowPage(StatsReturn);
 	}
 	else if ((CurrentPage == EDHMenuPage::Pause || CurrentPage == EDHMenuPage::Perks || CurrentPage == EDHMenuPage::Shop) && Owner.IsValid())
 	{

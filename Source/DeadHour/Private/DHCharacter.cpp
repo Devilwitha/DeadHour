@@ -1,4 +1,5 @@
 #include "DHCharacter.h"
+#include "DHStats.h"
 #include "DHInputDevice.h"
 
 #include "DHSurvivalComponent.h"
@@ -2470,6 +2471,7 @@ void ADHCharacter::ServerCraft_Implementation(int32 Recipe)
 	Inventory->Add(R.Out, R.OutCount);
 	MulticastCraftFX();
 	if (PC) PC->ClientNotify(FString::Printf(TEXT("Crafted %s"), R.Name), FLinearColor(0.7f, 1.f, 0.7f));
+	if (PC) PC->ClientStat(DHStat::Crafted, 1);
 }
 
 void ADHCharacter::MulticastDeployFX_Implementation(FVector_NetQuantize Location)
@@ -3403,6 +3405,10 @@ void ADHCharacter::ServerBuild_Implementation(EDHBuildPiece Piece, FVector_NetQu
 		if (ADHWorkbench* Bench = ADHWorkbench::Spawn(GetWorld(), FTransform(Rot, Location - FVector(0.f, 0.f, Def.Size.Z * 0.5f))))
 		{
 			Bench->bPlayerBuilt = true;
+			if (ADHPlayerController* StatPC = Cast<ADHPlayerController>(GetController()))
+			{
+				StatPC->ClientStat(DHStat::Built, 1);
+			}
 		}
 		return;
 	}
@@ -3414,6 +3420,10 @@ void ADHCharacter::ServerBuild_Implementation(EDHBuildPiece Piece, FVector_NetQu
 		Piece_->Piece = Piece;
 		Piece_->HealthScale = GetPerk(EDHPerk::Engineer) > 0 ? 1.6f : 1.f;
 		Piece_->FinishSpawning(Xform);
+		if (ADHPlayerController* StatPC = Cast<ADHPlayerController>(GetController()))
+		{
+			StatPC->ClientStat(DHStat::Built, 1);
+		}
 	}
 }
 

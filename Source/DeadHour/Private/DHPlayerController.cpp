@@ -1,4 +1,5 @@
 #include "DHPlayerController.h"
+#include "DHStats.h"
 #include "DHInputDevice.h"
 
 #include "DHCharacter.h"
@@ -472,6 +473,27 @@ void ADHPlayerController::PlayerTick(float DeltaTime)
 			LastViewport = Size;
 		}
 	}
+	// lifetime play time: alive, in the game, no menu over it
+	if (IsLocalController())
+	{
+		const ADHCharacter* Me = Cast<ADHCharacter>(GetPawn());
+		if (Me && !Me->bDead && !Menu.IsValid())
+		{
+			PlayTimeAccum += DeltaTime;
+			if (PlayTimeAccum >= 1.f)
+			{
+				const int32 Whole = FMath::FloorToInt32(PlayTimeAccum);
+				PlayTimeAccum -= Whole;
+				RecordStat(DHStat::PlaySeconds, Whole);
+			}
+		}
+		const float Real = GetWorld()->GetRealTimeSeconds();
+		if (Real - LastStatsSave > 30.f)
+		{
+			LastStatsSave = Real;
+			FDHStats::Get().SaveIfDirty();
+		}
+	}
 	if (!Menu.IsValid())
 	{
 		return;
@@ -573,9 +595,48 @@ void ADHPlayerController::ClientGameOver_Implementation()
 	S.BestNight = FMath::Max(S.BestNight, GS ? GS->DayNumber : 1);
 	S.BestScore = FMath::Max(S.BestScore, PS ? PS->TotalScore : 0);
 	S.Save();
+	FDHStats::Get().SaveIfDirty();
 	// let the death sink in, then the stats
 	FTimerHandle Handle;
 	GetWorldTimerManager().SetTimer(Handle, [this]() { OpenMenu(EDHMenuPage::GameOver); }, 2.5f, false);
+}
+
+void ADHPlayerController::ClientStat_Implementation(uint8 Stat, int32 Amount)
+{
+	RecordStat(Stat, Amount);
+}
+
+void ADHPlayerController::ClientKill_Implementation(uint8 Flags)
+{
+	RecordStat(DHStat::Kills, 1);
+	if (Flags & DHStat::Head)  RecordStat(DHStat::Headshots, 1);
+	if (Flags & DHStat::Melee) RecordStat(DHStat::MeleeKills, 1);
+	if (Flags & DHStat::Blast) RecordStat(DHStat::BlastKills, 1);
+	if (Flags & DHStat::Boss)  RecordStat(DHStat::BossKills, 1);
+}
+
+void ADHPlayerController::RecordStat(uint8 Stat, int64 Amount)
+{
+	if (!IsLocalController() || !FDHStats::IsRecording() || Stat >= DHStat::Count)
+	{
+		return;
+	}
+	for (const int32 Index : FDHStats::Get().Add((DHStat::Type)Stat, Amount))
+	{
+		const FDHAchievementDef& Def = FDHStats::GetAchievement(Index);
+		UE_LOG(LogTemp, Log, TEXT("Achievement %d: %s"), Index, Def.NameEn);
+		// a banner unless another one (night, level, boss) is still up
+		if (GetWorld()->GetTimeSeconds() - BannerTime > 4.f)
+		{
+			ShowBanner(TEXT("ACHIEVEMENT UNLOCKED"), Def.NameEn, FLinearColor(1.f, 0.8f, 0.25f));
+		}
+		PushMessage(FString::Printf(TEXT("Achievement unlocked: %s"), Def.NameEn), FLinearColor(1.f, 0.8f, 0.25f));
+		if (USoundBase* Sound = DHAssets::Load(UDHAssetSettings::Get()->LevelUpSound))
+		{
+			UGameplayStatics::PlaySound2D(this, Sound, 0.8f, 1.2f);
+		}
+		FDHStats::Get().Save();
+	}
 }
 
 void ADHPlayerController::ServerChoosePerk_Implementation(int32 Index)
@@ -1976,6 +2037,15 @@ void ADHPlayerController::RunClientTest()
 	{
 		OpenMenu(EDHMenuPage::Perks);
 	}
+	if (Spec.Contains(TEXT("statspage")))
+	{
+		OpenMenu(EDHMenuPage::Stats);
+		int32 Scroll = 0;
+		if (Menu.IsValid() && FParse::Value(*Spec, TEXT("scroll"), Scroll))
+		{
+			Menu->ScrollStats((float)Scroll);
+		}
+	}
 	if (Spec.Contains(TEXT("gameover")))
 	{
 		OpenMenu(EDHMenuPage::GameOver);
@@ -2166,6 +2236,7 @@ bool ADHPlayerController::IsMainMenuOpen() const
 
 void ADHPlayerController::OnAppDeactivate()
 {
+	FDHStats::Get().SaveIfDirty();
 	// back in the game the pause menu waits instead of the horde
 	const ADHCharacter* Char = Cast<ADHCharacter>(GetPawn());
 	if (GetNetMode() == NM_Standalone && !Menu.IsValid() && Char && !Char->bDead)
@@ -2177,6 +2248,10 @@ void ADHPlayerController::OnAppDeactivate()
 void ADHPlayerController::EndPlay(const EEndPlayReason::Type Reason)
 {
 	FCoreDelegates::ApplicationWillDeactivateDelegate.Remove(DeactivateHandle);
+	if (IsLocalController())
+	{
+		FDHStats::Get().SaveIfDirty();
+	}
 	if (Menu.IsValid() && GEngine && GEngine->GameViewport && MenuContainer.IsValid())
 	{
 		GEngine->GameViewport->RemoveViewportWidgetContent(MenuContainer.ToSharedRef());

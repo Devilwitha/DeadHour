@@ -1,4 +1,5 @@
 #include "DHLootContainer.h"
+#include "DHStats.h"
 
 #include "DHCharacter.h"
 #include "DHInventoryComponent.h"
@@ -410,6 +411,10 @@ void ADHLootContainer::LootBy(ADHCharacter* Looter)
 	if (ADHPlayerState* LooterPS = Looter->GetPlayerState<ADHPlayerState>())
 	{
 		LooterPS->ProgressContract(EDHContractKind::LootContainers);
+	}
+	if (ADHPlayerController* StatPC = Cast<ADHPlayerController>(Looter->GetController()))
+	{
+		StatPC->ClientStat(DHStat::Looted, 1);
 	}
 
 	if (ADHPlayerController* PC = Cast<ADHPlayerController>(Looter->GetController()))

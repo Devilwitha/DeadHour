@@ -86,7 +86,7 @@ struct DEADHOUR_API FDHUserSettings
 };
 
 /** Order = order of the pages in the widget switcher. */
-enum class EDHMenuPage : uint8 { Main, Pause, Settings, Join, Perks, Shop, GameOver };
+enum class EDHMenuPage : uint8 { Main, Pause, Settings, Join, Perks, Shop, GameOver, Stats };
 
 /** Code-only menu (no UMG assets): main, pause, settings, join-by-IP, perk pick, trader and game over. */
 class DEADHOUR_API SDHMenu : public SCompoundWidget
@@ -101,9 +101,15 @@ public:
 	void ShowPage(EDHMenuPage Page);
 	EDHMenuPage GetPage() const { return CurrentPage; }
 	/** Main menu, or a page opened from it (join, settings): the game has not started yet. */
-	bool IsOverMainMenu() const { return CurrentPage == EDHMenuPage::Main || CurrentPage == EDHMenuPage::Join || (CurrentPage == EDHMenuPage::Settings && SettingsReturn == EDHMenuPage::Main); }
-	/** Scrolls the settings list (tests). */
+	bool IsOverMainMenu() const
+	{
+		return CurrentPage == EDHMenuPage::Main || CurrentPage == EDHMenuPage::Join
+			|| (CurrentPage == EDHMenuPage::Settings && SettingsReturn == EDHMenuPage::Main)
+			|| (CurrentPage == EDHMenuPage::Stats && StatsReturn == EDHMenuPage::Main);
+	}
+	/** Scrolls the settings / stats list (tests). */
 	void ScrollSettings(float Offset);
+	void ScrollStats(float Offset);
 	/** Puts gamepad / keyboard focus on the page's first control (next frame, once the page is laid out). */
 	void FocusDefault();
 
@@ -138,7 +144,7 @@ private:
 	void AddPreferredFocus(EDHMenuPage Page, const TWeakPtr<SWidget>& Widget, TFunction<bool()> Prefer);
 	TMap<const SWidget*, TFunction<bool()>> FocusPreferred;
 	EActiveTimerReturnType OnFocusTimer(double InCurrentTime, float InDeltaTime);
-	TArray<TWeakPtr<SWidget>> PageFocus[7];
+	TArray<TWeakPtr<SWidget>> PageFocus[8];
 	/** The control the last Make* call built (to register it with AddFocus). */
 	TWeakPtr<SWidget> LastFocusable;
 	/** "< value >" rows: the focusable value button -> step left / right with the d-pad or stick. */
@@ -149,9 +155,12 @@ private:
 	TSharedPtr<SWidgetSwitcher> Switcher;
 	TSharedPtr<SEditableTextBox> AddressBox;
 	TSharedPtr<class SScrollBox> SettingsScroll;
+	TSharedPtr<class SScrollBox> StatsScroll;
 	EDHMenuPage CurrentPage = EDHMenuPage::Main;
 	/** Page settings returns to. */
 	EDHMenuPage SettingsReturn = EDHMenuPage::Main;
+	/** Page the stats page returns to. */
+	EDHMenuPage StatsReturn = EDHMenuPage::Main;
 	/** Main menu: a saved solo run can be continued (and "new game" asks twice before it is replaced). */
 	bool bHasRun = false;
 	bool bConfirmNew = false;

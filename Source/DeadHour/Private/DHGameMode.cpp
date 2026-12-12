@@ -1,4 +1,5 @@
 #include "DHGameMode.h"
+#include "DHStats.h"
 
 #include "DHCharacter.h"
 #include "DHCityGenerator.h"
@@ -529,6 +530,13 @@ void ADHGameMode::EnterPhase(EDHPhase NewPhase)
 				if (DHPS && Pawn && !Pawn->bDead)
 				{
 					DHPS->NightsSurvived++;
+					if (ADHPlayerController* NightPC = Cast<ADHPlayerController>(DHPS->GetPlayerController()))
+					{
+						NightPC->ClientStat(DHStat::Nights, 1);
+						NightPC->ClientStat(DHStat::BestNights, DHPS->NightsSurvived);
+						if (GS->Difficulty >= EDHDifficulty::Hard)      NightPC->ClientStat(DHStat::HardNights, 1);
+						if (GS->Difficulty == EDHDifficulty::Nightmare) NightPC->ClientStat(DHStat::NightmareNights, 1);
+					}
 					DHPS->AddCash(Cash);
 					DHPS->AddXP(XP);
 					DHPS->bSecondWindUsed = false;
@@ -607,6 +615,10 @@ void ADHGameMode::OnPlayerKilled(AController* Victim, AController* Killer, ADHCh
 		if (ADHPlayerState* PS = Victim->GetPlayerState<ADHPlayerState>())
 		{
 			PS->Deaths++;
+		}
+		if (ADHPlayerController* VictimPC = Cast<ADHPlayerController>(Victim))
+		{
+			VictimPC->ClientStat(DHStat::Deaths, 1);
 		}
 	}
 
@@ -697,6 +709,8 @@ void ADHGameMode::OnZombieKilled(AController* Killer, EDHZombieType Type, bool b
 	if (ADHPlayerController* PC = Cast<ADHPlayerController>(Killer))
 	{
 		PC->ClientReward(Paid, XP, bHeadshot);
+		const bool bBoss = Type == EDHZombieType::Boss || Type == EDHZombieType::Matriarch;
+		PC->ClientKill((bHeadshot ? DHStat::Head : 0) | (bMelee ? DHStat::Melee : 0) | (bBlast ? DHStat::Blast : 0) | (bBoss ? DHStat::Boss : 0));
 	}
 }
 

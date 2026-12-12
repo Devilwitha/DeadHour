@@ -5,7 +5,7 @@
 Ein Unreal Engine 5 Survival-Shooter in C++:
 - **Gunplay wie CoD**: schnelles ADS, Hipfire-Bloom, Rückstoß mit teilweiser Erholung, Sprint-Out-Delay, Slide, Hitmarker (weiß / gelb = Kopf / rot = Kill), Headshot-Multiplikator, kurze Time-to-Kill.
 - **Zielen über Kimme und Korn**: First-Person-Arme mit Animationen für Sprint, Schuss, Nachladen und Ziehen. Aus der Hüfte liegt die Waffe waagerecht rechts unten wie in den meisten Shootern. Beim ADS liegt die Visierlinie der Waffe (oder der Optik) genau auf der Bildmitte. Red Dot und Prism zeigen ihren Leuchtpunkt, das Sniper-Scope ein Zielfernrohr mit Atem anhalten. Dazu Mündungsfeuer, Hülsenauswurf mit Klirren, Einschläge mit Einschusslöchern, Blutspritzer an Wänden und Blutlachen unter den Toten.
-- **Menüs**: Ladebildschirm mit Tipps, während die Stadt entsteht. Hauptmenü mit Musik (Weiterspielen, Solo / Neues Spiel, Server hosten, Server beitreten, Einstellungen) und Pausemenü. In den Einstellungen findest du Steuerung, Ton (Lautstärke und Musik), Grafik (Qualitätsstufe, 3D-Auflösung, Sichtweite, Schatten, Effekte, Bildrate) und die HUD-Größe.
+- **Menüs**: Ladebildschirm mit Tipps, während die Stadt entsteht. Hauptmenü mit Musik (Weiterspielen, Solo / Neues Spiel, Schwierigkeit, Hosten, Beitreten, Einstellungen, Statistik) und Pausemenü. In den Einstellungen findest du Steuerung, Ton (Lautstärke und Musik), Grafik (Qualitätsstufe, 3D-Auflösung, Sichtweite, Schatten, Effekte, Bildrate) und die HUD-Größe.
 - **Android**: Touch-Steuerung wie in Handy-Shootern. Links ein Lauf-Stick, rechts wischst du zum Umsehen. Dazu kommen Feuer-Cluster, Item-Leiste, Auto-Sprint und Zielhilfe.
 - **Survival wie DayZ**: Hunger, Durst, Ausdauer, Blutung, Infektion, Inventar, durchsuchbare Container. Beim Tod lässt du alles in einem Rucksack fallen.
 - **Jedes Gebäude ist begehbar**: Hochhäuser, Krankenhaus, Polizeiwache, Supermarkt, Waffenladen, Lagerhallen, Baracken und Schuppen sind aus den Bauteilen des Survival Game Kit V2 zusammengesetzt, mit Türen, Fenstern, Zimmern, Möbeln und einem Treppenhaus bis aufs Dach.
@@ -198,6 +198,12 @@ Jeden Morgen bekommst du drei Aufträge, sie stehen links unter deinen Kills. Zu
 
 Beim ersten Spielen erklären kurze Tipps das Wichtigste, jeder genau einmal und höchstens einer alle 25 Sekunden: Looten, Hunger und Durst, Bluten, Bauen, Dämmerung und Horde, Händler, Perks, Munitionsmangel und die Taschenlampe in der Nacht. Sie erscheinen, wenn es passt (der Blutungs-Tipp beim ersten Bluten, der Händler-Tipp in seiner Nähe), und nennen die Tasten des Geräts, mit dem du gerade spielst. Am PC stehen sie unter der Minimap, auf dem Handy links unter den Aufträgen. In den Einstellungen unter *Anzeige* schaltest du sie mit *Tipps anzeigen* ab. Schaltest du sie wieder ein, kommen alle noch einmal.
 
+## Statistik und Erfolge
+
+*Statistik* im Hauptmenü (und *Statistik & Erfolge* im Pausemenü) zählt über alle Spiele auf dem Gerät, solo und online: getötete Infizierte, Kopfschüsse (mit Quote), Kills im Nahkampf und mit Explosionen, besiegte Bosse, überlebte Nächte, den längsten Lauf, den Rekord, Tode, durchsuchte Kisten, gebaute Teile, Hergestelltes und die Spielzeit (nur lebend und ohne offenes Menü). Darunter stehen 18 Erfolge mit Fortschritt, etwa *Erstes Blut* (erster Kill), *Kopfjäger* (250 Kopfschüsse), *Riesentöter* (ein Boss), *Eine Woche* (7 Nächte in einem Spiel), *Albtraum* (eine Nacht auf Albtraum), *Baumeister* (100 Teile) und *Ausdauer* (5 Stunden). Wird einer im Spiel geschafft, erscheint ein Banner mit Ton. Steht gerade ein anderes Banner (Nacht, Level, Boss), kommt nur die Meldung. Am Gamepad scrollt das Steuerkreuz die Liste.
+
+Gezählt wird auf dem Gerät des Spielers. Der Server meldet Kills, Nächte, Tode, Plündern, Bauen und Craften per RPC. Die Zahlen stehen in `GameUserSettings.ini` unter `[DeadHour.Stats]`. Sie werden alle 30 Sekunden geschrieben, außerdem beim Game Over, beim Verlassen und wenn die App in den Hintergrund geht. Testläufe (`-DHTest`/`-DHSeq`) zählen nur mit `-DHStatsTest`. Der längste Lauf übernimmt beim ersten Start den alten Rekord.
+
 ## Zombies
 
 | Art | Ab Nacht | Verhalten |
@@ -361,6 +367,7 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 | `knife`, `axe`, `sledge`, `pickaxe`, `melee` | Diese Nahkampfwaffe ins Inventar und ausgerüstet / alle vier |
 | `swing51`, `meleehold3` (beliebige Zahl) | Schlägt 5,1 s nach Beginn des Schritts zu / hält den Schlag 0,3 s nach Beginn an (zum Ausrichten des Griffs) |
 | `settings`, `scroll400` | Öffnet die Einstellungen, auf Wunsch um 400 Einheiten nach unten gescrollt |
+| `statspage` | Öffnet die Statistik-Seite, mit `,scroll400` um 400 Einheiten gescrollt (der Scroll-Wert braucht ein Komma davor) |
 | `res2448x1848` (beliebige Größe) | Stellt das Fenster auf diese Größe, z. B. Innendisplay (2448x1848), Außendisplay (1972x1248) oder Split-Screen (1224x1848). `-ResX`/`-ResY` beim Start werden im Offscreen-Modus auf 888x500 begrenzt |
 | `touchsim` | Simuliert Finger über den normalen Touch-Weg: wischt nach rechts, hält dann eine Sekunde FIRE und meldet Drehung und Schüsse |
 | `tapsim` | Schiebt den Lauf-Stick nach vorne (Auto-Sprint) und tippt dann FIRE, zweimal CROUCH, knapp neben JUMP und zuletzt auf den rechten Teil von **II**, jeweils Drücken und Loslassen im selben Frame. Loggt Magazin, Sprint, Ducken, Sprung und ob das Pausemenü aufgeht (`DHTest tapsim`), dann schließt es das Menü wieder |
@@ -617,7 +624,8 @@ Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committ
 | `DHAssetSettings` | Projekteinstellung „Dead Hour Assets“ für eigene Modelle, Animationen und Sounds |
 | `DHFPAnimInstance` | Anim-Instanz der First-Person-Arme: mischt Idle, Laufen, Sprint, ADS, Schuss, Nachladen und Ziehen ohne Anim-Blueprint |
 | `DHPlayerController` | Eingaben, Haupt- und Pausemenü, Host / Join, Test-Befehle (`DHBench`, `DHTest`) |
-| `DHMenu` | Slate-Menüs (Haupt, Pause, Einstellungen, Beitreten, Perks, Händler, Game Over), gespeicherte Einstellungen inklusive Grafik und Touch, Rekord |
+| `DHMenu` | Slate-Menüs (Haupt, Pause, Einstellungen, Beitreten, Perks, Händler, Game Over, Statistik), gespeicherte Einstellungen inklusive Grafik und Touch, Rekord |
+| `DHStats` | Statistik über alle Spiele und die 18 Erfolge (Ziele, Fortschritt, Speichern) |
 
 Die Werte für Waffen, Perks, Zombies und den Händler änderst du in `Source/DeadHour/Private/DHTypes.cpp` (`GWeapons`, `GPerks`, `GZombies`, `GShop`).
 

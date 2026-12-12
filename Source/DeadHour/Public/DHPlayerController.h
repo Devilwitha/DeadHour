@@ -49,6 +49,12 @@ public:
 	UFUNCTION(Client, Reliable) void ClientContractDone(const FString& Text, int32 Cash, int32 XP);
 	/** Solo run is over: stats screen, best run saved. */
 	UFUNCTION(Client, Reliable) void ClientGameOver();
+	/** Lifetime stats (DHStat::Type) on the player's own device. */
+	UFUNCTION(Client, Reliable) void ClientStat(uint8 Stat, int32 Amount);
+	/** A kill for the lifetime stats (DHStat::KillFlag bits). */
+	UFUNCTION(Client, Reliable) void ClientKill(uint8 Flags);
+	/** Local: counts a lifetime stat and announces achievements it completes. */
+	void RecordStat(uint8 Stat, int64 Amount);
 	UFUNCTION(Server, Reliable) void ServerChoosePerk(int32 Index);
 	UFUNCTION(Server, Reliable) void ServerBuy(int32 Index);
 	UFUNCTION(Server, Reliable) void ServerSetReady(bool bReady);
@@ -157,6 +163,9 @@ protected:
 	FIntPoint TouchStickViewport = FIntPoint::ZeroValue;
 	/** Phones: the viewport last frame, to notice a foldable opening or closing (see PlayerTick). */
 	FIntPoint LastViewport = FIntPoint::ZeroValue;
+	/** Play time not yet added to the lifetime stats, and when they were last written. */
+	float PlayTimeAccum = 0.f;
+	float LastStatsSave = 0.f;
 	float TouchStickScale = 0.f;
 	float TouchStickOpacity = 0.f;
 	int32 CheatRetries = 0;
