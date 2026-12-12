@@ -203,9 +203,9 @@ protected:
 	TMap<int32, uint64> TouchDownFrames;
 	/** Buttons let go in the frame they were pressed: released next frame, so the press reaches the game (jump, trigger). */
 	TArray<FName> DeferredReleases;
-	/** Finger that turns the camera: a swipe on the right side, or the finger on FIRE. */
-	int32 LookFinger = -1;
-	FVector2D LookLast = FVector2D::ZeroVector;
+	/** Fingers that turn the camera and where each was last: swipes on the right side and the fingers on FIRE and ADS.
+	 *  Any number at once, so you can keep firing with one finger and aim with another (or drag FIRE itself). */
+	TMap<int32, FVector2D> LookFingers;
 	float AutoSprintHold = 0.f;
 	/** Auto sprint may start: cleared when something else ends a sprint with the stick still forward, set again when the stick eases off. */
 	bool bAutoSprintArmed = true;

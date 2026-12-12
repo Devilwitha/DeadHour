@@ -1382,6 +1382,19 @@ void ADHHUD::DrawMessages(ADHPlayerController* PC, float W, float H, float S)
 	}
 }
 
+bool ADHHUD::FindTouchButton(FName Action, FVector2D& OutCenter) const
+{
+	for (const FDHTouchButton& B : TouchButtons)
+	{
+		if (B.Action == Action)
+		{
+			OutCenter = B.Center;
+			return true;
+		}
+	}
+	return false;
+}
+
 void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S0)
 {
 	TouchButtons.Reset();

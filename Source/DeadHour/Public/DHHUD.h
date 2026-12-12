@@ -39,6 +39,8 @@ public:
 
 	/** Returns the action name of the touch button under ScreenPos, or NAME_None. */
 	FName HitTestTouchButton(const FVector2D& ScreenPos) const;
+	/** Where a touch button is on screen (tests). */
+	bool FindTouchButton(FName Action, FVector2D& OutCenter) const;
 	/** Touch screens: pixels kept free at the right edge this frame (Android's back-gesture strip, the camera cutout
 	 *  when the phone is turned round). Everything the thumb taps on the right sits further in by this much. */
 	float GetTouchRightInset() const { return TouchRight; }

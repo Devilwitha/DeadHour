@@ -136,21 +136,20 @@ void ADHPlayerController::OnTouchPressed(ETouchIndex::Type FingerIndex, FVector 
 		ActiveTouches.Add((int32)FingerIndex, Action);
 		TouchDownFrames.Add((int32)FingerIndex, GFrameCounter);
 		DispatchTouchAction(Action, true);
-		// the finger on FIRE also turns the camera, like in mobile shooters
-		if (Action == TEXT("Fire") && LookFinger < 0)
+		// the finger on FIRE (or ADS) also turns the camera, like in mobile shooters, even while another one swipes
+		if (Action == TEXT("Fire") || Action == TEXT("Aim"))
 		{
-			LookFinger = (int32)FingerIndex;
-			LookLast = Pos;
+			LookFingers.Add((int32)FingerIndex, Pos);
 		}
 		return;
 	}
-	// a swipe anywhere on the right side of the screen turns the camera (the move stick takes touches bottom left)
+	// a swipe anywhere on the right side of the screen turns the camera (the move stick takes touches bottom left),
+	// also while FIRE is held
 	int32 ViewX = 0, ViewY = 0;
 	GetViewportSize(ViewX, ViewY);
-	if (LookFinger < 0 && Pos.X > ViewX * 0.3f)
+	if (Pos.X > ViewX * 0.3f)
 	{
-		LookFinger = (int32)FingerIndex;
-		LookLast = Pos;
+		LookFingers.Add((int32)FingerIndex, Pos);
 	}
 }
 
@@ -164,13 +163,14 @@ void ADHPlayerController::OnTouchMoved(ETouchIndex::Type FingerIndex, FVector Lo
 		}
 		return;
 	}
-	if ((int32)FingerIndex != LookFinger)
+	FVector2D* Last = LookFingers.Find((int32)FingerIndex);
+	if (!Last)
 	{
 		return;
 	}
 	const FVector2D Pos(Location.X, Location.Y);
-	const FVector2D Delta = Pos - LookLast;
-	LookLast = Pos;
+	const FVector2D Delta = Pos - *Last;
+	*Last = Pos;
 	if (ADHCharacter* Char = Cast<ADHCharacter>(GetPawn()))
 	{
 		int32 ViewX = 0, ViewY = 0;
@@ -189,10 +189,7 @@ void ADHPlayerController::OnTouchReleased(ETouchIndex::Type FingerIndex, FVector
 		}
 		return;
 	}
-	if ((int32)FingerIndex == LookFinger)
-	{
-		LookFinger = -1;
-	}
+	LookFingers.Remove((int32)FingerIndex);
 	FName Action;
 	if (ActiveTouches.RemoveAndCopyValue((int32)FingerIndex, Action))
 	{
@@ -231,7 +228,7 @@ void ADHPlayerController::ReleaseTouches()
 	ActiveTouches.GenerateValueArray(Held);
 	ActiveTouches.Reset();
 	TouchDownFrames.Reset();
-	LookFinger = -1;
+	LookFingers.Reset();
 	for (const FName& Action : Held)
 	{
 		DispatchTouchAction(Action, false);
@@ -1813,6 +1810,48 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 	if (Parts.Contains(TEXT("pausemenu")))
 	{
 		OpenMenu(EDHMenuPage::Pause);
+	}
+	// "firelook" (with -touch): one finger holds FIRE and drags it, another swipes across the screen, for a second;
+	// the log says how far the view turned and how many shots went off
+	if (Parts.Contains(TEXT("firelook")))
+	{
+		ADHHUD* TestHUD = Cast<ADHHUD>(GetHUD());
+		FVector2D FireAt;
+		int32 VX = 0, VY = 0;
+		GetViewportSize(VX, VY);
+		if (TestHUD && TestHUD->FindTouchButton(TEXT("Fire"), FireAt))
+		{
+			const FVector2D SwipeAt(VX * 0.55f, VY * 0.35f);
+			const float Yaw0 = GetControlRotation().Yaw;
+			TSharedRef<int32> LastMag = MakeShared<int32>(Char->CurrentMag());
+			TSharedRef<int32> Shots = MakeShared<int32>(0);
+			OnTouchPressed(ETouchIndex::Touch1, FVector(FireAt, 0.f));
+			OnTouchPressed(ETouchIndex::Touch2, FVector(SwipeAt, 0.f));
+			TSharedRef<int32> Step = MakeShared<int32>(0);
+			TSharedRef<FTimerHandle> Handle = MakeShared<FTimerHandle>();
+			TWeakObjectPtr<ADHCharacter> WeakChar = Char;
+			GetWorldTimerManager().SetTimer(*Handle, FTimerDelegate::CreateWeakLambda(this, [this, Step, Handle, FireAt, SwipeAt, Yaw0, LastMag, Shots, WeakChar]()
+			{
+				++*Step;
+				const int32 Mag = WeakChar.IsValid() ? WeakChar->CurrentMag() : 0;
+				*Shots += FMath::Max(0, *LastMag - Mag);
+				*LastMag = Mag;
+				OnTouchMoved(ETouchIndex::Touch2, FVector(SwipeAt + FVector2D(8.f * *Step, 0.f), 0.f));
+				OnTouchMoved(ETouchIndex::Touch1, FVector(FireAt + FVector2D(4.f * *Step, 0.f), 0.f));
+				if (*Step >= 20)
+				{
+					GetWorldTimerManager().ClearTimer(*Handle);
+					UE_LOG(LogTemp, Log, TEXT("DHTest firelook: view turned %.1f deg while firing (%d shots), %d look fingers"),
+						FRotator::NormalizeAxis(GetControlRotation().Yaw - Yaw0), *Shots, LookFingers.Num());
+					OnTouchReleased(ETouchIndex::Touch1, FVector(FireAt, 0.f));
+					OnTouchReleased(ETouchIndex::Touch2, FVector(SwipeAt, 0.f));
+				}
+			}), 0.05f, true);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("DHTest firelook: no FIRE button (run with -touch)"));
+		}
 	}
 	if (Parts.Contains(TEXT("savenow")))
 	{
