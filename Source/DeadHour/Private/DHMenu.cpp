@@ -492,7 +492,7 @@ void SDHMenu::Construct(const FArguments& InArgs)
 	if (FDHUserSettings::IsTouchDevice())
 	{
 		Row(MakeHeader(LOCTEXT("HdrTouch", "TOUCH")), 16.f);
-		Row(MakeCheck(LOCTEXT("AutoFire", "Auto-Feuer: schiesst, solange das Fadenkreuz auf einem Infizierten liegt"),
+		Row(MakeCheck(LOCTEXT("AutoFire", "Auto-Feuer auf Infizierte im Fadenkreuz"),
 			[]() { return FDHUserSettings::Get().bAutoFire; },
 			[](bool b) { FDHUserSettings::Get().bAutoFire = b; }));
 		Row(MakeSlider(LOCTEXT("TouchSens", "Touch-Empfindlichkeit"),
