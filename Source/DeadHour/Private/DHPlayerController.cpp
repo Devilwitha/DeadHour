@@ -2144,12 +2144,14 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 	Char->Inventory->Add(EDHItem::AmmoSMG, 120);
 	Char->Inventory->Add(EDHItem::Ammo40mm, 6);
 	Char->ReceiveWeapon(Weapon);
+	// "mag0": the test weapon comes with an empty magazine (the reserve stays)
+	const bool bEmptyMag = Parts.Contains(TEXT("mag0"));
 	for (int32 i = 0; i < 2; ++i)
 	{
 		if (Char->Slots[i] == Weapon)
 		{
 			Char->Mods[i] = Mods;
-			Char->MagAmmo[i] = DHData::ApplyMods(DHData::GetWeapon(Weapon), Mods).MagSize;
+			Char->MagAmmo[i] = bEmptyMag ? 0 : DHData::ApplyMods(DHData::GetWeapon(Weapon), Mods).MagSize;
 			Char->ActiveSlot = i;
 		}
 	}

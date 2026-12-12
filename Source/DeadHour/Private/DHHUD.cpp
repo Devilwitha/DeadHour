@@ -895,7 +895,8 @@ void ADHHUD::DrawCrosshair(ADHCharacter* C, float W, float H, float S)
 	const float Spread = C->CurrentSpread();
 	const float Gap = (8.f + Spread * 9.f) * S * (1.f - Ads);
 	const float Len = 12.f * S;
-	const FLinearColor Col(1.f, 1.f, 1.f, 0.9f * (1.f - Ads));
+	// red while auto-fire has an infected in its sights, so the player sees why the gun goes off
+	const FLinearColor Col = C->IsAutoFireOnTarget() ? FLinearColor(1.f, 0.22f, 0.15f, 0.95f * (1.f - Ads)) : FLinearColor(1.f, 1.f, 1.f, 0.9f * (1.f - Ads));
 	const float CX = W * 0.5f, CY = H * 0.5f;
 	DrawLine(CX - Gap - Len, CY, CX - Gap, CY, Col, 2.f);
 	DrawLine(CX + Gap, CY, CX + Gap + Len, CY, Col, 2.f);

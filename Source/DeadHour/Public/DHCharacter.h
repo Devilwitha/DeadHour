@@ -114,6 +114,8 @@ public:
 	bool bTouchAimAssist = false;
 	/** Touch auto-fire (setting): the trigger pulls itself while the crosshair is on a living infected. */
 	bool bTouchAutoFire = false;
+	/** Auto-fire is on and the crosshair rests on an infected (the HUD tints the crosshair). */
+	bool IsAutoFireOnTarget() const { return bTouchAutoFire && bAutoOnTarget; }
 	/** Gamepad players get the same aim assist while they use the gamepad. */
 	bool bGamepadAimAssist = false;
 	/** Right stick speed multiplier (settings). */
