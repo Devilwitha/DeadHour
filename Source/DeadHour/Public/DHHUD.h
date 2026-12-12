@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "InputCoreTypes.h"
 #include "DHTypes.h"
 #include "DHHUD.generated.h"
 
@@ -23,6 +24,8 @@ struct FDHTouchButton
 	bool bHot = false;
 	/** Touch area over something drawn elsewhere (the minimap), not drawn as a button. */
 	bool bHidden = false;
+	/** Label size; 0 = by the button's size. */
+	float TextScale = 0.f;
 };
 
 /** Canvas HUD (no UMG assets needed): crosshair, hit markers, vitals, clock, horde counter, touch buttons. */
@@ -40,6 +43,23 @@ public:
 	 *  when the phone is turned round). Everything the thumb taps on the right sits further in by this much. */
 	float GetTouchRightInset() const { return TouchRight; }
 
+	/** Touch layout editor (Settings > Touch): the play buttons and the move stick on a dimmed screen, dragged into
+	 *  place one by one, each with its own size. The menu steps aside meanwhile; DONE brings it back. */
+	void BeginLayoutEdit();
+	void EndLayoutEdit();
+	bool IsLayoutEditing() const { return bLayoutEdit; }
+	/** A finger in the layout editor (began, moved, ended); true when it tapped DONE. */
+	bool LayoutTouch(int32 Finger, ETouchType::Type Type, const FVector2D& Pos);
+	/** Where a play button ("Fire", "Jump", ...) or the move stick ("Stick") sits with the player's layout: the centre
+	 *  in pixels, the radius in OutRadius. U = one 1080-tall unit times the button size option, Right = the right inset. */
+	static FVector2D PlaceTouchButton(FName Action, float W, float H, float U, float Right, float& OutRadius);
+	/** Half size of the box around the move stick that grabs touches (the engine centres it on the stick). Shrunk where
+	 *  a button, the item row or the pause button would fall inside, so they stay reachable. */
+	static FVector2D StickGrabHalfSize(float W, float H, float U, float Right);
+	/** Last frame's canvas size and touch unit, for touches that come between frames. */
+	FVector2D GetLastCanvasSize() const { return FVector2D(LastW, LastH); }
+	float GetTouchUnit() const;
+
 protected:
 	void DrawTopBar(ADHGameState* GS, float W, float S);
 	void DrawScope(ADHCharacter* C, float W, float H, float S);
@@ -50,6 +70,7 @@ protected:
 	void DrawPrompts(ADHCharacter* C, float W, float H, float S);
 	void DrawMessages(ADHPlayerController* PC, float W, float H, float S);
 	void DrawTouchButtons(ADHCharacter* C, float W, float H, float S);
+	void DrawLayoutEditor(float W, float H, float S0);
 	void DrawWeaponEditor(ADHCharacter* C, float W, float H, float S);
 	void AddEditorButton(FName Action, float X, float Y, float BW, float BH);
 	void DrawProgress(ADHCharacter* C, ADHPlayerController* PC, float W, float H, float S);
@@ -146,4 +167,14 @@ protected:
 	float TouchColumnBottom = 0.f;
 	/** Clickable / touchable areas of the weapon editor panel, rebuilt every frame while it is open. */
 	TArray<FDHTouchButton> EditorButtons;
+
+	/** Layout editor: on, the marked button (index into the button table), the finger dragging it and where on the
+	 *  button it took hold, and the toolbar's buttons. */
+	bool bLayoutEdit = false;
+	int32 LayoutSelected = 0;
+	int32 LayoutFinger = -1;
+	FVector2D LayoutGrab = FVector2D::ZeroVector;
+	TArray<FDHTouchButton> LayoutTools;
+	float LastW = 0.f;
+	float LastH = 0.f;
 };

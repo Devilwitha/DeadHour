@@ -140,6 +140,24 @@ void FDHUserSettings::Load()
 	GConfig->GetBool(Section, TEXT("AutoSprint"), bAutoSprint, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("AimAssist"), bAimAssist, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("Vibration"), bVibration, GGameUserSettingsIni);
+	{
+		// "Fire:-120.0:35.5:1.10;Aim:..."
+		FString Layout;
+		GConfig->GetString(Section, TEXT("TouchLayout"), Layout, GGameUserSettingsIni);
+		TArray<FString> Entries;
+		Layout.ParseIntoArray(Entries, TEXT(";"));
+		TouchLayout.Reset();
+		for (const FString& Entry : Entries)
+		{
+			TArray<FString> Parts;
+			if (Entry.ParseIntoArray(Parts, TEXT(":")) == 4)
+			{
+				FVector3f Place(FCString::Atof(*Parts[1]), FCString::Atof(*Parts[2]), FMath::Clamp(FCString::Atof(*Parts[3]), 0.6f, 1.6f));
+				TouchLayout.Add(FName(*Parts[0]), Place);
+			}
+		}
+		++TouchLayoutStamp;
+	}
 	GConfig->GetFloat(Section, TEXT("GamepadSensitivity"), GamepadSensitivity, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("HudScale"), HudScale, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("ShowFps"), bShowFps, GGameUserSettingsIni);
@@ -185,6 +203,14 @@ void FDHUserSettings::Save() const
 	GConfig->SetBool(Section, TEXT("AutoSprint"), bAutoSprint, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("AimAssist"), bAimAssist, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("Vibration"), bVibration, GGameUserSettingsIni);
+	{
+		FString Layout;
+		for (const TPair<FName, FVector3f>& Pair : TouchLayout)
+		{
+			Layout += FString::Printf(TEXT("%s%s:%.1f:%.1f:%.2f"), Layout.IsEmpty() ? TEXT("") : TEXT(";"), *Pair.Key.ToString(), Pair.Value.X, Pair.Value.Y, Pair.Value.Z);
+		}
+		GConfig->SetString(Section, TEXT("TouchLayout"), *Layout, GGameUserSettingsIni);
+	}
 	GConfig->SetFloat(Section, TEXT("GamepadSensitivity"), GamepadSensitivity, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("HudScale"), HudScale, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("ShowFps"), bShowFps, GGameUserSettingsIni);
@@ -440,6 +466,16 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		Row(MakeCheck(LOCTEXT("Vibration", "Vibration (Treffer, Explosionen, schwere Waffen)"),
 			[]() { return FDHUserSettings::Get().bVibration; },
 			[](bool b) { FDHUserSettings::Get().bVibration = b; }));
+		// the menu steps aside: every button on the game screen, dragged into place
+		Row(MakeButton(LOCTEXT("TouchLayout", "BUTTONS ANORDNEN"), FOnClicked::CreateLambda([this]()
+		{
+			Click();
+			if (Owner.IsValid())
+			{
+				Owner->BeginTouchLayoutEdit();
+			}
+			return FReply::Handled();
+		})), 12.f);
 	}
 
 	Row(MakeHeader(LOCTEXT("HdrGfx", "GRAFIK")), 16.f);

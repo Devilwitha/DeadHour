@@ -105,9 +105,10 @@ void ADHPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
 	InputComponent->BindAction(TEXT("Pause"), IE_Pressed, this, &ADHPlayerController::PausePressed).bExecuteWhenPaused = true;
-	InputComponent->BindTouch(IE_Pressed, this, &ADHPlayerController::OnTouchPressed);
-	InputComponent->BindTouch(IE_Released, this, &ADHPlayerController::OnTouchReleased);
-	InputComponent->BindTouch(IE_Repeat, this, &ADHPlayerController::OnTouchMoved);
+	// touches also come while the solo game is paused: the layout editor works behind the settings menu
+	InputComponent->BindTouch(IE_Pressed, this, &ADHPlayerController::OnTouchPressed).bExecuteWhenPaused = true;
+	InputComponent->BindTouch(IE_Released, this, &ADHPlayerController::OnTouchReleased).bExecuteWhenPaused = true;
+	InputComponent->BindTouch(IE_Repeat, this, &ADHPlayerController::OnTouchMoved).bExecuteWhenPaused = true;
 	// Android back button = Esc
 	InputComponent->BindKey(EKeys::Android_Back, IE_Pressed, this, &ADHPlayerController::PausePressed).bExecuteWhenPaused = true;
 }
@@ -115,7 +116,15 @@ void ADHPlayerController::SetupInputComponent()
 void ADHPlayerController::OnTouchPressed(ETouchIndex::Type FingerIndex, FVector Location)
 {
 	ADHHUD* DHHUD = Cast<ADHHUD>(GetHUD());
-	if (!DHHUD || !bShowTouch)
+	if (bLayoutEditing)
+	{
+		if (DHHUD && DHHUD->LayoutTouch((int32)FingerIndex, ETouchType::Began, FVector2D(Location.X, Location.Y)))
+		{
+			EndTouchLayoutEdit();
+		}
+		return;
+	}
+	if (!DHHUD || !bShowTouch || IsPaused())
 	{
 		return;
 	}
@@ -146,6 +155,14 @@ void ADHPlayerController::OnTouchPressed(ETouchIndex::Type FingerIndex, FVector 
 
 void ADHPlayerController::OnTouchMoved(ETouchIndex::Type FingerIndex, FVector Location)
 {
+	if (bLayoutEditing)
+	{
+		if (ADHHUD* DHHUD = Cast<ADHHUD>(GetHUD()))
+		{
+			DHHUD->LayoutTouch((int32)FingerIndex, ETouchType::Moved, FVector2D(Location.X, Location.Y));
+		}
+		return;
+	}
 	if ((int32)FingerIndex != LookFinger)
 	{
 		return;
@@ -163,6 +180,14 @@ void ADHPlayerController::OnTouchMoved(ETouchIndex::Type FingerIndex, FVector Lo
 
 void ADHPlayerController::OnTouchReleased(ETouchIndex::Type FingerIndex, FVector Location)
 {
+	if (bLayoutEditing)
+	{
+		if (ADHHUD* DHHUD = Cast<ADHHUD>(GetHUD()))
+		{
+			DHHUD->LayoutTouch((int32)FingerIndex, ETouchType::Ended, FVector2D(Location.X, Location.Y));
+		}
+		return;
+	}
 	if ((int32)FingerIndex == LookFinger)
 	{
 		LookFinger = -1;
@@ -231,31 +256,41 @@ bool ADHPlayerController::ShouldShowTouchControls() const
 
 void ADHPlayerController::UpdateTouchInterface()
 {
-	if (!IsLocalController() || !ShouldShowTouchControls())
+	if (!IsLocalController() || !ShouldShowTouchControls() || bLayoutEditing)
 	{
-		return;
+		return; // the layout editor draws the stick itself
 	}
 	int32 ViewX = 0, ViewY = 0;
 	GetViewportSize(ViewX, ViewY);
 	const FDHUserSettings& Set = FDHUserSettings::Get();
-	if (ViewX <= 0 || ViewY <= 0 || (TouchStick && FIntPoint(ViewX, ViewY) == TouchStickViewport && TouchStickScale == Set.ButtonScale && TouchStickOpacity == Set.ButtonOpacity))
+	if (ViewX <= 0 || ViewY <= 0 || (TouchStick && FIntPoint(ViewX, ViewY) == TouchStickViewport && TouchStickScale == Set.ButtonScale && TouchStickOpacity == Set.ButtonOpacity
+		&& TouchStickLayout == Set.TouchLayoutStamp))
 	{
 		return;
 	}
 	TouchStickViewport = FIntPoint(ViewX, ViewY);
 	TouchStickScale = Set.ButtonScale;
 	TouchStickOpacity = Set.ButtonOpacity;
+	TouchStickLayout = Set.TouchLayoutStamp;
 
 	// The HUD lays out touch buttons in 1080-tall units (smaller on narrow screens); the virtual joystick measures in
-	// 1024-wide units. Rebuilt whenever the viewport changes size: a foldable opened or closed, a split-screen window.
-	const float U = (ViewY / 1080.f) * FDHUserSettings::LayoutFit(ViewX, ViewY) * (1024.f / FMath::Max(ViewX, ViewY)) * Set.ButtonScale;
+	// 1024-wide units. Rebuilt whenever the viewport changes size (a foldable opened or closed, a split-screen window)
+	// and when the layout editor moved the stick.
+	const float HudU = (ViewY / 1080.f) * FDHUserSettings::LayoutFit(ViewX, ViewY) * Set.ButtonScale;
+	const float ToStick = 1024.f / FMath::Max(ViewX, ViewY);
+	const ADHHUD* DHHUD = Cast<ADHHUD>(GetHUD());
+	const float RightInset = DHHUD ? DHHUD->GetTouchRightInset() : 0.f;
+	float StickR = 150.f * HudU;
+	const FVector2D StickAt = ADHHUD::PlaceTouchButton(TEXT("Stick"), ViewX, ViewY, HudU, RightInset, StickR);
+	const FVector2D Grab = ADHHUD::StickGrabHalfSize(ViewX, ViewY, HudU, RightInset);
+	const float Size = StickR / (150.f * HudU);
 	FTouchInputControl Stick;
 	Stick.Image1 = LoadObject<UTexture2D>(nullptr, TEXT("/Engine/MobileResources/HUD/VirtualJoystick_Thumb.VirtualJoystick_Thumb"));
 	Stick.Image2 = LoadObject<UTexture2D>(nullptr, TEXT("/Engine/MobileResources/HUD/VirtualJoystick_Background.VirtualJoystick_Background"));
-	Stick.Center = FVector2D(260.f * U, -260.f * U);          // from the left, from the bottom
-	Stick.VisualSize = FVector2D(300.f * U, 300.f * U);
-	Stick.ThumbSize = FVector2D(120.f * U, 120.f * U);
-	Stick.InteractionSize = FVector2D(620.f * U, 540.f * U);  // a thumb anywhere bottom left grabs the stick
+	Stick.Center = FVector2D(StickAt.X * ToStick, -(ViewY - StickAt.Y) * ToStick); // from the left, from the bottom
+	Stick.VisualSize = FVector2D(2.f * StickR * ToStick);
+	Stick.ThumbSize = FVector2D(120.f * HudU * Size * ToStick);
+	Stick.InteractionSize = 2.f * Grab * ToStick; // a thumb anywhere bottom left grabs the stick
 	Stick.InputScale = FVector2D(1.f, 1.f);
 	Stick.MainInputKey = EKeys::Gamepad_LeftX;
 	Stick.AltInputKey = EKeys::Gamepad_LeftY;
@@ -1992,6 +2027,51 @@ void ADHPlayerController::RunClientTest()
 			}), 0.4f);
 		});
 	}
+	// touch layout editor: "btnedit" opens it from the settings, "btndrag" moves FIRE up and left with a finger, the
+	// stick up and right, and makes FIRE two steps smaller; "btndone" taps DONE and closes the menu
+	if (Spec.Contains(TEXT("btnedit")))
+	{
+		OpenMenu(EDHMenuPage::Settings);
+		BeginTouchLayoutEdit();
+	}
+	if (Spec.Contains(TEXT("btndrag")) && bLayoutEditing)
+	{
+		if (ADHHUD* TestHUD = Cast<ADHHUD>(GetHUD()))
+		{
+			const FVector2D Size = TestHUD->GetLastCanvasSize();
+			const float U = TestHUD->GetTouchUnit();
+			const float Right = TestHUD->GetTouchRightInset();
+			auto Drag = [TestHUD, Size, U, Right](FName Action, const FVector2D& By)
+			{
+				float R = 0.f;
+				const FVector2D From = ADHHUD::PlaceTouchButton(Action, Size.X, Size.Y, U, Right, R) + FVector2D(R * 0.3f, 0.f);
+				TestHUD->LayoutTouch(3, ETouchType::Began, From);
+				for (int32 i = 1; i <= 10; ++i)
+				{
+					TestHUD->LayoutTouch(3, ETouchType::Moved, From + By * U * (i / 10.f));
+				}
+				TestHUD->LayoutTouch(3, ETouchType::Ended, From + By * U);
+			};
+			Drag(TEXT("Stick"), FVector2D(120.f, -140.f));
+			Drag(TEXT("Fire"), FVector2D(-160.f, -120.f));
+			// the "-" button: left end of the toolbar, tapped twice
+			const float S = U / FDHUserSettings::Get().ButtonScale;
+			const float Total = (90.f + 250.f + 90.f + 210.f + 200.f) * S + 4.f * 12.f * S;
+			const FVector2D Minus((Size.X - Total) * 0.5f + 45.f * S, 14.f * S + 90.f * S + 33.f * S);
+			TestHUD->LayoutTouch(4, ETouchType::Began, Minus);
+			TestHUD->LayoutTouch(4, ETouchType::Ended, Minus);
+			TestHUD->LayoutTouch(4, ETouchType::Began, Minus);
+			TestHUD->LayoutTouch(4, ETouchType::Ended, Minus);
+			const FVector3f Fire = FDHUserSettings::Get().GetTouchLayout(TEXT("Fire"));
+			const FVector3f Stick = FDHUserSettings::Get().GetTouchLayout(TEXT("Stick"));
+			UE_LOG(LogTemp, Log, TEXT("DHTest btndrag: FIRE %.0f %.0f size %.2f, stick %.0f %.0f size %.2f"), Fire.X, Fire.Y, Fire.Z, Stick.X, Stick.Y, Stick.Z);
+		}
+	}
+	if (Spec.Contains(TEXT("btndone")))
+	{
+		EndTouchLayoutEdit();
+		CloseMenu();
+	}
 	if (Spec.Contains(TEXT("shop")))
 	{
 		OpenMenu(EDHMenuPage::Shop);
@@ -2134,6 +2214,10 @@ void ADHPlayerController::OpenMenu(EDHMenuPage Page)
 		Char->AimReleased();
 	}
 	ReleaseTouches();
+	if (bLayoutEditing)
+	{
+		EndTouchLayoutEdit(); // the app went to the background, or the screen changed: the menu comes back
+	}
 	if (Menu.IsValid())
 	{
 		Menu->ShowPage(Page);
@@ -2206,8 +2290,54 @@ void ADHPlayerController::OnMenuMusicFinished(UAudioComponent* Comp)
 	}
 }
 
+void ADHPlayerController::BeginTouchLayoutEdit()
+{
+	ADHHUD* DHHUD = Cast<ADHHUD>(GetHUD());
+	if (!DHHUD || !Menu.IsValid() || bLayoutEditing)
+	{
+		return;
+	}
+	bLayoutEditing = true;
+	ReleaseTouches();
+	Menu->SetVisibility(EVisibility::Collapsed);
+	// the game viewport takes the touches now (a paused solo game passes them on, see SetupInputComponent)
+	FInputModeGameOnly Mode;
+	SetInputMode(Mode);
+	FSlateApplication::Get().SetAllUserFocusToGameViewport();
+	ActivateTouchInterface(nullptr);
+	TouchStick = nullptr;
+	DHHUD->BeginLayoutEdit();
+}
+
+void ADHPlayerController::EndTouchLayoutEdit()
+{
+	if (!bLayoutEditing)
+	{
+		return;
+	}
+	bLayoutEditing = false;
+	if (ADHHUD* DHHUD = Cast<ADHHUD>(GetHUD()))
+	{
+		DHHUD->EndLayoutEdit();
+	}
+	FDHUserSettings::Get().Save();
+	if (Menu.IsValid())
+	{
+		Menu->SetVisibility(EVisibility::Visible);
+		FInputModeUIOnly Mode;
+		Mode.SetWidgetToFocus(Menu);
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		SetInputMode(Mode);
+	}
+	UpdateTouchInterface(); // the move stick comes back where the editor left it
+}
+
 void ADHPlayerController::CloseMenu()
 {
+	if (bLayoutEditing)
+	{
+		EndTouchLayoutEdit();
+	}
 	if (Menu.IsValid())
 	{
 		if (Menu->GetPage() == EDHMenuPage::Settings)
@@ -2263,6 +2393,11 @@ void ADHPlayerController::EndPlay(const EEndPlayReason::Type Reason)
 
 void ADHPlayerController::PausePressed()
 {
+	if (bLayoutEditing)
+	{
+		EndTouchLayoutEdit(); // Back (or Esc) leaves the layout editor like DONE
+		return;
+	}
 	if (Menu.IsValid())
 	{
 		if (!IsMainMenuOpen() && Menu->GetPage() != EDHMenuPage::GameOver)

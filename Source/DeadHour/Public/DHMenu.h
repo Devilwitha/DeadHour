@@ -41,6 +41,16 @@ struct DEADHOUR_API FDHUserSettings
 	bool bAimAssist = true;
 	/** Phones: vibrate when you are hit, for blasts and heavy guns. */
 	bool bVibration = true;
+	/** Touch layout editor (Settings > Touch): each play button moved from its default place (X, Y in 1080-tall units,
+	 *  before the button size option) and its own size (Z). Buttons not in the map sit at their default place. */
+	TMap<FName, FVector3f> TouchLayout;
+	/** Goes up with every change to TouchLayout, so the move stick is rebuilt. Not saved. */
+	int32 TouchLayoutStamp = 0;
+	FVector3f GetTouchLayout(FName Action) const
+	{
+		const FVector3f* Found = TouchLayout.Find(Action);
+		return Found ? *Found : FVector3f(0.f, 0.f, 1.f);
+	}
 	/** Gamepad right stick speed (1 = 160 degrees a second at full tilt). */
 	float GamepadSensitivity = 1.f;
 	float HudScale = 1.f;

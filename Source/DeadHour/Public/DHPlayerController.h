@@ -80,6 +80,11 @@ public:
 	// ---------------- Menus ----------------
 	void OpenMenu(EDHMenuPage Page);
 	void CloseMenu();
+	/** Settings > Touch > BUTTONS ANORDNEN: the menu steps aside for the HUD's layout editor (the move stick too, the
+	 *  editor draws it), until DONE or Back bring the menu back. */
+	void BeginTouchLayoutEdit();
+	void EndTouchLayoutEdit();
+	bool IsTouchLayoutEditing() const { return bLayoutEditing; }
 	bool IsMenuOpen() const { return Menu.IsValid(); }
 	bool IsMainMenuOpen() const;
 	/** Esc / Start: closes the weapon editor, otherwise toggles the pause menu. */
@@ -168,6 +173,9 @@ protected:
 	float LastStatsSave = 0.f;
 	float TouchStickScale = 0.f;
 	float TouchStickOpacity = 0.f;
+	/** FDHUserSettings::TouchLayoutStamp the move stick was built with. */
+	int32 TouchStickLayout = -1;
+	bool bLayoutEditing = false;
 	int32 CheatRetries = 0;
 	FTimerHandle CheatTimer;
 	FString TestSpec;

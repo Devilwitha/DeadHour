@@ -37,6 +37,340 @@ namespace
 		const int32 T = FMath::Max(0, FMath::CeilToInt(Seconds));
 		return FString::Printf(TEXT("%d:%02d"), T / 60, T % 60);
 	}
+
+	/** The touch buttons the layout editor moves, at their default place: X from the right edge (from the left for the
+	 *  ones by the move stick), Y from the bottom, and the radius, in 1080-tall units. */
+	struct FDHTouchSlot
+	{
+		const TCHAR* Action;
+		const TCHAR* Label;
+		float X;
+		float Y;
+		float R;
+		bool bLeft;
+		float Text;
+	};
+	const FDHTouchSlot GTouchSlots[] =
+	{
+		{ TEXT("Fire"),     TEXT("FIRE"),   250.f, 300.f, 105.f, false, 2.1f },
+		{ TEXT("Aim"),      TEXT("ADS"),     95.f, 480.f,  60.f, false, 1.45f },
+		{ TEXT("Reload"),   TEXT("RELOAD"), 430.f, 470.f,  52.f, false, 1.45f },
+		{ TEXT("Jump"),     TEXT("JUMP"),    95.f, 150.f,  60.f, false, 1.45f },
+		{ TEXT("Crouch"),   TEXT("CROUCH"), 430.f, 130.f,  54.f, false, 1.45f },
+		{ TEXT("Melee"),    TEXT("MELEE"),  490.f, 300.f,  48.f, false, 1.45f },
+		{ TEXT("Grenade"),  TEXT("NADE"),   250.f, 530.f,  48.f, false, 1.45f },
+		{ TEXT("Swap"),     TEXT("SWAP"),    95.f, 660.f,  46.f, false, 1.45f },
+		{ TEXT("Interact"), TEXT("USE"),    650.f, 330.f,  56.f, false, 1.45f },
+		// build mode only: left of USE, above the item row (which wraps to two rows on 16:10 screens)
+		{ TEXT("Piece"),    TEXT("NEXT"),   800.f, 440.f,  46.f, false, 1.45f },
+		{ TEXT("Rotate"),   TEXT("ROT"),    800.f, 300.f,  46.f, false, 1.45f },
+		// sprint toggle right of the move stick
+		{ TEXT("Sprint"),   TEXT("RUN"),    640.f, 420.f,  50.f, true,  1.45f },
+		{ TEXT("Stick"),    TEXT("MOVE"),   260.f, 260.f, 150.f, true,  1.45f },
+	};
+	const int32 GNumTouchSlots = UE_ARRAY_COUNT(GTouchSlots);
+
+	int32 FindTouchSlot(FName Action)
+	{
+		for (int32 i = 0; i < GNumTouchSlots; ++i)
+		{
+			if (Action == GTouchSlots[i].Action)
+			{
+				return i;
+			}
+		}
+		return INDEX_NONE;
+	}
+
+	/** Where a button sits without the player's layout, in pixels. */
+	FVector2D DefaultTouchPlace(const FDHTouchSlot& Slot, float W, float H, float U, float Right)
+	{
+		return FVector2D(Slot.bLeft ? Slot.X * U : W - Right - Slot.X * U, H - Slot.Y * U);
+	}
+
+	/** Keeps a button of radius R whole on screen (a layout made on the cover screen, used on the inner one). */
+	FVector2D ClampTouchPlace(const FVector2D& At, float R, float W, float H, float Right)
+	{
+		const float M = FMath::Min(R, FMath::Min(W, H) * 0.45f);
+		return FVector2D(FMath::Clamp(At.X, M, FMath::Max(M, W - Right - M)), FMath::Clamp(At.Y, M, FMath::Max(M, H - M)));
+	}
+
+	/** The item row between the move stick and the right cluster: centre of button Index of Count, and its half size. */
+	FVector2D TouchRowPlace(int32 Index, int32 Count, float W, float H, float U, float Right, FVector2D& OutExtent)
+	{
+		const float BW = 104.f * U, BH = 68.f * U, Gap = 8.f * U;
+		const float Left = 590.f * U, RightEnd = W - Right - 500.f * U; // the stick area ends at ~560, CROUCH starts ~485 from the right
+		const int32 PerRow = FMath::Max(1, FMath::FloorToInt((RightEnd - Left + Gap) / (BW + Gap)));
+		const int32 RowIndex = Index / PerRow, Col = Index % PerRow;
+		const int32 InRow = FMath::Min(PerRow, Count - RowIndex * PerRow);
+		const float RowWidth = InRow * BW + (InRow - 1) * Gap;
+		const float X0 = (Left + RightEnd) * 0.5f - RowWidth * 0.5f;
+		OutExtent = FVector2D(BW * 0.5f, BH * 0.5f);
+		return FVector2D(X0 + Col * (BW + Gap) + BW * 0.5f, H - 16.f * U - BH * 0.5f - RowIndex * (BH + Gap));
+	}
+}
+
+FVector2D ADHHUD::PlaceTouchButton(FName Action, float W, float H, float U, float Right, float& OutRadius)
+{
+	const int32 Index = FindTouchSlot(Action);
+	if (Index == INDEX_NONE)
+	{
+		OutRadius = 50.f * U;
+		return FVector2D(W * 0.5f, H * 0.5f);
+	}
+	const FDHTouchSlot& Slot = GTouchSlots[Index];
+	const FVector3f Layout = FDHUserSettings::Get().GetTouchLayout(Action);
+	OutRadius = Slot.R * U * FMath::Clamp(Layout.Z, 0.6f, 1.6f);
+	return ClampTouchPlace(DefaultTouchPlace(Slot, W, H, U, Right) + FVector2D(Layout.X, Layout.Y) * U, OutRadius, W, H, Right);
+}
+
+FVector2D ADHHUD::StickGrabHalfSize(float W, float H, float U, float Right)
+{
+	float R = 0.f;
+	const FVector2D C = PlaceTouchButton(TEXT("Stick"), W, H, U, Right, R);
+	// a thumb anywhere bottom left grabs the stick (620 x 540 around it at the default size), but never the stick
+	// itself less, and never over a button: the engine's joystick takes those touches before the buttons get them
+	FVector2D Half = FVector2D(310.f, 270.f) * (R / 150.f);
+	auto Keep = [&](const FBox2D& Box)
+	{
+		if (!FBox2D(C - Half, C + Half).Intersect(Box))
+		{
+			return;
+		}
+		const float GapX = Box.Min.X > C.X ? Box.Min.X - C.X : (Box.Max.X < C.X ? C.X - Box.Max.X : 0.f);
+		const float GapY = Box.Min.Y > C.Y ? Box.Min.Y - C.Y : (Box.Max.Y < C.Y ? C.Y - Box.Max.Y : 0.f);
+		const float NewX = FMath::Max(GapX, R), NewY = FMath::Max(GapY, R);
+		// the box stays centred on the stick: give up width or height, whichever keeps more of it
+		if (NewX * Half.Y >= Half.X * NewY)
+		{
+			Half.X = FMath::Min(Half.X, NewX);
+		}
+		else
+		{
+			Half.Y = FMath::Min(Half.Y, NewY);
+		}
+	};
+	for (int32 i = 0; i < GNumTouchSlots; ++i)
+	{
+		if (FName(GTouchSlots[i].Action) != TEXT("Stick"))
+		{
+			float BR = 0.f;
+			const FVector2D P = PlaceTouchButton(GTouchSlots[i].Action, W, H, U, Right, BR);
+			Keep(FBox2D(P - FVector2D(BR, BR), P + FVector2D(BR, BR)));
+		}
+	}
+	Keep(FBox2D(FVector2D(590.f * U, H - 160.f * U), FVector2D(FMath::Max(590.f * U, W - Right - 500.f * U), H))); // item row
+	Keep(FBox2D(FVector2D(W - Right - 98.f * U, 22.f * U), FVector2D(W - Right - 22.f * U, 98.f * U)));         // pause
+	return Half;
+}
+
+float ADHHUD::GetTouchUnit() const
+{
+	return UnitS0 * FDHUserSettings::Get().ButtonScale;
+}
+
+void ADHHUD::BeginLayoutEdit()
+{
+	bLayoutEdit = true;
+	LayoutSelected = 0;
+	LayoutFinger = -1;
+}
+
+void ADHHUD::EndLayoutEdit()
+{
+	bLayoutEdit = false;
+	LayoutFinger = -1;
+	LayoutTools.Reset();
+}
+
+bool ADHHUD::LayoutTouch(int32 Finger, ETouchType::Type Type, const FVector2D& Pos)
+{
+	if (!bLayoutEdit || LastW <= 0.f || LastH <= 0.f)
+	{
+		return false;
+	}
+	FDHUserSettings& Set = FDHUserSettings::Get();
+	const float U = GetTouchUnit();
+	if (Type == ETouchType::Began)
+	{
+		for (const FDHTouchButton& B : LayoutTools)
+		{
+			if (FMath::Abs(Pos.X - B.Center.X) <= B.Extent.X && FMath::Abs(Pos.Y - B.Center.Y) <= B.Extent.Y)
+			{
+				if (B.Action == TEXT("LayDone"))
+				{
+					return true;
+				}
+				if (B.Action == TEXT("LayReset"))
+				{
+					Set.TouchLayout.Reset();
+				}
+				else
+				{
+					const FName Action = GTouchSlots[LayoutSelected].Action;
+					FVector3f Layout = Set.GetTouchLayout(Action);
+					Layout.Z = FMath::Clamp(FMath::RoundToFloat((Layout.Z + (B.Action == TEXT("LayPlus") ? 0.1f : -0.1f)) * 10.f) / 10.f, 0.6f, 1.6f);
+					Set.TouchLayout.Add(Action, Layout);
+				}
+				++Set.TouchLayoutStamp;
+				return false;
+			}
+		}
+		// the button the finger is closest to, measured in its own size (a small one next to the stick wins)
+		int32 Best = INDEX_NONE;
+		float BestScore = 1.25f;
+		for (int32 i = 0; i < GNumTouchSlots; ++i)
+		{
+			float R = 0.f;
+			const FVector2D P = PlaceTouchButton(GTouchSlots[i].Action, LastW, LastH, U, TouchRight, R);
+			const float Score = FVector2D::Distance(Pos, P) / FMath::Max(R, 1.f);
+			if (Score < BestScore)
+			{
+				BestScore = Score;
+				Best = i;
+			}
+		}
+		if (Best != INDEX_NONE)
+		{
+			float R = 0.f;
+			LayoutSelected = Best;
+			LayoutFinger = Finger;
+			LayoutGrab = Pos - PlaceTouchButton(GTouchSlots[Best].Action, LastW, LastH, U, TouchRight, R);
+		}
+		return false;
+	}
+	if (Finger != LayoutFinger)
+	{
+		return false;
+	}
+	if (Type == ETouchType::Ended)
+	{
+		LayoutFinger = -1;
+		return false;
+	}
+	// moved: the button follows the finger, stored against its default place in 1080-tall units
+	const FDHTouchSlot& Slot = GTouchSlots[LayoutSelected];
+	FVector3f Layout = Set.GetTouchLayout(Slot.Action);
+	const float R = Slot.R * U * Layout.Z;
+	const FVector2D Want = ClampTouchPlace(Pos - LayoutGrab, R, LastW, LastH, TouchRight);
+	const FVector2D Offset = (Want - DefaultTouchPlace(Slot, LastW, LastH, U, TouchRight)) / FMath::Max(U, 0.01f);
+	Layout.X = FMath::RoundToFloat(Offset.X);
+	Layout.Y = FMath::RoundToFloat(Offset.Y);
+	Set.TouchLayout.Add(Slot.Action, Layout);
+	++Set.TouchLayoutStamp;
+	return false;
+}
+
+void ADHHUD::DrawLayoutEditor(float W, float H, float S0)
+{
+	EditorButtons.Reset();
+	TouchButtons.Reset();
+	LayoutTools.Reset();
+	const FDHUserSettings& Set = FDHUserSettings::Get();
+	const float U = S0 * Set.ButtonScale;
+	const float Pulse = 0.5f + 0.5f * FMath::Sin(GetWorld()->GetRealTimeSeconds() * 5.f);
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), 0.f, 0.f, W, H);
+
+	// what stays where it is, faint: the item row and the pause button
+	const FLinearColor Faint(1.f, 1.f, 1.f, 0.3f);
+	static const TCHAR* RowLabels[] = { TEXT("HEAL"), TEXT("EAT"), TEXT("DRINK"), TEXT("LIGHT"), TEXT("BUILD"), TEXT("SPARE"), TEXT("BAG"), TEXT("READY") };
+	for (int32 i = 0; i < UE_ARRAY_COUNT(RowLabels); ++i)
+	{
+		FVector2D Ext;
+		const FVector2D P = TouchRowPlace(i, UE_ARRAY_COUNT(RowLabels), W, H, U, TouchRight, Ext);
+		DrawRect(FLinearColor(0.02f, 0.025f, 0.035f, 0.35f), P.X - Ext.X, P.Y - Ext.Y, Ext.X * 2.f, Ext.Y * 2.f);
+		DrawFrame(P.X - Ext.X, P.Y - Ext.Y, Ext.X * 2.f, Ext.Y * 2.f, Faint, 1.f);
+		DrawCenteredText(RowLabels[i], P.X, P.Y, Faint, 1.3f * U);
+	}
+	const FVector2D PauseAt(W - TouchRight - 60.f * U, 60.f * U);
+	DrawFrame(PauseAt.X - 38.f * U, PauseAt.Y - 38.f * U, 76.f * U, 76.f * U, Faint, 1.f);
+	DrawCenteredText(TEXT("II"), PauseAt.X, PauseAt.Y, Faint, 1.45f * U);
+
+	// where a thumb grabs the move stick
+	{
+		float R = 0.f;
+		const FVector2D P = PlaceTouchButton(TEXT("Stick"), W, H, U, TouchRight, R);
+		const FVector2D Half = StickGrabHalfSize(W, H, U, TouchRight);
+		const float X0 = FMath::Max(0.f, P.X - Half.X), Y0 = FMath::Max(0.f, P.Y - Half.Y);
+		const float X1 = FMath::Min(W, P.X + Half.X), Y1 = FMath::Min(H, P.Y + Half.Y);
+		DrawRect(FLinearColor(0.35f, 0.65f, 1.f, 0.07f), X0, Y0, X1 - X0, Y1 - Y0);
+		DrawFrame(X0, Y0, X1 - X0, Y1 - Y0, FLinearColor(0.35f, 0.65f, 1.f, 0.35f), 1.f);
+	}
+
+	// the buttons, the marked one glowing and on top; a red rim where two overlap (a thumb would hit both)
+	FVector2D Places[GNumTouchSlots];
+	float Radii[GNumTouchSlots];
+	for (int32 i = 0; i < GNumTouchSlots; ++i)
+	{
+		Places[i] = PlaceTouchButton(GTouchSlots[i].Action, W, H, U, TouchRight, Radii[i]);
+	}
+	for (int32 Pass = 0; Pass < GNumTouchSlots; ++Pass)
+	{
+		const int32 i = Pass == GNumTouchSlots - 1 ? LayoutSelected : (Pass >= LayoutSelected ? Pass + 1 : Pass);
+		const FDHTouchSlot& Slot = GTouchSlots[i];
+		const bool bStick = FName(Slot.Action) == TEXT("Stick");
+		const bool bSelected = i == LayoutSelected;
+		const FVector2D P = Places[i];
+		const float R = Radii[i];
+		bool bOverlap = false;
+		for (int32 j = 0; j < GNumTouchSlots && !bStick; ++j)
+		{
+			bOverlap |= j != i && FName(GTouchSlots[j].Action) != TEXT("Stick") && FVector2D::Distance(P, Places[j]) < (R + Radii[j]) * 0.95f;
+		}
+		const float Size = Set.GetTouchLayout(Slot.Action).Z;
+		const FLinearColor Fill = bSelected ? FLinearColor(0.95f, 0.5f, 0.12f, 0.3f + 0.2f * Pulse) : FLinearColor(0.02f, 0.025f, 0.035f, 0.55f);
+		const FLinearColor Edge = bOverlap ? FLinearColor(1.f, 0.2f, 0.15f, 1.f) : bSelected ? FLinearColor(1.f, 0.72f, 0.3f, 1.f) : FLinearColor(1.f, 1.f, 1.f, 0.7f);
+		DrawDisc(P, R, Fill);
+		if (bStick)
+		{
+			DrawRing(P, R * 0.4f, Edge, FMath::Max(1.5f, 2.f * U)); // the thumb
+		}
+		DrawRing(P, R, Edge, FMath::Max(1.5f, (bSelected ? 3.f : 2.f) * U));
+		DrawCenteredText(Slot.Label, P.X, bStick ? P.Y + R * 0.68f : P.Y, FLinearColor::White, Slot.Text * FMath::Clamp(Size, 0.8f, 1.25f) * U);
+	}
+
+	// toolbar on top: what to do, the size of the marked button, back to the defaults, done
+	const FDHTouchSlot& Marked = GTouchSlots[LayoutSelected];
+	struct FTool { FName Action; FString Label; float Width; bool bAccent; };
+	const FTool Tools[] =
+	{
+		{ TEXT("LayMinus"), TEXT("-"), 90.f, false },
+		{ NAME_None, FString::Printf(TEXT("%s  %d %%"), Marked.Label, FMath::RoundToInt(Set.GetTouchLayout(Marked.Action).Z * 100.f)), 250.f, false },
+		{ TEXT("LayPlus"), TEXT("+"), 90.f, false },
+		{ TEXT("LayReset"), TEXT("STANDARD"), 210.f, false },
+		{ TEXT("LayDone"), TEXT("FERTIG"), 200.f, true },
+	};
+	const float S = S0;
+	const float Gap = 12.f * S, BH = 66.f * S;
+	float Total = -Gap;
+	for (const FTool& T : Tools)
+	{
+		Total += T.Width * S + Gap;
+	}
+	const float PanelW = Total + 40.f * S, PanelY = 14.f * S;
+	DrawPanel((W - PanelW) * 0.5f, PanelY, PanelW, 172.f * S, S, FLinearColor(0.95f, 0.6f, 0.2f));
+	DrawCenteredText(TEXT("BUTTONS ANORDNEN"), W * 0.5f, PanelY + 32.f * S, FLinearColor(1.f, 0.8f, 0.45f), 1.6f * S);
+	DrawCenteredText(TEXT("Ziehe die Buttons an ihren Platz.  - / +  aendert den markierten."), W * 0.5f, PanelY + 66.f * S, FLinearColor(0.85f, 0.85f, 0.85f), 1.05f * S);
+	float X = (W - Total) * 0.5f;
+	const float Y = PanelY + 90.f * S;
+	for (const FTool& T : Tools)
+	{
+		const float TW = T.Width * S;
+		if (!T.Action.IsNone())
+		{
+			FDHTouchButton B;
+			B.Action = T.Action;
+			B.Center = FVector2D(X + TW * 0.5f, Y + BH * 0.5f);
+			B.Extent = FVector2D(TW * 0.5f, BH * 0.5f);
+			B.Radius = B.Extent.GetMax();
+			LayoutTools.Add(B);
+			DrawRect(T.bAccent ? FLinearColor(0.9f, 0.5f, 0.12f, 0.9f) : FLinearColor(1.f, 1.f, 1.f, 0.12f), X, Y, TW, BH);
+			DrawFrame(X, Y, TW, BH, FLinearColor(1.f, 1.f, 1.f, 0.5f), FMath::Max(1.f, 1.5f * S));
+		}
+		const bool bSign = T.Label.Len() == 1;
+		DrawCenteredText(T.Label, X + TW * 0.5f, Y + BH * 0.5f, FLinearColor::White, (bSign ? 1.3f : 1.35f) * S, bSign);
+		X += TW + Gap;
+	}
 }
 
 void ADHHUD::DrawCenteredText(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale, bool bLarge)
@@ -123,7 +457,7 @@ void ADHHUD::DrawHUD()
 	const float W = Canvas->ClipX;
 	const float H = Canvas->ClipY;
 	ADHPlayerController* PC = Cast<ADHPlayerController>(GetOwningPlayerController());
-	bTouchLayout = PC && PC->ShouldShowTouchControls();
+	bTouchLayout = (PC && PC->ShouldShowTouchControls()) || bLayoutEdit;
 	// layout is in 1080-tall units; the HUD size option (bigger by default on phones) scales text and panels.
 	// Touch screens narrower than 16:10 (a foldable's inner display) shrink it so everything keeps apart.
 	const float S0 = H / 1080.f * (bTouchLayout ? FDHUserSettings::LayoutFit(W, H) : 1.f);
@@ -150,6 +484,13 @@ void ADHHUD::DrawHUD()
 	const float Now = GetWorld()->GetTimeSeconds();
 	MinimapRect = FBox2D(ForceInit);
 	ScreenBottom = 0.f;
+	LastW = W;
+	LastH = H;
+	if (bLayoutEdit)
+	{
+		DrawLayoutEditor(W, H, S0); // over the game or the main menu's city, the menu is hidden meanwhile
+		return;
+	}
 	if (PC && PC->IsMainMenuOpen())
 	{
 		return; // the main menu covers the screen
@@ -1008,33 +1349,36 @@ void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S0)
 		B.bHot = bHot;
 		TouchButtons.Add(B);
 	};
-	// right thumb cluster, measured from the bottom right corner (1080-tall units)
-	auto RightThumb = [&](FName Action, const FString& Label, float FromRight, float FromBottom, float R, bool bHot = false)
+	// right thumb cluster and the sprint toggle: where the layout editor put them (default: GTouchSlots)
+	auto Thumb = [&](FName Action, const FString& Label, bool bHot = false)
 	{
-		Round(Action, Label, W - TouchRight - FromRight * U, H - FromBottom * U, R * U, bHot);
+		float R = 0.f;
+		const FVector2D At = PlaceTouchButton(Action, W, H, U, TouchRight, R);
+		Round(Action, Label, At.X, At.Y, R, bHot);
+		const int32 Slot = FindTouchSlot(Action);
+		TouchButtons.Last().TextScale = (Slot != INDEX_NONE ? GTouchSlots[Slot].Text : 1.45f) * FMath::Clamp(FDHUserSettings::Get().GetTouchLayout(Action).Z, 0.8f, 1.25f) * U;
 	};
 	const bool bBuild = C->IsBuildMode();
-	RightThumb(TEXT("Fire"), bBuild ? TEXT("PLACE") : TEXT("FIRE"), 250.f, 300.f, 105.f);
-	RightThumb(TEXT("Aim"), TEXT("ADS"), 95.f, 480.f, 60.f, C->bAiming);
-	RightThumb(TEXT("Reload"), TEXT("RELOAD"), 430.f, 470.f, 52.f, C->CurrentMag() == 0 && C->ReserveAmmo() > 0);
-	RightThumb(TEXT("Jump"), TEXT("JUMP"), 95.f, 150.f, 60.f);
-	RightThumb(TEXT("Crouch"), C->bSprinting ? TEXT("SLIDE") : TEXT("CROUCH"), 430.f, 130.f, 54.f, C->bIsCrouched);
-	RightThumb(TEXT("Melee"), TEXT("MELEE"), 490.f, 300.f, 48.f);
-	RightThumb(TEXT("Grenade"), C->CurrentWeapon().Id == EDHWeaponId::GL && C->LauncherAmmo() > 0
+	Thumb(TEXT("Fire"), bBuild ? TEXT("PLACE") : TEXT("FIRE"));
+	Thumb(TEXT("Aim"), TEXT("ADS"), C->bAiming);
+	Thumb(TEXT("Reload"), TEXT("RELOAD"), C->CurrentMag() == 0 && C->ReserveAmmo() > 0);
+	Thumb(TEXT("Jump"), TEXT("JUMP"));
+	Thumb(TEXT("Crouch"), C->bSprinting ? TEXT("SLIDE") : TEXT("CROUCH"), C->bIsCrouched);
+	Thumb(TEXT("Melee"), TEXT("MELEE"));
+	Thumb(TEXT("Grenade"), C->CurrentWeapon().Id == EDHWeaponId::GL && C->LauncherAmmo() > 0
 		? FString::Printf(TEXT("GL %d"), C->LauncherAmmo())
 		: FString::Printf(TEXT("%s %d"), C->GetThrowable() == EDHItem::Molotov ? TEXT("FIRE") : C->GetThrowable() == EDHItem::Flashbang ? TEXT("FLASH")
-			: C->GetThrowable() == EDHItem::SmokeGrenade ? TEXT("SMOKE") : TEXT("NADE"), C->GrenadeCount()), 250.f, 530.f, 48.f);
-	RightThumb(TEXT("Swap"), TEXT("SWAP"), 95.f, 660.f, 46.f);
+			: C->GetThrowable() == EDHItem::SmokeGrenade ? TEXT("SMOKE") : TEXT("NADE"), C->GrenadeCount()));
+	Thumb(TEXT("Swap"), TEXT("SWAP"));
 	const bool bCanUse = C->GetFocusedBench() || C->GetFocusedPiece() || C->GetFocusedTrader() || C->GetFocusedLoot();
-	RightThumb(TEXT("Interact"), TEXT("USE"), 650.f, 330.f, 56.f, bCanUse);
+	Thumb(TEXT("Interact"), TEXT("USE"), bCanUse);
 	if (bBuild)
 	{
-		// left of USE, above the item row (which wraps to two rows on 16:10 screens)
-		RightThumb(TEXT("Piece"), TEXT("NEXT"), 800.f, 440.f, 46.f);
-		RightThumb(TEXT("Rotate"), TEXT("ROT"), 800.f, 300.f, 46.f);
+		Thumb(TEXT("Piece"), TEXT("NEXT"));
+		Thumb(TEXT("Rotate"), TEXT("ROT"));
 	}
-	// sprint toggle right of the move stick (holds your breath in a sniper scope)
-	Round(TEXT("Sprint"), C->IsScoped() ? TEXT("BREATH") : TEXT("RUN"), 640.f * U, H - 420.f * U, 50.f * U, C->bSprinting || C->IsHoldingBreath());
+	// holds your breath in a sniper scope
+	Thumb(TEXT("Sprint"), C->IsScoped() ? TEXT("BREATH") : TEXT("RUN"), C->bSprinting || C->IsHoldingBreath());
 
 	// pause, top right corner
 	{
@@ -1073,22 +1417,14 @@ void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S0)
 	{
 		Row.Add({ TEXT("Perks"), FString::Printf(TEXT("PERK %d"), PS->PerkPoints), true });
 	}
-	const float BW = 104.f * U, BH = 68.f * U, Gap = 8.f * U;
-	const float Left = 590.f * U, Right = W - TouchRight - 500.f * U; // the stick area ends at ~560, CROUCH starts ~485 from the right
-	const int32 PerRow = FMath::Max(1, FMath::FloorToInt((Right - Left + Gap) / (BW + Gap)));
 	for (int32 i = 0; i < Row.Num(); ++i)
 	{
-		const int32 RowIndex = i / PerRow, Col = i % PerRow;
-		const int32 InRow = FMath::Min(PerRow, Row.Num() - RowIndex * PerRow);
-		const float RowWidth = InRow * BW + (InRow - 1) * Gap;
-		const float X0 = (Left + Right) * 0.5f - RowWidth * 0.5f;
 		FDHTouchButton B;
 		B.Action = Row[i].Action;
 		B.Label = Row[i].Label;
 		B.bHot = Row[i].bHot;
-		B.Center = FVector2D(X0 + Col * (BW + Gap) + BW * 0.5f, H - 16.f * U - BH * 0.5f - RowIndex * (BH + Gap));
-		B.Extent = FVector2D(BW * 0.5f, BH * 0.5f);
-		B.Radius = BW * 0.5f;
+		B.Center = TouchRowPlace(i, Row.Num(), W, H, U, TouchRight, B.Extent);
+		B.Radius = B.Extent.X;
 		TouchButtons.Add(B);
 	}
 
@@ -1134,7 +1470,7 @@ void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S0)
 			DrawRect(Bevel, X0, Y0, B.Extent.X * 2.f, B.Extent.Y * 0.5f);
 			DrawFrame(X0, Y0, B.Extent.X * 2.f, B.Extent.Y * 2.f, Edge, Rim);
 		}
-		const float TextScale = (B.Extent.IsZero() && B.Radius > 80.f * U ? 2.1f : 1.45f) * U;
+		const float TextScale = B.TextScale > 0.f ? B.TextScale : (B.Extent.IsZero() && B.Radius > 80.f * U ? 2.1f : 1.45f) * U;
 		DrawCenteredText(B.Label, B.Center.X, B.Center.Y, FLinearColor(1.f, 1.f, 1.f, FMath::Clamp(Alpha + 0.35f, 0.f, 1.f)), TextScale);
 	}
 }
