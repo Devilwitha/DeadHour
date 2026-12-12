@@ -1140,6 +1140,15 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 	{
 		GetPawn()->SetCanBeDamaged(false);
 	}
+	// "infected": a bite went bad; "killcount": five infected on the kill counter (both bring up their tip)
+	if (Parts.Contains(TEXT("infected")))
+	{
+		Char->Survival->bInfected = true;
+	}
+	if (PS && Parts.Contains(TEXT("killcount")))
+	{
+		PS->ZombieKills = FMath::Max(PS->ZombieKills, 5);
+	}
 	if (PS && Parts.Contains(TEXT("cash")))
 	{
 		PS->AddCash(5000);

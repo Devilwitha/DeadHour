@@ -623,7 +623,8 @@ void ADHHUD::DrawHUD()
 
 namespace
 {
-	enum EDHTip : int32 { TipLoot, TipVitals, TipBleed, TipBuild, TipDusk, TipHorde, TipTrader, TipPerk, TipAmmo, TipDark, TipCount };
+	// new tips go at the end: the bits players have already seen are saved (TipsSeen)
+	enum EDHTip : int32 { TipLoot, TipVitals, TipBleed, TipBuild, TipDusk, TipHorde, TipTrader, TipPerk, TipAmmo, TipDark, TipInfect, TipAim, TipCount };
 }
 
 int32 ADHHUD::PickTip(ADHCharacter* C, ADHPlayerController* PC, ADHGameState* GS, float Now)
@@ -655,11 +656,14 @@ int32 ADHHUD::PickTip(ADHCharacter* C, ADHPlayerController* PC, ADHGameState* GS
 	}
 	// the urgent ones first
 	if (Fresh(TipBleed) && V->bBleeding) return TipBleed;
+	if (Fresh(TipInfect) && V->bInfected) return TipInfect;
 	if (Fresh(TipHorde) && GS->Phase == EDHPhase::Horde) return TipHorde;
 	if (Fresh(TipDusk) && GS->Phase == EDHPhase::Dusk) return TipDusk;
 	if (Fresh(TipVitals) && (V->Hunger < 45.f || V->Thirst < 45.f)) return TipVitals;
 	if (Fresh(TipAmmo) && C->CurrentWeapon().MagSize > 0 && C->ReserveAmmo() == 0 && C->CurrentMag() <= C->CurrentWeapon().MagSize / 3) return TipAmmo;
 	if (Fresh(TipPerk) && PS && PS->PerkPoints > 0) return TipPerk;
+	// touch: after the first few kills, how to aim while firing
+	if (Fresh(TipAim) && bTouchLayout && PS && PS->ZombieKills >= 3) return TipAim;
 	if (Fresh(TipDark) && (T >= 20.f || T < 5.f) && !C->bFlashlightOn) return TipDark;
 	if (Fresh(TipTrader) && bTipNearTrader) return TipTrader;
 	if (Fresh(TipLoot)) return TipLoot;
@@ -747,6 +751,16 @@ void ADHHUD::DrawTips(ADHCharacter* C, ADHPlayerController* PC, ADHGameState* GS
 		Title = TEXT("LOW ON AMMO");
 		Body = TEXT("Police lockers, gun stores and the ammo boxes at checkpoints have more.");
 		Keys = Btn(TEXT("[V] melee   [2] other weapon"), TEXT("[R3] melee   [RB] other weapon"), TEXT("MELEE and SWAP save bullets"));
+		break;
+	case TipInfect:
+		Title = TEXT("INFECTED");
+		Body = TEXT("A bite got infected. You slowly lose health and get hungry faster until you take antibiotics.");
+		Keys = Btn(TEXT("[7] antibiotics"), TEXT("D-pad left uses what you need most"), TEXT("Tap CURE"));
+		break;
+	case TipAim:
+		Title = TEXT("SHOOT AND AIM");
+		Body = TEXT("Keep FIRE held and aim with a second finger, or drag FIRE itself.");
+		Keys = TEXT("Auto-fire: Settings > Touch");
 		break;
 	case TipDark:
 		Title = TEXT("NIGHT");
