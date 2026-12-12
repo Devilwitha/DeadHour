@@ -2,6 +2,9 @@
 
 #include "DHPlayerController.h"
 #include "DHAssetSettings.h"
+#include "DHCityGenerator.h"
+#include "EngineUtils.h"
+#include "TimerManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
 #include "Engine/World.h"
@@ -65,6 +68,62 @@ void ADHGameState::MulticastHordeStart_Implementation()
 		return;
 	}
 	DHAssets::PlaySound2D(this, DHAssets::Load(UDHAssetSettings::Get()->HordeStartSound));
+	// the horde calls out from every side it comes from: screams and growls far off in that direction, one side
+	// after the other, so you hear where they are before you see them
+	for (int32 i = 0; i < HordeYaws.Num(); ++i)
+	{
+		for (int32 Voice = 0; Voice < 4; ++Voice)
+		{
+			const TWeakObjectPtr<ADHGameState> Self(this);
+			const float Yaw = HordeYaws[i];
+			FTimerHandle Handle;
+			GetWorldTimerManager().SetTimer(Handle, [Self, Yaw, Voice]() { if (Self.IsValid()) Self->PlayHordeCall(Yaw, Voice); },
+				0.8f + i * 1.6f + Voice * 0.35f + FMath::FRandRange(0.f, 0.2f), false);
+		}
+	}
+}
+
+FVector ADHGameState::HordeEntryPoint(const UObject* WorldContext, float Yaw)
+{
+	float Half = 20000.f;
+	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	if (World)
+	{
+		for (TActorIterator<ADHCityGenerator> It(World); It; ++It)
+		{
+			Half = It->GetHalfExtent();
+			break;
+		}
+	}
+	// keep in step with ADHHordeDirector::BeginHorde
+	const float Rad = FMath::DegreesToRadians(Yaw);
+	return FVector(FMath::Cos(Rad), FMath::Sin(Rad), 0.f) * (Half + 2500.f);
+}
+
+void ADHGameState::PlayHordeCall(float Yaw, int32 Voice)
+{
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const APawn* Me = PC ? PC->GetPawn() : nullptr;
+	if (!Me)
+	{
+		return;
+	}
+	const FVector From = Me->GetActorLocation();
+	const FVector Entry = HordeEntryPoint(this, Yaw);
+	FVector Dir = (Entry - From).GetSafeNormal2D();
+	if (Dir.IsNearlyZero())
+	{
+		Dir = FRotator(0.f, Yaw, 0.f).Vector();
+	}
+	// 26 m off (closer if they come in right here), spread a little sideways and up
+	const FVector Side(-Dir.Y, Dir.X, 0.f);
+	const FVector At = From + Dir * FMath::Min(2600.f, FVector::Dist2D(Entry, From)) + Side * FMath::FRandRange(-500.f, 500.f) + FVector(0.f, 0.f, 300.f);
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	// two screams and two growls, low and rough
+	const bool bScream = Voice % 2 == 0 && Art->ZombieScreams.Num() > 0;
+	USoundBase* Sound = DHAssets::LoadRandom(bScream ? Art->ZombieScreams : Voice == 1 && Art->ZombieChaseGrowls.Num() > 0 ? Art->ZombieChaseGrowls : Art->ZombieGrowls);
+	const float Pitch = bScream ? FMath::FRandRange(0.78f, 0.92f) : FMath::FRandRange(0.6f, 0.75f);
+	DHAssets::PlaySound3D(this, Sound, At, 9000.f, 1.f, Pitch);
 }
 
 void ADHGameState::MulticastAnnounce_Implementation(const FString& Text, FLinearColor Color)

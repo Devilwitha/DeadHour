@@ -36,6 +36,10 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly) TArray<float> HordeYaws;
 	/** "N + SW" (bShort) or "NORTH and SOUTH-WEST". */
 	FString HordeFromText(bool bShort) const;
+	/** Where the horde comes in from the side at Yaw (the director spawns it around there). */
+	static FVector HordeEntryPoint(const UObject* WorldContext, float Yaw);
+	/** Local player: one voice of the horde's call at midnight, far off toward the side at Yaw. */
+	void PlayHordeCall(float Yaw, int32 Voice);
 	static FString CompassName(float Yaw, bool bShort);
 	/** Supply drop marker. */
 	UPROPERTY(Replicated, BlueprintReadOnly) bool bAirdropActive = false;

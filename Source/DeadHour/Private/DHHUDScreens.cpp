@@ -593,13 +593,10 @@ void ADHHUD::DrawMapMarkers(ADHCharacter* C, ADHGameState* GS, float S, bool bMi
 	// map: outside the city, pointing at its centre)
 	if (GS && (GS->Phase == EDHPhase::Dusk || GS->Phase == EDHPhase::Horde))
 	{
-		const ADHCityGenerator* HordeCity = GetCity();
-		const float Dist = (HordeCity ? HordeCity->GetHalfExtent() : 20000.f) + 2500.f;
 		const float Blink = 0.65f + 0.35f * FMath::Sin(World->GetRealTimeSeconds() * 4.f);
 		for (const float Yaw : GS->HordeYaws)
 		{
-			const float Rad = FMath::DegreesToRadians(Yaw);
-			const FVector Entry(FMath::Cos(Rad) * Dist, FMath::Sin(Rad) * Dist, 0.f);
+			const FVector Entry = ADHGameState::HordeEntryPoint(this, Yaw);
 			if (!Place(Entry, true, P))
 			{
 				continue;

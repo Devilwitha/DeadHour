@@ -468,9 +468,7 @@ void ADHHordeDirector::BeginHorde(int32 Day, EDHNightEvent InEvent, const TArray
 	HordeEntryPoints.Reset();
 	for (const float Yaw : Yaws.Num() > 0 ? Yaws : RollHordeYaws(Day))
 	{
-		const float Angle = FMath::DegreesToRadians(Yaw);
-		const float Dist = CityHalfExtent + 2500.f;
-		HordeEntryPoints.Add(FVector(FMath::Cos(Angle) * Dist, FMath::Sin(Angle) * Dist, 0.f));
+		HordeEntryPoints.Add(ADHGameState::HordeEntryPoint(this, Yaw));
 	}
 }
 
