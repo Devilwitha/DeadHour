@@ -2831,7 +2831,10 @@ void ADHCityGenerator::SpawnGameplayActors()
 	for (const FVector& Spot : PlayerSpawnSpots)
 	{
 		const FRotator FaceCenter = (-Spot).GetSafeNormal2D().Rotation();
-		GetWorld()->SpawnActor<APlayerStart>(APlayerStart::StaticClass(), Spot, FaceCenter, P);
+		if (APlayerStart* Start = GetWorld()->SpawnActor<APlayerStart>(APlayerStart::StaticClass(), Spot, FaceCenter, P))
+		{
+			Start->Tags.Add(CityStartTag); // the empty map's own start sits in the middle of the city
+		}
 	}
 }
 

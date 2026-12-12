@@ -26,6 +26,8 @@ class DEADHOUR_API ADHCityGenerator : public AActor
 
 public:
 	ADHCityGenerator();
+	/** Tag of the player starts the city puts on its outer ring. */
+	static inline const FName CityStartTag = TEXT("DHCityStart");
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	/** Clients: moves the street lights to the working lamps around the camera at night. */
 	virtual void Tick(float DeltaSeconds) override;

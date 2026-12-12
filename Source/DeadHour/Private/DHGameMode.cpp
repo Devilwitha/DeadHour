@@ -621,10 +621,23 @@ void ADHGameMode::RestartPlayer(AController* NewPlayer)
 AActor* ADHGameMode::ChoosePlayerStart_Implementation(AController* Player)
 {
 	// Pick the start that is furthest away from every living player (spawn protection in PvP).
+	// only the city's starts on the outer ring: the empty map's own one is at the centre, inside whatever stands there
+	// (it won about one run in fifteen)
+	bool bCityStarts = false;
+	for (TActorIterator<APlayerStart> It(GetWorld()); It && !bCityStarts; ++It)
+	{
+		bCityStarts = It->ActorHasTag(ADHCityGenerator::CityStartTag);
+	}
 	AActor* Best = nullptr;
 	float BestScore = -1.f;
+	int32 NumStarts = 0;
 	for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
 	{
+		if (bCityStarts && !It->ActorHasTag(ADHCityGenerator::CityStartTag))
+		{
+			continue;
+		}
+		++NumStarts;
 		float Closest = 1e9f;
 		for (TActorIterator<ADHCharacter> C(GetWorld()); C; ++C)
 		{
@@ -640,6 +653,7 @@ AActor* ADHGameMode::ChoosePlayerStart_Implementation(AController* Player)
 			Best = *It;
 		}
 	}
+	UE_LOG(LogTemp, Log, TEXT("Player start: %d spots, chose %s"), NumStarts, Best ? *Best->GetActorLocation().ToString() : TEXT("none"));
 	return Best ? Best : Super::ChoosePlayerStart_Implementation(Player);
 }
 
