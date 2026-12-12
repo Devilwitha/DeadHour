@@ -1274,8 +1274,8 @@ void ADHHUD::DrawPrompts(ADHCharacter* C, float W, float H, float S)
 			case EDHBuildPiece::Flamethrower: Hint = TEXT("Draws 40 W, burns what walks in front of it"); break;
 			case EDHBuildPiece::ShockFence:   Hint = TEXT("Draws 30 W, zaps what touches it"); break;
 			case EDHBuildPiece::Sprinkler:    Hint = TEXT("Draws 10 W, waters the planters within 5 m"); break;
-			case EDHBuildPiece::Planter:      Hint = TEXT("One crop - plant seeds with [F], keep it watered"); break;
-			case EDHBuildPiece::BigPlanter:   Hint = TEXT("Four crops - plant seeds with [F], keep them watered"); break;
+			case EDHBuildPiece::Planter:      Hint = bTouchLayout ? TEXT("One crop - plant seeds with USE, keep it watered") : bGamepad ? TEXT("One crop - plant seeds with [Y], keep it watered") : TEXT("One crop - plant seeds with [F], keep it watered"); break;
+			case EDHBuildPiece::BigPlanter:   Hint = bTouchLayout ? TEXT("Four crops - plant seeds with USE, keep them watered") : bGamepad ? TEXT("Four crops - plant seeds with [Y], keep them watered") : TEXT("Four crops - plant seeds with [F], keep them watered"); break;
 			case EDHBuildPiece::Chest:        Hint = TEXT("Stash shared by everyone"); break;
 			case EDHBuildPiece::Bed:          Hint = TEXT("Sleep in it once: you respawn here"); break;
 			default: break;
@@ -1688,7 +1688,8 @@ void ADHHUD::DrawWeaponEditor(ADHCharacter* C, float W, float H, float S)
 	DrawCenteredText(Key(TEXT("TAB")) + TEXT("CLOSE"), L + BW + 12.f * S + BW * 0.5f, BY + BH * 0.5f, FLinearColor::White, 1.3f * S);
 	AddEditorButton(TEXT("EdClose"), L + BW + 12.f * S, BY, BW, BH);
 
-	DrawCenteredText(bGamepad ? TEXT("[L-STICK] part / option   [Y] install   [RB] other weapon   [B] close")
+	DrawCenteredText(bTouchLayout ? TEXT("Tap a part, < > picks an option, INSTALL fits it")
+		: bGamepad ? TEXT("[L-STICK] part / option   [Y] install   [RB] other weapon   [B] close")
 		: TEXT("[W/S] part   [A/D] option   [F] install   [1/2] other weapon   or click"),
 		PX + PW * 0.5f, 110.f * S + PH + 22.f * S, FLinearColor(0.85f, 0.85f, 0.85f), 1.1f * S);
 

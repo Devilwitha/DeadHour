@@ -1197,7 +1197,9 @@ TSharedRef<SWidget> SDHMenu::MakePerkButton(int32 Index)
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 12, 0)
 				[
+					// the number key that picks it: keyboard only (touch taps the card, a gamepad moves the focus)
 					SNew(STextBlock).Text(FText::Format(LOCTEXT("PerkKey", "[{0}]"), Index + 1)).Font(Font(16, true)).ColorAndOpacity(Accent)
+					.Visibility_Lambda([]() { return FDHUserSettings::IsTouchDevice() || DHInput::IsUsingGamepad() ? EVisibility::Collapsed : EVisibility::Visible; })
 				]
 				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 				[
