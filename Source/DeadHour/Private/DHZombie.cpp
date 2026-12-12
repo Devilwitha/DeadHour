@@ -191,6 +191,19 @@ void ADHZombie::PostInitializeComponents()
 	ApplyVisuals();
 }
 
+void ADHZombie::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (IsBoss() && HasAuthority())
+	{
+		// a second boss still alive raises it again on its next tick
+		if (ADHGameState* GS = GetWorld() ? GetWorld()->GetGameState<ADHGameState>() : nullptr)
+		{
+			GS->bBossAlive = false;
+		}
+	}
+	Super::EndPlay(Reason);
+}
+
 void ADHZombie::BeginPlay()
 {
 	Super::BeginPlay();
