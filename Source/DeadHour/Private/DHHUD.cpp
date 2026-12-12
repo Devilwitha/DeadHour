@@ -2022,8 +2022,71 @@ void ADHHUD::DrawMarker(const FVector& World, const FString& Label, const FLinea
 	DrawCenteredText(Text, P.X - Dir.X * 40.f * S, P.Y - Dir.Y * 26.f * S, Color, 0.95f * S);
 }
 
+void ADHHUD::FindBase()
+{
+	struct FPiece { FVector At; bool bBed; };
+	TArray<FPiece> Pieces;
+	for (TActorIterator<ADHBuildable> It(GetWorld()); It; ++It)
+	{
+		if (It->Health > 0.f && It->Piece != EDHBuildPiece::Claymore)
+		{
+			Pieces.Add({ It->GetActorLocation(), It->Piece == EDHBuildPiece::Bed });
+		}
+	}
+	// the piece with the most others within 12 m (a bed counts five extra) is the heart of the base
+	int32 BestScore = 0;
+	int32 Best = INDEX_NONE;
+	for (int32 i = 0; i < Pieces.Num(); ++i)
+	{
+		int32 Score = Pieces[i].bBed ? 5 : 0;
+		for (int32 j = 0; j < Pieces.Num(); ++j)
+		{
+			Score += FVector::DistSquared2D(Pieces[i].At, Pieces[j].At) < FMath::Square(1200.f) ? 1 : 0;
+		}
+		if (Score > BestScore)
+		{
+			BestScore = Score;
+			Best = i;
+		}
+	}
+	// three pieces make a base (or a bed on its own)
+	bHasBase = Best != INDEX_NONE && BestScore >= 3;
+	if (bHasBase)
+	{
+		FVector Sum = FVector::ZeroVector;
+		int32 Num = 0;
+		for (const FPiece& P : Pieces)
+		{
+			if (FVector::DistSquared2D(Pieces[Best].At, P.At) < FMath::Square(1200.f))
+			{
+				Sum += P.At;
+				++Num;
+			}
+		}
+		BaseSpot = Sum / FMath::Max(1, Num);
+	}
+}
+
 void ADHHUD::DrawWorldMarkers(ADHCharacter* C, ADHGameState* GS, float W, float H, float S)
 {
+	// at dusk and in the horde: the way home, once you are more than 40 m out
+	if (GS && (GS->Phase == EDHPhase::Dusk || GS->Phase == EDHPhase::Horde))
+	{
+		const float Now = GetWorld()->GetRealTimeSeconds();
+		if (Now >= NextBaseScan)
+		{
+			NextBaseScan = Now + 2.f;
+			FindBase();
+		}
+		if (bHasBase && FVector::DistSquared2D(BaseSpot, C->GetActorLocation()) > FMath::Square(4000.f))
+		{
+			DrawMarker(BaseSpot + FVector(0.f, 0.f, 250.f), TEXT("BASE"), FLinearColor(0.55f, 0.8f, 1.f, 0.85f), W, H, S);
+		}
+	}
+	else
+	{
+		NextBaseScan = 0.f;
+	}
 	if (GS && GS->bAirdropActive)
 	{
 		const float Blink = 0.75f + 0.25f * FMath::Sin(GetWorld()->GetRealTimeSeconds() * 5.f);

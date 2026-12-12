@@ -128,6 +128,8 @@ Gebaut wird jederzeit, nicht nur am Abend. Der Baumodus (**B**) hat fünf Katego
 
 **Unter Angriff:** Reißt die Horde nachts an einem Teil, das mehr als 12 m von dir entfernt ist, zeigt ein orange pulsierender Marker *UNDER ATTACK* mit Entfernung die Stelle (am Bildschirmrand, wenn sie hinter dir liegt). Es sind höchstens zwei Stellen, die zuletzt getroffenen zuerst, und der Marker bleibt 2,5 s nach dem letzten Treffer stehen. Dazu meldet das HUD höchstens alle 20 s *Your base is under attack!*. Claymores zählen nicht mit.
 
+**Weg zur Basis:** In der Dämmerung und während der Horde zeigt ein hellblauer Marker *BASE* mit Entfernung, wo deine Basis liegt, sobald du mehr als 40 m entfernt bist (am Bildschirmrand, wenn sie hinter dir liegt). Als Basis gilt die Mitte der dichtesten Gruppe gebauter Teile (alles im Umkreis von 12 m um das Teil mit den meisten Nachbarn), ein Bett zieht sie zu sich. Drei Teile oder ein Bett reichen, Claymores zählen nicht.
+
 | Kategorie | Teile |
 |---|---|
 | Defense | Stachelfalle, Sandsäcke, Claymore, Geschützturm, Flammenfalle, Elektrozaun |

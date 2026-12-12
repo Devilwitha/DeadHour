@@ -187,6 +187,12 @@ protected:
 	 *  back to 0 above 30. */
 	uint8 HungerWarned = 0;
 	uint8 ThirstWarned = 0;
+	/** Where the base is (the middle of the densest group of built pieces, a bed pulls it its way), looked up every
+	 *  2 s at dusk and during the horde for the BASE marker. */
+	FVector BaseSpot = FVector::ZeroVector;
+	bool bHasBase = false;
+	float NextBaseScan = 0.f;
+	void FindBase();
 	/** Feed warnings as food and water run low, once per drop. */
 	void WarnVitals(ADHCharacter* C);
 	/** A red pulsing frame round a food or water bar under 20. */
