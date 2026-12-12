@@ -1811,9 +1811,32 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 	{
 		OpenMenu(EDHMenuPage::Pause);
 	}
-	// "firelook" (with -touch): one finger holds FIRE and drags it, another swipes across the screen, for a second;
+	// "autotrig": auto-fire on for this run (not saved) from 0.5 s on; the log says how many rounds it used in the
+	// next 3 s (the test kit arrives just after the spec; "zoo,near,turn7,tilt4" puts an infected under the crosshair)
+	if (Parts.Contains(TEXT("autotrig")))
+	{
+		TWeakObjectPtr<ADHCharacter> WeakChar = Char;
+		TSharedRef<int32> Ammo0 = MakeShared<int32>(0);
+		FTimerHandle Start, End;
+		GetWorldTimerManager().SetTimer(Start, FTimerDelegate::CreateWeakLambda(this, [WeakChar, Ammo0]()
+		{
+			if (WeakChar.IsValid())
+			{
+				*Ammo0 = WeakChar->CurrentMag(); // the magazine only: a kill may drop ammo that is picked up at once
+				WeakChar->bTouchAutoFire = true;
+			}
+		}), 0.5f, false);
+		GetWorldTimerManager().SetTimer(End, FTimerDelegate::CreateWeakLambda(this, [WeakChar, Ammo0]()
+		{
+			if (WeakChar.IsValid())
+			{
+				UE_LOG(LogTemp, Log, TEXT("DHTest autotrig: %d rounds used in 3 s (magazine %d -> %d)"), *Ammo0 - WeakChar->CurrentMag(), *Ammo0, WeakChar->CurrentMag());
+			}
+		}), 3.5f, false);
+	}
+	// "duallook" (with -touch): one finger holds FIRE and drags it, another swipes across the screen, for a second;
 	// the log says how far the view turned and how many shots went off
-	if (Parts.Contains(TEXT("firelook")))
+	if (Parts.Contains(TEXT("duallook")))
 	{
 		ADHHUD* TestHUD = Cast<ADHHUD>(GetHUD());
 		FVector2D FireAt;
@@ -1841,7 +1864,7 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 				if (*Step >= 20)
 				{
 					GetWorldTimerManager().ClearTimer(*Handle);
-					UE_LOG(LogTemp, Log, TEXT("DHTest firelook: view turned %.1f deg while firing (%d shots), %d look fingers"),
+					UE_LOG(LogTemp, Log, TEXT("DHTest duallook: view turned %.1f deg while firing (%d shots), %d look fingers"),
 						FRotator::NormalizeAxis(GetControlRotation().Yaw - Yaw0), *Shots, LookFingers.Num());
 					OnTouchReleased(ETouchIndex::Touch1, FVector(FireAt, 0.f));
 					OnTouchReleased(ETouchIndex::Touch2, FVector(SwipeAt, 0.f));
@@ -1850,7 +1873,7 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		}
 		else
 		{
-			UE_LOG(LogTemp, Warning, TEXT("DHTest firelook: no FIRE button (run with -touch)"));
+			UE_LOG(LogTemp, Warning, TEXT("DHTest duallook: no FIRE button (run with -touch)"));
 		}
 	}
 	if (Parts.Contains(TEXT("savenow")))
@@ -2796,6 +2819,7 @@ void ADHPlayerController::ApplyUserSettings()
 		Char->bInvertMouseY = S.bInvertY;
 		Char->TouchSensitivity = S.TouchSensitivity;
 		Char->bTouchAimAssist = bShowTouch && S.bAimAssist;
+		Char->bTouchAutoFire = (bShowTouch || FParse::Param(FCommandLine::Get(), TEXT("DHAutoFire"))) && S.bAutoFire;
 		Char->bGamepadAimAssist = S.bAimAssist;
 		Char->GamepadSensitivity = S.GamepadSensitivity;
 	}

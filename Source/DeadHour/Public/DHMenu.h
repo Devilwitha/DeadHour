@@ -41,6 +41,8 @@ struct DEADHOUR_API FDHUserSettings
 	bool bAutoSprint = true;
 	/** Touch and gamepad: the crosshair sticks to the infected and aiming down sights snaps onto them. */
 	bool bAimAssist = true;
+	/** Touch: fires by itself while the crosshair is on an infected. */
+	bool bAutoFire = false;
 	/** Phones: vibrate when you are hit, for blasts and heavy guns. */
 	bool bVibration = true;
 	/** Touch layout editor (Settings > Touch): each play button moved from its default place (X, Y in 1080-tall units,

@@ -142,6 +142,7 @@ void FDHUserSettings::Load()
 	GConfig->GetFloat(Section, TEXT("ButtonOpacity"), ButtonOpacity, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("AutoSprint"), bAutoSprint, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("AimAssist"), bAimAssist, GGameUserSettingsIni);
+	GConfig->GetBool(Section, TEXT("AutoFire"), bAutoFire, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("Vibration"), bVibration, GGameUserSettingsIni);
 	{
 		// "Fire:-120.0:35.5:1.10;Aim:..."
@@ -211,6 +212,7 @@ void FDHUserSettings::Save() const
 	GConfig->SetFloat(Section, TEXT("ButtonOpacity"), ButtonOpacity, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("AutoSprint"), bAutoSprint, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("AimAssist"), bAimAssist, GGameUserSettingsIni);
+	GConfig->SetBool(Section, TEXT("AutoFire"), bAutoFire, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("Vibration"), bVibration, GGameUserSettingsIni);
 	{
 		FString Layout;
@@ -490,6 +492,9 @@ void SDHMenu::Construct(const FArguments& InArgs)
 	if (FDHUserSettings::IsTouchDevice())
 	{
 		Row(MakeHeader(LOCTEXT("HdrTouch", "TOUCH")), 16.f);
+		Row(MakeCheck(LOCTEXT("AutoFire", "Auto-Feuer: schiesst, solange das Fadenkreuz auf einem Infizierten liegt"),
+			[]() { return FDHUserSettings::Get().bAutoFire; },
+			[](bool b) { FDHUserSettings::Get().bAutoFire = b; }));
 		Row(MakeSlider(LOCTEXT("TouchSens", "Touch-Empfindlichkeit"),
 			[]() { return (FDHUserSettings::Get().TouchSensitivity - 0.2f) / 2.8f; },
 			[](float V) { FDHUserSettings::Get().TouchSensitivity = 0.2f + V * 2.8f; },

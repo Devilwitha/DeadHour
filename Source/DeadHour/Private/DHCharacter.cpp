@@ -925,6 +925,7 @@ void ADHCharacter::TickFire(float DeltaSeconds)
 	{
 		EndMeleeSwing();
 	}
+	TickAutoFire(Now);
 	// a held trigger keeps firing; a tap fires once as soon as the gun is ready, even if the finger is already gone
 	if ((bTriggerHeld || Now < ShotPendingUntil) && !bBuildMode && !bMeleeSwinging)
 	{
@@ -1004,6 +1005,7 @@ void ADHCharacter::FirePressed()
 		StopSprintInternal();
 	}
 	bTriggerHeld = true;
+	bAutoTrigger = false; // the finger has it now
 	// out of a sprint the gun needs 0.12 s, and a phone may deliver press and release in one frame
 	ShotPendingUntil = GetWorld()->GetTimeSeconds() + 0.35f;
 }
@@ -1011,6 +1013,38 @@ void ADHCharacter::FirePressed()
 void ADHCharacter::FireReleased()
 {
 	bTriggerHeld = false; // a quick tap keeps its pending shot
+}
+
+void ADHCharacter::TickAutoFire(float Now)
+{
+	const FDHWeaponDef& W = CurrentWeapon();
+	const bool bAllowed = bTouchAutoFire && !bDead && !bBuildMode && !bSprinting && !bMeleeSwinging && !IsPanelOpen() && W.Id != EDHWeaponId::None;
+	if (!bAllowed)
+	{
+		bAutoOnTarget = false;
+	}
+	else if (Now >= NextAutoScan)
+	{
+		// what the crosshair is on, as far as the gun reaches but at most 50 m (no shooting through walls at things
+		// behind them, and no emptying a magazine at a speck down the street)
+		NextAutoScan = Now + 0.1f;
+		const FVector Start = Camera->GetComponentLocation();
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(DHAutoFire), false, this);
+		const ADHZombie* Z = GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + Camera->GetForwardVector() * FMath::Min(W.Range, 5000.f), ECC_Visibility, Params)
+			? Cast<ADHZombie>(Hit.GetActor()) : nullptr;
+		bAutoOnTarget = Z && !Z->bDead;
+	}
+	if (bAutoOnTarget && !bTriggerHeld && MagAmmo[ActiveSlot] > 0 && !bReloading)
+	{
+		bTriggerHeld = true; // single shot guns let go after each shot and come back here
+		bAutoTrigger = true;
+	}
+	else if (!bAutoOnTarget && bAutoTrigger)
+	{
+		bAutoTrigger = false;
+		bTriggerHeld = false;
+	}
 }
 
 void ADHCharacter::FireOnce()

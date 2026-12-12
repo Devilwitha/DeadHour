@@ -112,6 +112,8 @@ public:
 	float TouchSensitivity = 1.f;
 	/** Touch players get aim assist (friction over targets, snap on ADS). */
 	bool bTouchAimAssist = false;
+	/** Touch auto-fire (setting): the trigger pulls itself while the crosshair is on a living infected. */
+	bool bTouchAutoFire = false;
 	/** Gamepad players get the same aim assist while they use the gamepad. */
 	bool bGamepadAimAssist = false;
 	/** Right stick speed multiplier (settings). */
@@ -373,6 +375,11 @@ private:
 	float ShotPendingUntil = 0.f;
 	/** Lets go of the trigger and drops a pending tap shot. */
 	void ReleaseTrigger() { bTriggerHeld = false; ShotPendingUntil = 0.f; }
+	/** Auto-fire is holding the trigger (a press of FIRE takes it over); the crosshair is looked at ten times a second. */
+	bool bAutoTrigger = false;
+	bool bAutoOnTarget = false;
+	float NextAutoScan = 0.f;
+	void TickAutoFire(float Now);
 	bool bAimToggled = false;
 	float LastFireTime = -100.f;
 	float ServerLastFireTime = -100.f;
