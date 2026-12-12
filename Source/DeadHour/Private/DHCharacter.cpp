@@ -16,6 +16,7 @@
 #include "DHEffects.h"
 #include "DHWorkbench.h"
 #include "DHHUD.h"
+#include "DHMenu.h"
 #include "DHFPAnimInstance.h"
 #include "Animation/AnimSequence.h"
 #include "AnimationRuntime.h"
@@ -1048,7 +1049,7 @@ void ADHCharacter::FireOnce()
 	SpawnFireFX(true);
 	SpawnTracer(GetMuzzleLocation(true), End);
 	PlayWeaponSound(false);
-	Rumble(bHeavy ? 0.6f : 0.28f, bHeavy ? 0.12f : 0.06f);
+	Rumble(bHeavy ? 0.6f : 0.28f, bHeavy ? 0.12f : 0.06f, bHeavy);
 
 	ServerFire(Start, Dir, Spread, Seed);
 }
@@ -2239,11 +2240,21 @@ void ADHCharacter::UseSuppliesPad()
 	}
 }
 
-void ADHCharacter::Rumble(float Intensity, float Duration) const
+void ADHCharacter::Rumble(float Intensity, float Duration, bool bPhone) const
 {
-	if (!IsLocallyControlled() || !DHInput::IsUsingGamepad())
+	if (!IsLocallyControlled())
 	{
-		return; // phones would buzz on every shot
+		return;
+	}
+	if (!DHInput::IsUsingGamepad())
+	{
+		// phones buzz only for hits, blasts and heavy guns (a buzz on every shot gets old), and gentler
+		if (!bPhone || !FDHUserSettings::Get().bVibration || !FDHUserSettings::IsTouchDevice())
+		{
+			return;
+		}
+		Intensity *= 0.75f;
+		Duration = FMath::Min(Duration, 0.3f);
 	}
 	if (APlayerController* PC = Cast<APlayerController>(GetController()))
 	{
@@ -3649,7 +3660,7 @@ void ADHCharacter::AddCameraShake(float Strength)
 	if (IsLocallyControlled() && !bDead)
 	{
 		ShakeAmount = FMath::Min(ShakeAmount + Strength, 1.5f);
-		Rumble(Strength, 0.15f + Strength * 0.3f); // blasts, hits and the launcher
+		Rumble(Strength, 0.15f + Strength * 0.3f, true); // blasts, hits and the launcher
 	}
 }
 

@@ -39,6 +39,8 @@ struct DEADHOUR_API FDHUserSettings
 	bool bAutoSprint = true;
 	/** Touch and gamepad: the crosshair sticks to the infected and aiming down sights snaps onto them. */
 	bool bAimAssist = true;
+	/** Phones: vibrate when you are hit, for blasts and heavy guns. */
+	bool bVibration = true;
 	/** Gamepad right stick speed (1 = 160 degrees a second at full tilt). */
 	float GamepadSensitivity = 1.f;
 	float HudScale = 1.f;

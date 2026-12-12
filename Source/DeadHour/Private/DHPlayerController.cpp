@@ -411,7 +411,7 @@ void ADHPlayerController::ClientDamaged_Implementation(float Amount, FVector_Net
 	DamageFlashAmount = FMath::Clamp(Amount / 40.f, 0.2f, 1.f);
 	if (const ADHCharacter* Char = Cast<ADHCharacter>(GetPawn()))
 	{
-		Char->Rumble(0.3f + DamageFlashAmount * 0.6f, 0.2f);
+		Char->Rumble(0.3f + DamageFlashAmount * 0.6f, 0.2f, true);
 	}
 	// a grunt, louder for a hard hit (not one for every pellet or every lick of fire)
 	if (Amount >= 3.f && DamageFlashTime >= NextHurtSoundTime)

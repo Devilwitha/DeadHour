@@ -320,6 +320,7 @@ Unter dem Wetter liegt die Geräuschkulisse der Stadt: Tagsüber zwitschern Vög
 - **Rand rechts:** Android nimmt Berührungen, die in einem schmalen Streifen am Seitenrand beginnen, für die Zurück-Geste (etwa 30 dp). Deshalb sitzen der rechte Button-Block, **II**, die Waffenbox, die Minimap, das Waffen-Editor-Panel und die Inventar-, Karten- und Kisten-Fenster um 45 HUD-Einheiten (1080 hoch) vom rechten Rand weg. Hältst du das Handy andersherum und die Kamera-Aussparung liegt rechts, kommt ihre Breite noch dazu.
 - **Zielhilfe** (abschaltbar): Über einem Zombie wird das Fadenkreuz langsamer. Beim Zielen über Kimme und Korn springt es auf den Kopf, beim Schießen folgt es dem Ziel leicht.
 - In den Einstellungen gibt es unter *Touch* die Empfindlichkeit, Größe und Deckkraft der Buttons, Auto-Sprint und Zielhilfe.
+- **Vibration** (abschaltbar unter *Touch*): Das Handy vibriert, wenn dich etwas trifft, bei Explosionen in der Nähe, beim Granatwerfer und bei schweren Waffen (Schrotflinten, Sniper, DMR). Je härter der Treffer, desto stärker und länger, aber sanfter als am Gamepad. Normale Schüsse vibrieren nicht.
 
 Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faketouches` steuert die Maus die Finger, dann erscheint auch der Lauf-Stick.
 

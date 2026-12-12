@@ -110,7 +110,8 @@ public:
 	/** Right stick speed multiplier (settings). */
 	float GamepadSensitivity = 1.f;
 	/** Gamepad rumble (only while the gamepad is the active device). */
-	void Rumble(float Intensity, float Duration) const;
+	/** Gamepad rumble. bPhone: also buzz the phone (touch play, setting on) for what hits you, softer and shorter. */
+	void Rumble(float Intensity, float Duration, bool bPhone = false) const;
 	/** Touch: turn the camera by a finger swipe (pixels moved, viewport height in pixels). */
 	void AddTouchLook(const FVector2D& Delta, float ViewHeight);
 	/** Forward input of the move stick / keys (-1..1). */

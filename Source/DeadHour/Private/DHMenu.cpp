@@ -138,6 +138,7 @@ void FDHUserSettings::Load()
 	GConfig->GetFloat(Section, TEXT("ButtonOpacity"), ButtonOpacity, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("AutoSprint"), bAutoSprint, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("AimAssist"), bAimAssist, GGameUserSettingsIni);
+	GConfig->GetBool(Section, TEXT("Vibration"), bVibration, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("GamepadSensitivity"), GamepadSensitivity, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("HudScale"), HudScale, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("ShowFps"), bShowFps, GGameUserSettingsIni);
@@ -182,6 +183,7 @@ void FDHUserSettings::Save() const
 	GConfig->SetFloat(Section, TEXT("ButtonOpacity"), ButtonOpacity, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("AutoSprint"), bAutoSprint, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("AimAssist"), bAimAssist, GGameUserSettingsIni);
+	GConfig->SetBool(Section, TEXT("Vibration"), bVibration, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("GamepadSensitivity"), GamepadSensitivity, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("HudScale"), HudScale, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("ShowFps"), bShowFps, GGameUserSettingsIni);
@@ -423,6 +425,9 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		Row(MakeCheck(LOCTEXT("AutoSprint", "Automatisch sprinten (Stick ganz nach vorne)"),
 			[]() { return FDHUserSettings::Get().bAutoSprint; },
 			[](bool b) { FDHUserSettings::Get().bAutoSprint = b; }));
+		Row(MakeCheck(LOCTEXT("Vibration", "Vibration (Treffer, Explosionen, schwere Waffen)"),
+			[]() { return FDHUserSettings::Get().bVibration; },
+			[](bool b) { FDHUserSettings::Get().bVibration = b; }));
 	}
 
 	Row(MakeHeader(LOCTEXT("HdrGfx", "GRAFIK")), 16.f);
