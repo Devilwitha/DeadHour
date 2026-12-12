@@ -604,7 +604,7 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		]
 		+ SVerticalBox::Slot().AutoHeight()
 		[
-			SNew(SBox).MaxDesiredHeight(560.f)[ShopList]
+			SNew(SBox).MaxDesiredHeight(RowHeight(560.f, 370.f))[ShopList] // phones: the close button stays on screen
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 14, 0, 0)[ShopClose];
 
