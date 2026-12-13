@@ -61,24 +61,29 @@ for folder in INSTANCED_FOLDERS:
         path = asset.split(".")[0]
         if path not in INSTANCED and unreal.EditorAssetLibrary.find_asset_data(path).asset_class_path.asset_name == "StaticMesh":
             INSTANCED.append(path)
-bases = {}
-for path in INSTANCED:
-    if not exists(path):
-        continue
-    mesh = unreal.load_asset(path)
-    for slot in mesh.get_editor_property("static_materials"):
-        mi = slot.get_editor_property("material_interface")
-        if mi:
-            base = mi.get_base_material()
-            # engine materials are left alone (never write into the engine install; its default material handles every usage)
-            if not base.get_path_name().startswith("/Engine/"):
-                bases[base.get_path_name()] = base
-for path, base in bases.items():
-    if not base.get_editor_property("used_with_instanced_static_meshes"):
-        base.set_editor_property("used_with_instanced_static_meshes", True)
-        unreal.MaterialEditingLibrary.recompile_material(base)
-        unreal.EditorAssetLibrary.save_loaded_asset(base, False)
-        log("instanced usage on " + path)
+def flag_instanced(mesh_paths):
+    """Sets the instanced usage on the base materials of these meshes (also run for the city copies made in step 9)."""
+    bases = {}
+    for path in mesh_paths:
+        if not exists(path):
+            continue
+        mesh = unreal.load_asset(path)
+        for slot in mesh.get_editor_property("static_materials"):
+            mi = slot.get_editor_property("material_interface")
+            if mi:
+                base = mi.get_base_material()
+                # engine materials are left alone (never write into the engine install; its default material handles every usage)
+                if not base.get_path_name().startswith("/Engine/"):
+                    bases[base.get_path_name()] = base
+    for path, base in bases.items():
+        if not base.get_editor_property("used_with_instanced_static_meshes"):
+            base.set_editor_property("used_with_instanced_static_meshes", True)
+            unreal.MaterialEditingLibrary.recompile_material(base)
+            unreal.EditorAssetLibrary.save_loaded_asset(base, False)
+            log("instanced usage on " + path)
+
+
+flag_instanced(INSTANCED)
 # the ammo crate is copied so the pack's 40 other boxes and its 36 MB sky panorama stay out of the cook
 CRATE = "/Game/DeadHour/Props/SM_RPGBox_01_DH"
 if exists("/Game/Ammo_and_bullets_Pack/Meshes/Components/SM_RPGBox_01") and not exists(CRATE):
@@ -387,6 +392,9 @@ for src in CITY_COPIES:
         unreal.EditorAssetLibrary.duplicate_asset(src, dst)
         unreal.EditorAssetLibrary.save_asset(dst)
         log("copied " + dst)
+# the city draws these as instanced meshes too: without the usage the slum kit's signs, awnings, cables, vents and
+# the aspens fall back to the grey default material in game (their leaves show as square cards)
+flag_instanced([CITY + src.rsplit("/", 1)[1] + "_DH" for src in CITY_COPIES])
 # Brushify's textures are up to 4K (mountains 400 m away, rocks, bushes): 1024 is plenty and saves ~170 MB
 REG = unreal.AssetRegistryHelpers.get_asset_registry()
 HARD = unreal.AssetRegistryDependencyOptions(include_soft_package_references=False, include_hard_package_references=True,
