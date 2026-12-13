@@ -2038,7 +2038,46 @@ void ADHHUD::DrawMarker(const FVector& World, const FString& Label, const FLinea
 	Dir.Normalize();
 	const FVector2D C(W * 0.5f, H * 0.5f);
 	const float HalfW = W * 0.5f - Margin, HalfH = H * 0.5f - Margin;
-	const float T = FMath::Min(HalfW / FMath::Max(KINDA_SMALL_NUMBER, FMath::Abs(Dir.X)), HalfH / FMath::Max(KINDA_SMALL_NUMBER, FMath::Abs(Dir.Y)));
+	float T = FMath::Min(HalfW / FMath::Max(KINDA_SMALL_NUMBER, FMath::Abs(Dir.X)), HalfH / FMath::Max(KINDA_SMALL_NUMBER, FMath::Abs(Dir.Y)));
+	const FVector2D LabelOffset(-Dir.X * 40.f * S, -Dir.Y * 26.f * S);
+	// phones: the edges are lined with touch buttons, drawn over the markers. One that would land under a button
+	// (or its label would) moves in along its own direction until it is clear, so it still points the right way.
+	// TouchButtons is last frame's (the buttons are drawn after the markers) and empty without the touch layout.
+	if (TouchButtons.Num() > 0)
+	{
+		float TW = 0.f, TH = 0.f;
+		GetTextSize(Text, TW, TH, GEngine->GetMediumFont(), 0.95f * S);
+		const float Pad = 6.f * S;
+		auto Blocked = [&](const FVector2D& At)
+		{
+			const FVector2D LabelAt = At + LabelOffset;
+			const FBox2D Boxes[] = { FBox2D(At - FVector2D(16.f * S), At + FVector2D(16.f * S)).ExpandBy(Pad),
+				FBox2D(LabelAt - FVector2D(TW, TH) * 0.5f, LabelAt + FVector2D(TW, TH) * 0.5f).ExpandBy(Pad) };
+			for (const FDHTouchButton& B : TouchButtons)
+			{
+				for (const FBox2D& Box : Boxes)
+				{
+					if (B.Extent.IsZero() ? Box.ComputeSquaredDistanceToPoint(B.Center) < FMath::Square(B.Radius)
+						: Box.Intersect(FBox2D(B.Center - B.Extent, B.Center + B.Extent)))
+					{
+						return true;
+					}
+				}
+			}
+			return false;
+		};
+		// not closer to the crosshair than a third of the way; if nothing is free by then, the edge it is
+		const float MinT = FMath::Min(HalfW, HalfH) * 0.35f;
+		float Try = T;
+		while (Try > MinT && Blocked(C + Dir * Try))
+		{
+			Try -= 8.f * S;
+		}
+		if (Try > MinT)
+		{
+			T = Try;
+		}
+	}
 	P = C + Dir * T;
 	const FVector2D Side(-Dir.Y, Dir.X);
 	const FVector2D Tip = P + Dir * 14.f * S;
@@ -2047,7 +2086,7 @@ void ADHHUD::DrawMarker(const FVector& World, const FString& Label, const FLinea
 	DrawLine(Tip.X, Tip.Y, A.X, A.Y, Color, 3.f);
 	DrawLine(Tip.X, Tip.Y, B.X, B.Y, Color, 3.f);
 	DrawLine(A.X, A.Y, B.X, B.Y, Color, 3.f);
-	DrawCenteredText(Text, P.X - Dir.X * 40.f * S, P.Y - Dir.Y * 26.f * S, Color, 0.95f * S);
+	DrawCenteredText(Text, P.X + LabelOffset.X, P.Y + LabelOffset.Y, Color, 0.95f * S);
 }
 
 void ADHHUD::FindBase()
