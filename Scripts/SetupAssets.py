@@ -398,6 +398,69 @@ for src in CITY_COPIES:
 # the city draws these as instanced meshes too: without the usage the slum kit's signs, awnings, cables, vents and
 # the aspens fall back to the grey default material in game (their leaves show as square cards)
 flag_instanced([CITY + src.rsplit("/", 1)[1] + "_DH" for src in CITY_COPIES])
+
+# 9b) Survival Game Kit models the game places (build parts in three materials, bed, chests, campfire, workbench,
+#     loot bags and backpacks, melee weapons, a rock): copied into /Game/DeadHour/Kit, which DefaultGame.ini points
+#     at. Cooking the kit's Meshes/Static folder whole brought ~95 unused models and ~78 MB of textures to the phone.
+SGK_STATIC = "/Game/SurvivalGameKitV2/Meshes/Static/"
+KIT = "/Game/DeadHour/Kit/"
+KIT_COPIES = [SGK_STATIC + p for p in (
+    "SM_Axe", "SM_Bed", "SM_Campfire_01", "SM_Cave_Rock_Small01", "SM_Chest_Closed", "SM_Chest_Open", "SM_Cooler",
+    "SM_CraftingBench", "SM_Forge_Hammer_01", "SM_G4Backpack_01", "SM_Knife", "SM_Lantern_01", "SM_MegaBackpack_01",
+    "SM_Pickaxe_01", "SM_ScrapCardboard_Large_01", "SM_ScrapCardboard_Small_01", "SM_TreasureBags02",
+    "WoodBuildParts/SM_Wall_Wood_01", "WoodBuildParts/SM_ShortWall_Wood_01", "WoodBuildParts/SM_WindowFrame_Wood_01",
+    "WoodBuildParts/SM_DoorFrame_Wood_01", "WoodBuildParts/SM_Door_Wood_01", "WoodBuildParts/SM_Floor_Wood_01",
+    "WoodBuildParts/SM_FoundationStairs_Wood_01",
+    "StoneBuildParts/SM_Wall_Stone_01", "StoneBuildParts/SM_ShortWall_Stone_01", "StoneBuildParts/SM_WindowFrame_Stone_01",
+    "StoneBuildParts/SM_DoorFrame_Stone_01", "StoneBuildParts/SM_Floor_Stone_01",
+    "MetalBuildParts/SM_Wall_Metal_01", "MetalBuildParts/SM_ShortWall_Metal_01", "MetalBuildParts/SM_WindowFrame_Metal_01",
+    "MetalBuildParts/SM_DoorFrame_Metal_01", "MetalBuildParts/SM_Floor_Metal_01")]
+for src in KIT_COPIES:
+    dst = KIT + src.rsplit("/", 1)[1] + "_DH"
+    if exists(src) and not exists(dst):
+        unreal.EditorAssetLibrary.duplicate_asset(src, dst)
+        unreal.EditorAssetLibrary.save_asset(dst)
+        log("copied " + dst)
+flag_instanced([KIT + src.rsplit("/", 1)[1] + "_DH" for src in KIT_COPIES])
+# Some kit materials are instances of an engine material (the workbench's of BaseFlattenMaterial), which lacks the
+# instanced usage, so the instanced workbench showed the default material. The engine install is never written:
+# the copy gets its own copy of the parent (flagged) and of the instance, re-parented to it.
+mel = unreal.MaterialEditingLibrary
+for src in KIT_COPIES:
+    path = KIT + src.rsplit("/", 1)[1] + "_DH"
+    if not exists(path):
+        continue
+    mesh = unreal.load_asset(path)
+    slots = mesh.get_editor_property("static_materials")
+    changed = False
+    for slot in slots:
+        mi = slot.get_editor_property("material_interface")
+        if not isinstance(mi, unreal.MaterialInstanceConstant):
+            continue
+        base = mi.get_base_material()
+        if not base.get_path_name().startswith("/Engine/") or base.get_editor_property("used_with_instanced_static_meshes"):
+            continue
+        own_base = KIT + "M_DH_" + base.get_name()
+        if not exists(own_base):
+            unreal.EditorAssetLibrary.duplicate_asset(base.get_path_name().split(".")[0], own_base)
+            nb = unreal.load_asset(own_base)
+            nb.set_editor_property("used_with_instanced_static_meshes", True)
+            mel.recompile_material(nb)
+            unreal.EditorAssetLibrary.save_asset(own_base)
+            log("copied " + own_base)
+        own_mi = KIT + mi.get_name() + "_DH"
+        if not exists(own_mi):
+            unreal.EditorAssetLibrary.duplicate_asset(mi.get_path_name().split(".")[0], own_mi)
+            nmi = unreal.load_asset(own_mi)
+            mel.set_material_instance_parent(nmi, unreal.load_asset(own_base))
+            unreal.EditorAssetLibrary.save_asset(own_mi)
+            log("copied " + own_mi)
+        slot.set_editor_property("material_interface", unreal.load_asset(own_mi))
+        changed = True
+    if changed:
+        mesh.set_editor_property("static_materials", slots)
+        unreal.EditorAssetLibrary.save_asset(path)
+        log("own materials on " + path)
 # Brushify's textures are up to 4K (mountains 400 m away, rocks, bushes): 1024 is plenty and saves ~170 MB
 REG = unreal.AssetRegistryHelpers.get_asset_registry()
 HARD = unreal.AssetRegistryDependencyOptions(include_soft_package_references=False, include_hard_package_references=True,
