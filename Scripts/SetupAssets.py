@@ -479,6 +479,15 @@ for src, keep in THROW_COPIES.items():
         mesh_sub.set_lods(mesh, opts)
         unreal.EditorAssetLibrary.save_loaded_asset(mesh, False)
         log("reduced %s to %d triangles" % (dst, mesh.get_num_triangles(0)))
+
+# 9d) The first-person arms (the FPS template's SKM_Manny): copied into /Game/DeadHour/Player, which DefaultGame.ini
+#     points at. Cooking the template's Demo/Characters folder whole brought Quinn, the UE4 mannequin, six team
+#     colour variants and their textures (~13 MB) to the phone. The copy keeps the skeleton, so the FPP sets still fit.
+ARMS = "/Game/DeadHour/Player/SKM_Manny_DH"
+if exists("/Game/FPS/Demo/Characters/Mannequins/Meshes/SKM_Manny") and not exists(ARMS):
+    unreal.EditorAssetLibrary.duplicate_asset("/Game/FPS/Demo/Characters/Mannequins/Meshes/SKM_Manny", ARMS)
+    unreal.EditorAssetLibrary.save_asset(ARMS)
+    log("copied " + ARMS)
 # Brushify's textures are up to 4K (mountains 400 m away, rocks, bushes): 1024 is plenty and saves ~170 MB
 REG = unreal.AssetRegistryHelpers.get_asset_registry()
 HARD = unreal.AssetRegistryDependencyOptions(include_soft_package_references=False, include_hard_package_references=True,
