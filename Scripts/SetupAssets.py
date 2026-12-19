@@ -44,7 +44,6 @@ INSTANCED = [
     "/Game/FPS/Environment/Meshes/SM_Tower_01", "/Game/FPS/Environment/Meshes/SM_Tower_03",
     "/Game/FPS/Environment/Meshes/SM_Background_Building_01", "/Game/FPS/Environment/Meshes/SM_Container_3",
     "/Game/FPS/Environment/Meshes/SM_Jersey_Barrier_1",
-    "/Game/Vehicles/SportsCar/SM_SportsCar", "/Game/Vehicles/OffroadCar/SM_Offroad_Body",
 ]
 # the city's props, the parts of the walk-in houses and buildings and the car wrecks: every model in these folders
 INSTANCED_FOLDERS = [
@@ -385,10 +384,7 @@ CITY_COPIES += [PBG + "Meshes/Foliage/SM_Aspen_Tree_01",
                 BRU + "Meshes/Cliffs/Meshes/Cliff_Large_02/S_Cliff_Large_02",
                 BRU + "Meshes/Foliage/Bushes/GenericBush/S_GenericBush_Large", BRU + "Meshes/Foliage/Bushes/GenericBush/S_GenericBush_Medium",
                 BRU + "Meshes/Foliage/Bushes/GenericBush/S_GenericBush_Small",
-                "/Game/Ammo_and_bullets_Pack/Meshes/Components/SM_GrenadeBox1_01",
-                # the vehicle template's bodies as wheel-less wrecks: copied, so the template folders (driveable
-                # skeletal cars, control rig, anim Blueprints that need the ChaosVehicles plugin) stay out of the cook
-                "/Game/Vehicles/SportsCar/SM_SportsCar", "/Game/Vehicles/OffroadCar/SM_Offroad_Body"]
+                "/Game/Ammo_and_bullets_Pack/Meshes/Components/SM_GrenadeBox1_01"]
 for src in CITY_COPIES:
     dst = CITY + src.rsplit("/", 1)[1] + "_DH"
     if exists(src) and not exists(dst):
