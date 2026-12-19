@@ -461,6 +461,28 @@ for src in KIT_COPIES:
         unreal.EditorAssetLibrary.save_loaded_asset(mesh, False)
         log("own materials on " + path)
 
+# 9c) Bomb Pack throwables (molotov, flashbang, smoke grenade): copied into /Game/DeadHour/Throw, which DefaultGame.ini
+#     points at, so the pack's Mesh folder (with an unused 36k-triangle grenade) stays out of the cook. The molotov
+#     comes with 140k triangles and no LODs; the game flies it at 28 cm, so its copy is reduced to 8 % (~11k).
+BOMB = "/Game/BombPack/Mesh/"
+THROW = "/Game/DeadHour/Throw/"
+THROW_COPIES = {"Molotov/SM_Molotov": 0.08, "FlashBomb/SM_FlashBomb": 1.0, "SmokeBomb/SM_SmokeBomb": 1.0}
+# editor subsystems are not up in a commandlet; the LOD helpers need no state, so a loose instance does
+mesh_sub = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem) or unreal.StaticMeshEditorSubsystem()
+for src, keep in THROW_COPIES.items():
+    dst = THROW + src.rsplit("/", 1)[1] + "_DH"
+    if exists(BOMB + src) and not exists(dst):
+        unreal.EditorAssetLibrary.duplicate_asset(BOMB + src, dst)
+        unreal.EditorAssetLibrary.save_asset(dst)
+        log("copied " + dst)
+    mesh = unreal.load_asset(dst) if exists(dst) else None
+    if mesh and keep < 1.0 and abs(mesh_sub.get_lod_reduction_settings(mesh, 0).percent_triangles - keep) > 0.001:
+        opts = unreal.StaticMeshReductionOptions()
+        opts.set_editor_property("auto_compute_lod_screen_size", False)
+        opts.set_editor_property("reduction_settings", [unreal.StaticMeshReductionSettings(keep, 1.0)])
+        mesh_sub.set_lods(mesh, opts)
+        unreal.EditorAssetLibrary.save_loaded_asset(mesh, False)
+        log("reduced %s to %d triangles" % (dst, mesh.get_num_triangles(0)))
 # Brushify's textures are up to 4K (mountains 400 m away, rocks, bushes): 1024 is plenty and saves ~170 MB
 REG = unreal.AssetRegistryHelpers.get_asset_registry()
 HARD = unreal.AssetRegistryDependencyOptions(include_soft_package_references=False, include_hard_package_references=True,

@@ -2450,15 +2450,34 @@ void ADHPlayerController::RunClientTest()
 	{
 		Char->ThrowGrenade();
 	}
-	// "throwmolotov", "throwflash", "throwsmoke": pick it and throw it at once
+	// "throwmolotov", "throwflash", "throwsmoke": pick it and throw it at once. With a time ("throwmolotov54") it
+	// leaves 5.4 s into the step instead, to catch it in flight (screenshots are taken at 5.5 s; this runs 1.5 s in)
 	{
 		const TPair<const TCHAR*, EDHItem> Throws[] = { { TEXT("throwmolotov"), EDHItem::Molotov }, { TEXT("throwflash"), EDHItem::Flashbang }, { TEXT("throwsmoke"), EDHItem::SmokeGrenade } };
 		for (const TPair<const TCHAR*, EDHItem>& T : Throws)
 		{
-			if (Spec.Contains(T.Key))
+			if (!Spec.Contains(T.Key))
 			{
-				Char->SelectThrowable(T.Value);
-				Char->ThrowGrenade();
+				continue;
+			}
+			const EDHItem Item = T.Value;
+			auto Throw = [Char, Item]()
+			{
+				if (IsValid(Char))
+				{
+					Char->SelectThrowable(Item);
+					Char->ThrowGrenade();
+				}
+			};
+			int32 ThrowAt = 0;
+			if (FParse::Value(*Spec, T.Key, ThrowAt) && ThrowAt > 0)
+			{
+				FTimerHandle HT;
+				GetWorldTimerManager().SetTimer(HT, Throw, FMath::Max(ThrowAt * 0.1f - 1.5f, 0.05f), false);
+			}
+			else
+			{
+				Throw();
 			}
 		}
 	}
