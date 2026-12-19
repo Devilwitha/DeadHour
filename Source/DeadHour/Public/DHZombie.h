@@ -79,6 +79,8 @@ public:
 	bool IsBlinded() const;
 
 	bool IsHorde() const { return bHorde; }
+	/** Server: it watches a supply drop and stays there instead of drifting toward the living. */
+	void MakeGuard() { bGuard = true; }
 	bool IsBoss() const { return Type == EDHZombieType::Boss || Type == EDHZombieType::Matriarch; }
 	/** Server: cut a limb and everything below it off; Push throws the piece. No-op without the gore model. */
 	void Sever(EDHLimb Limb, const FVector& Push);
@@ -166,6 +168,7 @@ protected:
 	float Damage = 18.f;
 	float MoveSpeed = 250.f;
 	bool bHorde = false;
+	bool bGuard = false;
 	bool bExploded = false;
 	bool bLastHitHead = false;
 	bool bLastHitMelee = false;

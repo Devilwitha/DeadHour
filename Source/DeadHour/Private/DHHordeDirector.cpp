@@ -26,7 +26,7 @@ ADHHordeDirector::ADHHordeDirector()
 	HordeBase = 32;
 	HordePerDay = 18;
 	HordeCap = 180;
-	AmbientPerPlayer = 6;
+	AmbientPerPlayer = 9;   // with 6 a phone player could loot for minutes without meeting one; the night horde runs 60 at once
 #endif
 }
 
@@ -410,9 +410,13 @@ void ADHHordeDirector::SpawnGuards(const FVector& Center, int32 Count)
 		const float Angle = FMath::FRandRange(0.f, 2.f * PI);
 		const float Dist = FMath::FRandRange(700.f, 1600.f);
 		FVector Loc;
-		if (FindGround(Center + FVector(FMath::Cos(Angle) * Dist, FMath::Sin(Angle) * Dist, 0.f), Loc) && SpawnZombie(Loc, false, PickType(CurrentNight() + 2, false)))
+		if (FindGround(Center + FVector(FMath::Cos(Angle) * Dist, FMath::Sin(Angle) * Dist, 0.f), Loc))
 		{
-			--Count;
+			if (ADHZombie* Z = SpawnZombie(Loc, false, PickType(CurrentNight() + 2, false)))
+			{
+				Z->MakeGuard();
+				--Count;
+			}
 		}
 	}
 }

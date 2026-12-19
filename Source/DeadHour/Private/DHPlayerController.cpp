@@ -1415,6 +1415,38 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 				WeakChar->AddMovementInput(FRotator(0.f, GetControlRotation().Yaw, 0.f).Vector(), 1.f);
 			}), 0.02f, true);
 		}
+		else if (P == TEXT("roamers"))
+		{
+			// once a second through the step: how far the roaming infected are and whether they come your way
+			TSharedRef<FTimerHandle> Handle = MakeShared<FTimerHandle>();
+			TSharedRef<int32> Left = MakeShared<int32>(6);
+			TWeakObjectPtr<ADHCharacter> WeakChar = Char;
+			GetWorldTimerManager().SetTimer(*Handle, FTimerDelegate::CreateWeakLambda(this, [this, Handle, Left, WeakChar]()
+			{
+				if (!WeakChar.IsValid() || --*Left < 0)
+				{
+					GetWorldTimerManager().ClearTimer(*Handle);
+					return;
+				}
+				const FVector At = WeakChar->GetActorLocation();
+				int32 Count = 0, Close = 0, Moving = 0, Toward = 0;
+				float Nearest = 0.f;
+				for (TActorIterator<ADHZombie> It(GetWorld()); It; ++It)
+				{
+					if (It->bDead || It->IsHorde()) continue;
+					const float D = FVector::Dist2D(At, It->GetActorLocation());
+					Nearest = Count++ == 0 ? D : FMath::Min(Nearest, D);
+					Close += D < 2200.f ? 1 : 0;
+					const FVector V = It->GetVelocity();
+					if (V.Size2D() > 30.f)
+					{
+						++Moving;
+						Toward += FVector::DotProduct(V.GetSafeNormal2D(), (At - It->GetActorLocation()).GetSafeNormal2D()) > 0.f ? 1 : 0;
+					}
+				}
+				UE_LOG(LogTemp, Log, TEXT("DHTest roamers: %d alive, nearest %.0f m, %d within 22 m, %d of %d moving your way"), Count, Nearest / 100.f, Close, Toward, Moving);
+			}), 1.f, true);
+		}
 	}
 	ADHHordeDirector* Director = ADHHordeDirector::Get(Char);
 	const bool bZoo = Parts.Contains(TEXT("zoo"));
@@ -2172,7 +2204,7 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		}
 	}
 	Char->ForceNetUpdate();
-	if (bZoo || bGoreFly || bDummies || Parts.Contains(TEXT("gore")) || Parts.Contains(TEXT("live")) || Parts.Contains(TEXT("basetest")))
+	if (bZoo || bGoreFly || bDummies || Parts.Contains(TEXT("gore")) || Parts.Contains(TEXT("live")) || Parts.Contains(TEXT("roamers")) || Parts.Contains(TEXT("basetest")))
 	{
 		// an earlier step's clean-up must not take this step's infected away
 		GetWorldTimerManager().ClearTimer(CheatTimer);

@@ -643,10 +643,18 @@ void ADHZombie::Think()
 	float BestDist = 1e9f;
 	bool bSmoked = false;
 	FVector SmokeAt = FVector::ZeroVector;
+	// the nearest survivor, noticed or not: a roamer with nothing to do drifts that way
+	const ADHCharacter* Nearest = nullptr;
+	float NearestDist = 1e9f;
 	for (TActorIterator<ADHCharacter> It(GetWorld()); It; ++It)
 	{
 		if (It->bDead) continue;
 		const float D = FVector::Dist(MyLoc, It->GetActorLocation());
+		if (D < NearestDist)
+		{
+			NearestDist = D;
+			Nearest = *It;
+		}
 		// nobody sees through smoke, not even the horde (right next to you they still find you)
 		if (D > 250.f && ADHSmokeCloud::BlocksSight(GetWorld(), MyLoc + FVector(0.f, 0.f, 60.f), It->GetActorLocation() + FVector(0.f, 0.f, 40.f), &SmokeAt))
 		{
@@ -730,9 +738,16 @@ void ADHZombie::Think()
 	}
 	else
 	{
-		if (FMath::FRand() < 0.05f)
+		// roamers spawn 30-60 m out and only notice you from 22 m: left to chance most never
+		// cross your path, so beyond 25 m half their turns lean your way, never straight at you
+		const bool bDrift = Nearest && !bGuard && NearestDist > 2500.f;
+		if (FMath::FRand() < (bDrift ? 0.1f : 0.05f))
 		{
 			WanderDir = FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), 0.f).GetSafeNormal();
+			if (bDrift && FMath::RandBool())
+			{
+				WanderDir = (Nearest->GetActorLocation() - MyLoc).GetSafeNormal2D().RotateAngleAxis(FMath::FRandRange(-60.f, 60.f), FVector::UpVector);
+			}
 		}
 		Desired = WanderDir;
 	}
