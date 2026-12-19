@@ -431,9 +431,9 @@ for src in KIT_COPIES:
     if not exists(path):
         continue
     mesh = unreal.load_asset(path)
-    slots = mesh.get_editor_property("static_materials")
     changed = False
-    for slot in slots:
+    # the slots Python hands out are copies: set_material writes the mesh itself
+    for index, slot in enumerate(mesh.get_editor_property("static_materials")):
         mi = slot.get_editor_property("material_interface")
         if not isinstance(mi, unreal.MaterialInstanceConstant):
             continue
@@ -455,12 +455,12 @@ for src in KIT_COPIES:
             mel.set_material_instance_parent(nmi, unreal.load_asset(own_base))
             unreal.EditorAssetLibrary.save_asset(own_mi)
             log("copied " + own_mi)
-        slot.set_editor_property("material_interface", unreal.load_asset(own_mi))
+        mesh.set_material(index, unreal.load_asset(own_mi))
         changed = True
     if changed:
-        mesh.set_editor_property("static_materials", slots)
-        unreal.EditorAssetLibrary.save_asset(path)
+        unreal.EditorAssetLibrary.save_loaded_asset(mesh, False)
         log("own materials on " + path)
+
 # Brushify's textures are up to 4K (mountains 400 m away, rocks, bushes): 1024 is plenty and saves ~170 MB
 REG = unreal.AssetRegistryHelpers.get_asset_registry()
 HARD = unreal.AssetRegistryDependencyOptions(include_soft_package_references=False, include_hard_package_references=True,
