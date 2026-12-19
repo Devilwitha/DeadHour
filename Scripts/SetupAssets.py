@@ -878,4 +878,29 @@ if os.path.isdir(GEN_DIR):
 else:
     log("no generated sounds: run Scripts/GenerateSounds.py first")
 
+# 14) Cook list: the cooker does not follow config, so the assets Dead Hour Assets points at were brought in by cooking
+#     their pack folders whole (DirectoriesToAlwaysCook), with every unused model, texture and sound in them. The cook
+#     list in /Game/DeadHour (always cooked) soft-references each asset path the config files name; the cooker follows
+#     those with their dependencies. Re-run the script after pointing a setting at an asset from a new place.
+import glob
+import re
+COOK_LIST = "/Game/DeadHour/DH_CookList"
+proj = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
+config_text = "".join(open(p, encoding="utf-8", errors="replace").read() for p in sorted(glob.glob(proj + "Config/*.ini")))
+wanted = set()
+for path in re.findall(r"/Game/[A-Za-z0-9_/]+(?:\.[A-Za-z0-9_]+)?", config_text):
+    pkg, _, name = path.partition(".")
+    if pkg.startswith("/Game/DeadHour/") or not exists(pkg):
+        continue  # always cooked anyway, or a folder
+    name = name[:-2] if name.endswith("_C") else name  # a Blueprint class: the Blueprint brings it along
+    wanted.add(pkg + "." + (name or pkg.rsplit("/", 1)[1]))
+wanted = sorted(wanted)
+cook_list = unreal.load_asset(COOK_LIST) if exists(COOK_LIST) else unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+    COOK_LIST.rsplit("/", 1)[1], COOK_LIST.rsplit("/", 1)[0], unreal.DHCookList, unreal.DataAssetFactory())
+have = [p.export_text() for p in cook_list.get_editor_property("assets")]
+if have != wanted:
+    cook_list.set_editor_property("assets", [unreal.SoftObjectPath(p) for p in wanted])
+    unreal.EditorAssetLibrary.save_loaded_asset(cook_list, False)
+    log("cook list: %d assets" % len(wanted))
+
 log("done")
