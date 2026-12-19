@@ -386,7 +386,7 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 
 | Token | Wirkung |
 |---|---|
-| `rifle` (Standard), `smg`, `shotgun`, `pistol`, `sniper`, `ak`, `val`, `p90`, `mac`, `shot12`, `lmg`, `gl`, `m45`, `dmr`, `slug`, `m4a4`, `m1982` | Waffe (dazu 6 40-mm-Granaten) |
+| `rifle` (Standard), `smg`, `shotgun`, `pistol`, `sniper`, `ak`, `val`, `p90`, `mac`, `shot12`, `lmg`, `gl`, `m45`, `dmr`, `slug`, `m4a4`, `m1982` | Waffe (dazu 6 40-mm-Granaten). Sind in einer Serie schon beide Plätze belegt, ersetzt die genannte Waffe die zweite |
 | `reddot`, `prism`, `scope`, `supp`, `laser`, `tier1` bis `tier3` | Anbauteile und Upgrade-Stufe |
 | `ads`, `fire` | Zielt dauerhaft / schießt jede Sekunde |
 | `cash`, `levelup`, `perks`, `shop` | +$5000 / zwei Level / Perk-Auswahl öffnen / zum nächsten Händler und Shop öffnen |

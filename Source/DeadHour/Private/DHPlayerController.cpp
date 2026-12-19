@@ -2152,6 +2152,13 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 	Char->Inventory->Add(EDHItem::AmmoSniper, 40);
 	Char->Inventory->Add(EDHItem::AmmoSMG, 120);
 	Char->Inventory->Add(EDHItem::Ammo40mm, 6);
+	// a weapon named in a later step of a sequence (both slots taken by then) replaces the second one instead of
+	// going into the bag
+	const bool bNamedWeapon = Weapon != EDHWeaponId::Rifle || Parts.Contains(TEXT("rifle"));
+	if (bNamedWeapon && Char->Slots[0] != Weapon && Char->Slots[1] != Weapon && Char->Slots[0] != EDHWeaponId::None && Char->Slots[1] != EDHWeaponId::None)
+	{
+		Char->Slots[1] = EDHWeaponId::None;
+	}
 	Char->ReceiveWeapon(Weapon);
 	// "mag0": the test weapon comes with an empty magazine (the reserve stays)
 	const bool bEmptyMag = Parts.Contains(TEXT("mag0"));
