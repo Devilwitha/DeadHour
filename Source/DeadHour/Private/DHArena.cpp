@@ -9,6 +9,7 @@
 #include "DHZombie.h"
 #include "EngineUtils.h"
 #include "Components/CapsuleComponent.h"
+#include "Camera/PlayerCameraManager.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
@@ -729,4 +730,183 @@ bool ADHArenaBreach::Repair(ADHCharacter* By)
 	BoardHealth = 0.f;
 	ApplyBoards();
 	return true;
+}
+
+// ============================================================================
+// Power-up
+// ============================================================================
+
+ADHArenaPowerUp::ADHArenaPowerUp()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	bReplicates = true;
+	bAlwaysRelevant = true;
+	SetNetUpdateFrequency(4.f);
+
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	SetRootComponent(Root);
+	Spinner = CreateDefaultSubobject<USceneComponent>(TEXT("Spinner"));
+	Spinner->SetupAttachment(Root);
+	Spinner->SetRelativeLocation(FVector(0.f, 0.f, 75.f));
+	auto Visual = [this](const TCHAR* Name, USceneComponent* Parent)
+	{
+		UStaticMeshComponent* C = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+		C->SetupAttachment(Parent);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCanEverAffectNavigation(false);
+		C->SetCastShadow(false);
+		return C;
+	};
+	// a block on its corner, a smaller bright one in it, a ring of light on the floor
+	Core = Visual(TEXT("Core"), Spinner);
+	Core->SetRelativeRotation(FRotator(45.f, 0.f, 35.26f));
+	Core->SetRelativeScale3D(FVector(0.32f));
+	Inner = Visual(TEXT("Inner"), Spinner);
+	Inner->SetRelativeRotation(FRotator(0.f, 45.f, 0.f));
+	Inner->SetRelativeScale3D(FVector(0.18f, 0.18f, 0.42f));
+	Halo = Visual(TEXT("Halo"), Root);
+	Halo->SetRelativeLocation(FVector(0.f, 0.f, 2.f));
+	Halo->SetRelativeScale3D(FVector(0.9f, 0.9f, 0.02f));
+	Glow = CreateDefaultSubobject<UPointLightComponent>(TEXT("Glow"));
+	Glow->SetupAttachment(Spinner);
+	Glow->SetCastShadows(false);
+	Glow->SetAttenuationRadius(420.f);
+	Glow->SetIntensity(3500.f);
+	Label = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Label"));
+	Label->SetupAttachment(Root);
+	Label->SetRelativeLocation(FVector(0.f, 0.f, 150.f));
+	Label->SetHorizontalAlignment(EHTA_Center);
+	Label->SetVerticalAlignment(EVRTA_TextCenter);
+	Label->SetWorldSize(26.f);
+	Label->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+}
+
+void ADHArenaPowerUp::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ADHArenaPowerUp, Kind);
+}
+
+ADHArenaPowerUp* ADHArenaPowerUp::Spawn(UWorld* World, EDHPowerUp InKind, const FVector& Feet)
+{
+	const FTransform Xform(Feet);
+	ADHArenaPowerUp* U = World ? World->SpawnActorDeferred<ADHArenaPowerUp>(ADHArenaPowerUp::StaticClass(), Xform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn) : nullptr;
+	if (!U)
+	{
+		return nullptr;
+	}
+	U->Kind = InKind;
+	U->FinishSpawning(Xform);
+	return U;
+}
+
+FString ADHArenaPowerUp::PowerUpName(EDHPowerUp InKind)
+{
+	switch (InKind)
+	{
+	case EDHPowerUp::AmmoCache:   return TEXT("AMMO CACHE");
+	case EDHPowerUp::Killshot:    return TEXT("KILLSHOT");
+	case EDHPowerUp::DoubleScore: return TEXT("DOUBLE SCORE");
+	case EDHPowerUp::Shockwave:   return TEXT("SHOCKWAVE");
+	case EDHPowerUp::BoardUp:     return TEXT("BOARD UP");
+	default:                      return FString();
+	}
+}
+
+FLinearColor ADHArenaPowerUp::PowerUpColor(EDHPowerUp InKind)
+{
+	switch (InKind)
+	{
+	case EDHPowerUp::AmmoCache:   return FLinearColor(0.3f, 1.f, 0.35f);
+	case EDHPowerUp::Killshot:    return FLinearColor(1.f, 0.22f, 0.15f);
+	case EDHPowerUp::DoubleScore: return FLinearColor(1.f, 0.8f, 0.2f);
+	case EDHPowerUp::Shockwave:   return FLinearColor(0.45f, 0.7f, 1.f);
+	case EDHPowerUp::BoardUp:     return FLinearColor(0.9f, 0.58f, 0.25f);
+	default:                      return FLinearColor::White;
+	}
+}
+
+void ADHArenaPowerUp::BeginPlay()
+{
+	Super::BeginPlay();
+	Born = GetWorld()->GetTimeSeconds();
+	ApplyLook();
+}
+
+void ADHArenaPowerUp::OnRep_Kind()
+{
+	ApplyLook();
+}
+
+void ADHArenaPowerUp::ApplyLook()
+{
+	const FLinearColor Color = PowerUpColor(Kind);
+	Core->SetStaticMesh(DHAssets::Mesh(EDHShape::Cube));
+	Inner->SetStaticMesh(DHAssets::Mesh(EDHShape::Cube));
+	Halo->SetStaticMesh(DHAssets::Mesh(EDHShape::Cylinder));
+	DHAssets::Tint(Core, Color);
+	DHAssets::Tint(Inner, FLinearColor::LerpUsingHSV(Color, FLinearColor::White, 0.5f));
+	DHAssets::Tint(Halo, Color * 0.7f);
+	Glow->SetLightColor(Color);
+	Label->SetText(FText::FromString(PowerUpName(Kind)));
+	Label->SetTextRenderColor(Color.ToFColor(true));
+}
+
+void ADHArenaPowerUp::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	const float Age = GetWorld()->GetTimeSeconds() - Born;
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		// it bobs and turns; in its last seconds it blinks; the name faces the camera
+		Spinner->SetRelativeLocationAndRotation(FVector(0.f, 0.f, 75.f + 12.f * FMath::Sin(Age * 2.5f)), FRotator(0.f, Age * 120.f, 0.f));
+		const bool bShow = Age < Lifetime - 6.f || FMath::Fmod(Age, 0.4f) < 0.25f;
+		Spinner->SetVisibility(bShow, true);
+		Halo->SetVisibility(bShow);
+		Label->SetVisibility(bShow);
+		const APlayerController* Viewer = GetWorld()->GetFirstPlayerController();
+		if (Viewer && Viewer->PlayerCameraManager)
+		{
+			const FVector ToCamera = Viewer->PlayerCameraManager->GetCameraLocation() - Label->GetComponentLocation();
+			Label->SetWorldRotation(FRotator(0.f, ToCamera.Rotation().Yaw, 0.f));
+		}
+	}
+	if (!HasAuthority() || bTaken)
+	{
+		return;
+	}
+	if (Age > Lifetime)
+	{
+		Destroy();
+		return;
+	}
+	// a survivor walks into it
+	const FVector Here = GetActorLocation();
+	for (TActorIterator<ADHCharacter> It(GetWorld()); It; ++It)
+	{
+		const FVector At = It->GetActorLocation();
+		if (!It->bDead && FVector::Dist2D(At, Here) < 110.f && FMath::Abs(At.Z - Here.Z) < 250.f)
+		{
+			bTaken = true;
+			MulticastTaken();
+			SetActorHiddenInGame(true);
+			SetLifeSpan(0.5f);   // the sound goes out to everyone first
+			if (ADHGameMode* GM = GetWorld()->GetAuthGameMode<ADHGameMode>())
+			{
+				GM->ArenaPowerUpTaken(Kind, *It);
+			}
+			return;
+		}
+	}
+}
+
+void ADHArenaPowerUp::MulticastTaken_Implementation()
+{
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	USoundBase* Sound = DHAssets::Load(Art->PickupSound);
+	DHAssets::PlaySound3D(this, Sound ? Sound : DHAssets::Load(Art->EquipSound), GetActorLocation() + FVector(0.f, 0.f, 80.f), 3000.f, 1.f, 0.8f);
 }

@@ -1477,6 +1477,13 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 				}
 			}
 		}
+		else if (P.StartsWith(TEXT("powerup")) && P.RightChop(7).IsNumeric() && WaveGM)
+		{
+			// "powerup2": that power-up on the floor 2.5 m ahead ("fwd250" after it walks into it)
+			const FVector Feet = Char->GetActorLocation() - FVector(0.f, 0.f, Char->GetSimpleCollisionHalfHeight());
+			const int32 Kind = FMath::Clamp(FCString::Atoi(*P.RightChop(7)), 0, (int32)EDHPowerUp::MAX - 1);
+			WaveGM->ArenaSpawnPowerUp((EDHPowerUp)Kind, Feet + FRotator(0.f, Char->GetActorRotation().Yaw, 0.f).Vector() * 250.f);
+		}
 		else if (P == TEXT("boardsoff"))
 		{
 			for (TActorIterator<ADHArenaBreach> It(GetWorld()); It; ++It)
@@ -1499,13 +1506,14 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 				}
 				const float Half = 2800.f;
 				int32 Inside = 0, Outside = 0, Moving = 0;
-				float Nearest = 1e9f;
+				float Nearest = 1e9f, PaceSum = 0.f;
 				for (TActorIterator<ADHZombie> It(GetWorld()); It; ++It)
 				{
 					if (It->bDead) continue;
 					const FVector L = It->GetActorLocation();
 					(FMath::Abs(L.X) < Half && FMath::Abs(L.Y) < Half ? Inside : Outside)++;
 					Moving += It->GetVelocity().Size2D() > 30.f ? 1 : 0;
+					PaceSum += It->GetMoveSpeed();
 					Nearest = FMath::Min(Nearest, FVector::Dist2D(L, WeakChar->GetActorLocation()));
 				}
 				FString Boards;
@@ -1514,8 +1522,9 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 					Boards += FString::FromInt(It->Boards);
 				}
 				const ADHPlayerState* LogPS = WeakChar->GetPlayerState<ADHPlayerState>();
-				UE_LOG(LogTemp, Log, TEXT("DHTest wave %d: left %d, break %.0f, infected %d inside %d outside (%d moving), nearest %.1f m, boards %s, points %d, health %.0f"),
-					LogGS->Wave, LogGS->WaveLeft, LogGS->WaveBreak, Inside, Outside, Moving, Nearest / 100.f, *Boards, LogPS ? LogPS->Cash : 0, WeakChar->Survival->Health);
+				UE_LOG(LogTemp, Log, TEXT("DHTest wave %d: left %d, break %.0f, infected %d inside %d outside (%d moving, pace %.0f), nearest %.1f m, boards %s, points %d, health %.0f, killshot %.0f, double %.0f"),
+					LogGS->Wave, LogGS->WaveLeft, LogGS->WaveBreak, Inside, Outside, Moving, Inside + Outside > 0 ? PaceSum / (Inside + Outside) : 0.f, Nearest / 100.f, *Boards,
+					LogPS ? LogPS->Cash : 0, WeakChar->Survival->Health, LogGS->KillshotLeft(), LogGS->DoubleScoreLeft());
 			}), 1.f, true);
 		}
 		else if (P == TEXT("autokill"))

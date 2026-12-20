@@ -91,6 +91,9 @@ public:
 
 	/** Server: Blood Moon makes them faster. */
 	void BoostSpeed(float Scale) { MoveSpeed *= Scale; }
+	/** Last Stand: the wave decides how fast it goes (walk, jog or run). */
+	void SetMoveSpeed(float Speed);
+	float GetMoveSpeed() const { return MoveSpeed; }
 	float GetHealthPct() const { return MaxHealth > 0.f ? FMath::Clamp(Health / MaxHealth, 0.f, 1.f) : 0.f; }
 
 	/** Index into UDHAssetSettings::ZombieMeshes, -1 = placeholder shapes. Replicated so every client shows the same model.

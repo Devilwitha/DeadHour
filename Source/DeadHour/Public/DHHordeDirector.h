@@ -92,7 +92,7 @@ public:
 	int32 WaveRemaining() const { return WaveToSpawn + HordeAlive(); }
 	void EndWave() { bWaveActive = false; WaveToSpawn = 0; }
 	/** Alive at once in a wave (fewer on phones). */
-	UPROPERTY(EditAnywhere, Category = "Waves") int32 WaveMaxAlive = 30;
+	UPROPERTY(EditAnywhere, Category = "Waves") int32 WaveMaxAlive = 24;
 
 protected:
 	int32 CurrentNight() const;
@@ -125,8 +125,9 @@ protected:
 	float NextBanditGroup = 0.f;
 
 	void TickWave(float DeltaSeconds);
-	EDHZombieType PickWaveType() const;
-	bool SpawnAtBreach(EDHZombieType Type);
+	/** OutSpeed: how fast this one goes (0: as fast as its kind). */
+	EDHZombieType PickWaveType(float& OutSpeed) const;
+	bool SpawnAtBreach(EDHZombieType Type, float Speed = 0.f);
 	TWeakObjectPtr<ADHCityGenerator> ArenaCity;
 	TArray<TWeakObjectPtr<ADHArenaBreach>> ArenaBreaches;
 	TArray<bool> GateOpen;
@@ -137,6 +138,7 @@ protected:
 	/** Brutes still to come in this wave (with its second half). */
 	int32 WaveBrutes = 0;
 	int32 WaveTotal = 0;
+	int32 WavePlayers = 1;
 	float LastWaveDeath = 0.f;
 	float WatchTimer = 0.f;
 	/** Where each infected stood when it last moved, to find the ones stuck somewhere. */

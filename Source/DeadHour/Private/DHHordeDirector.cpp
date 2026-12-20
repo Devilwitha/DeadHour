@@ -859,6 +859,7 @@ FVector ADHHordeDirector::ArenaWaypoint(const FVector& From, const FVector& To, 
 int32 ADHHordeDirector::StartWave(int32 Wave, int32 Players, float CountScale)
 {
 	WaveNumber = FMath::Max(1, Wave);
+	WavePlayers = FMath::Max(1, Players);
 	bWaveActive = true;
 	// every fifth wave the fast ones come alone, fewer of them
 	bRushWave = WaveNumber % 5 == 0;
@@ -879,38 +880,71 @@ int32 ADHHordeDirector::StartWave(int32 Wave, int32 Players, float CountScale)
 	return WaveToSpawn;
 }
 
-EDHZombieType ADHHordeDirector::PickWaveType() const
+EDHZombieType ADHHordeDirector::PickWaveType(float& OutSpeed) const
 {
 	const int32 W = WaveNumber;
+	// the plain infected walk in the first waves; joggers join from wave 3, runners from wave 6. A runner here
+	// (3.5-4.1 m/s) stays slower than a survivor walking (4.3 m/s): there is always a way out
+	auto Walk = []() { return FMath::FRandRange(105.f, 145.f); };
+	auto Jog  = []() { return FMath::FRandRange(200.f, 250.f); };
+	auto Run  = []() { return FMath::FRandRange(350.f, 410.f); };
 	if (bRushWave)
 	{
-		return FMath::FRand() < 0.72f ? EDHZombieType::Runner : EDHZombieType::Leaper;
+		// every fifth wave the fast ones come alone: half of them run in wave 5, all of them from wave 15;
+		// leapers join from wave 10
+		if (W >= 10 && FMath::FRand() < 0.22f)
+		{
+			OutSpeed = Run();
+			return EDHZombieType::Leaper;
+		}
+		const bool bRun = FMath::FRand() < FMath::Min(0.25f + 0.05f * W, 1.f);
+		OutSpeed = bRun ? Run() : Jog();
+		return bRun ? EDHZombieType::Runner : EDHZombieType::Shambler;
 	}
-	// the first waves shamble, then the runners take over; the specials join one by one
+	// the specials join one by one, later than at night
 	float Weights[(int32)EDHZombieType::MAX] = {};
 	Weights[(int32)EDHZombieType::Shambler] = 100.f;
-	Weights[(int32)EDHZombieType::Runner] = FMath::Clamp((W - 2) * 14.f, 0.f, 230.f);
-	if (W >= 4)  Weights[(int32)EDHZombieType::Bloater] = 6.f;
-	if (W >= 6)  Weights[(int32)EDHZombieType::Spitter] = 5.f;
-	if (W >= 6)  Weights[(int32)EDHZombieType::Armored] = 4.f + W;
-	if (W >= 7)  Weights[(int32)EDHZombieType::Leaper] = 8.f + W * 0.5f;
-	if (W >= 8)  Weights[(int32)EDHZombieType::Screamer] = 3.f;
-	if (W >= 11) Weights[(int32)EDHZombieType::Brute] = 3.f + (W - 10) * 0.8f;
+	if (W >= 5)  Weights[(int32)EDHZombieType::Bloater] = 5.f;
+	if (W >= 7)  Weights[(int32)EDHZombieType::Armored] = 3.f + W * 0.5f;
+	if (W >= 8)  Weights[(int32)EDHZombieType::Spitter] = 4.f;
+	if (W >= 9)  Weights[(int32)EDHZombieType::Screamer] = 2.5f;
+	if (W >= 10) Weights[(int32)EDHZombieType::Leaper] = 4.f + (W - 10) * 0.4f;
+	if (W >= 12) Weights[(int32)EDHZombieType::Brute] = 2.f + (W - 12) * 0.6f;
 	float Total = 0.f;
 	for (float X : Weights) Total += X;
 	float R = FMath::FRandRange(0.f, Total);
+	EDHZombieType Picked = EDHZombieType::Shambler;
 	for (int32 i = 0; i < (int32)EDHZombieType::MAX; ++i)
 	{
 		R -= Weights[i];
 		if (R <= 0.f && Weights[i] > 0.f)
 		{
-			return (EDHZombieType)i;
+			Picked = (EDHZombieType)i;
+			break;
 		}
 	}
-	return EDHZombieType::Shambler;
+	OutSpeed = 0.f;
+	if (Picked == EDHZombieType::Shambler)
+	{
+		const float RunShare = FMath::Clamp((W - 5) * 0.08f, 0.f, 0.8f);
+		const float JogShare = FMath::Min(FMath::Max(0, W - 2) * 0.2f, 0.85f) * (1.f - RunShare);
+		const float Roll = FMath::FRand();
+		if (Roll < RunShare)
+		{
+			OutSpeed = Run();
+			return EDHZombieType::Runner;   // the lean ones are the ones that run
+		}
+		OutSpeed = Roll < RunShare + JogShare ? Jog() : Walk();
+	}
+	else if (Picked == EDHZombieType::Leaper || Picked == EDHZombieType::Screamer)
+	{
+		const FDHZombieDef& Def = DHData::GetZombie(Picked);
+		OutSpeed = 0.8f * FMath::FRandRange(Def.SpeedMin, Def.SpeedMax);
+	}
+	return Picked;
 }
 
-bool ADHHordeDirector::SpawnAtBreach(EDHZombieType Type)
+bool ADHHordeDirector::SpawnAtBreach(EDHZombieType Type, float Speed)
 {
 	const ADHCityGenerator* City = ArenaCity.Get();
 	if (!City)
@@ -969,6 +1003,10 @@ bool ADHHordeDirector::SpawnAtBreach(EDHZombieType Type)
 		{
 			// they head for this hole (they pass the holes' Blockers: ADHArenaBreach::LetThrough)
 			Z->ArenaBreach = Pick;
+			if (Speed > 0.f)
+			{
+				Z->SetMoveSpeed(Speed);
+			}
 			return true;
 		}
 	}
@@ -982,16 +1020,20 @@ void ADHHordeDirector::TickWave(float DeltaSeconds)
 		return;
 	}
 	const float Now = GetWorld()->GetTimeSeconds();
-	// a steady trickle, faster in later waves, never more than WaveMaxAlive at once
+	// one at a time: every 2 s in the first wave, a little sooner every wave (and with more survivors), never
+	// more than WaveMaxAlive at once
 	if (WaveToSpawn > 0)
 	{
-		SpawnAccumulator += DeltaSeconds * FMath::Min(1.f + 0.12f * WaveNumber, 3.5f);
+		const float Interval = FMath::Max(2.f * FMath::Pow(0.95f, (float)(WaveNumber - 1)), 0.35f) / (1.f + 0.25f * (WavePlayers - 1));
+		SpawnAccumulator += DeltaSeconds / Interval;
 		while (SpawnAccumulator >= 1.f && WaveToSpawn > 0 && Zombies.Num() < WaveMaxAlive)
 		{
 			SpawnAccumulator -= 1.f;
 			// the brutes come with the second half
 			const bool bBrute = WaveBrutes > 0 && WaveToSpawn <= WaveTotal / 2 + WaveBrutes;
-			if (!SpawnAtBreach(bBrute ? EDHZombieType::Brute : PickWaveType()))
+			float Speed = 0.f;
+			const EDHZombieType Type = bBrute ? EDHZombieType::Brute : PickWaveType(Speed);
+			if (!SpawnAtBreach(Type, Speed))
 			{
 				break;
 			}
@@ -1040,9 +1082,10 @@ void ADHHordeDirector::TickWave(float DeltaSeconds)
 	for (ADHZombie* Z : Redo)
 	{
 		const EDHZombieType Type = Z->Type;
+		const float Speed = Z->GetMoveSpeed();
 		Zombies.Remove(Z);
 		Z->Destroy();
-		if (!SpawnAtBreach(Type))
+		if (!SpawnAtBreach(Type, Speed))
 		{
 			++WaveToSpawn;
 		}

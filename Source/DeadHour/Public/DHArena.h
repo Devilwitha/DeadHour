@@ -13,6 +13,18 @@ class USkeletalMeshComponent;
 class UStaticMeshComponent;
 class UTextRenderComponent;
 
+/** Last Stand: what an infected leaves behind now and then (ADHGameMode::ArenaZombieDied). */
+UENUM()
+enum class EDHPowerUp : uint8
+{
+	AmmoCache,     // spare ammo full and four grenades, for everyone
+	Killshot,      // 30 s: every hit kills
+	DoubleScore,   // 30 s: points count twice
+	Shockwave,     // every infected about drops
+	BoardUp,       // every breach boarded up again
+	MAX UMETA(Hidden)
+};
+
 /**
  * Last Stand: something in the arena that sells for points ([F] in front of it). A gun on the wall (or ammo for
  * it), a barred gate between two yards, the lucky crate, a boost injector or the forge. Built from tinted boxes
@@ -129,4 +141,45 @@ protected:
 	float NextRepair = 0.f;
 	/** Boards on screen (-1 before the first time: a player joining mid-wave hears nothing). */
 	int32 ShownBoards = -1;
+};
+
+/**
+ * Last Stand: a power-up floating over the floor where an infected fell. A survivor walking into it takes it for
+ * everyone (ADHGameMode::ArenaPowerUpTaken); after Lifetime seconds it is gone (it blinks in the last few).
+ */
+UCLASS(NotPlaceable)
+class DEADHOUR_API ADHArenaPowerUp : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ADHArenaPowerUp();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** Server. Feet: the floor under it. */
+	static ADHArenaPowerUp* Spawn(UWorld* World, EDHPowerUp Kind, const FVector& Feet);
+	static FString PowerUpName(EDHPowerUp Kind);
+	static FLinearColor PowerUpColor(EDHPowerUp Kind);
+	static constexpr float Lifetime = 26.f;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Kind) EDHPowerUp Kind = EDHPowerUp::AmmoCache;
+
+protected:
+	UFUNCTION() void OnRep_Kind();
+	void ApplyLook();
+	UFUNCTION(NetMulticast, Unreliable) void MulticastTaken();
+
+	UPROPERTY(VisibleAnywhere) USceneComponent* Root;
+	/** Bobs and turns: the glowing block on it. */
+	UPROPERTY(VisibleAnywhere) USceneComponent* Spinner;
+	UPROPERTY(VisibleAnywhere) UStaticMeshComponent* Core;
+	UPROPERTY(VisibleAnywhere) UStaticMeshComponent* Inner;
+	/** A glowing ring on the floor under it. */
+	UPROPERTY(VisibleAnywhere) UStaticMeshComponent* Halo;
+	UPROPERTY(VisibleAnywhere) UPointLightComponent* Glow;
+	UPROPERTY(VisibleAnywhere) UTextRenderComponent* Label;
+	float Born = 0.f;
+	bool bTaken = false;
 };

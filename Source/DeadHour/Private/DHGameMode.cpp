@@ -758,7 +758,7 @@ void ADHGameMode::OnZombieKilled(AController* Killer, EDHZombieType Type, bool b
 		// Last Stand: points for the kill, more for a headshot, most with the knife; the tough ones pay extra
 		PS->ZombieKills++;
 		PS->Headshots += bHeadshot ? 1 : 0;
-		const int32 Points = (bMelee ? 130 : bHeadshot ? 100 : 60) + FMath::Max(0, Def.Cash - 12) * 2;
+		const int32 Points = ArenaPoints((bMelee ? 130 : bHeadshot ? 100 : 60) + FMath::Max(0, Def.Cash - 12) * 2);
 		PS->AddCash(Points);
 		const int32 KillXP = FMath::RoundToInt(Def.XP * (bHeadshot ? 1.25f : 1.f));
 		PS->AddXP(KillXP);
@@ -1017,7 +1017,7 @@ void ADHGameMode::BeginWaves()
 	SetWeather(EDHWeather::Cloudy, true);
 	WeatherUntil = 1e9f;
 	// a host waits longer for the first wave: friends have time to join (or to come back after a restart)
-	WaveTimer = GetNetMode() == NM_ListenServer ? 30.f : 12.f;
+	WaveTimer = GetNetMode() == NM_ListenServer ? 30.f : 15.f;
 	GS->WaveBreak = WaveTimer;
 	UE_LOG(LogTemp, Log, TEXT("Waves: Last Stand in the arena (%d breaches, %d gates, %d stations)"), Breaches.Num(), L.Gates.Num(), L.Spots.Num());
 }
@@ -1038,11 +1038,21 @@ void ADHGameMode::StartNextWave()
 	const int32 Count = Director->StartWave(GS->Wave, FMath::Max(1, Players), DHData::GetDifficulty(GS->Difficulty).Count);
 	bWaveRunning = true;
 	WaveStartTime = GetWorld()->GetTimeSeconds();
+	PowerUpsThisWave = 0;
+	// two more grenades every wave (four at most)
+	for (TActorIterator<ADHCharacter> It(GetWorld()); It; ++It)
+	{
+		const int32 Nades = It->bDead ? 4 : It->Inventory->GetCount(EDHItem::Grenade);
+		if (Nades < 4)
+		{
+			It->Inventory->Add(EDHItem::Grenade, FMath::Min(2, 4 - Nades));
+		}
+	}
 	GS->WaveBreak = 0.f;
 	GS->WaveLeft = Count;
 	const FString Sub = GS->Wave % 10 == 0 ? TEXT("Brutes are coming with them. Keep the boards up.")
 		: GS->Wave % 5 == 0 ? TEXT("The fast ones, all at once. Watch the breaches.")
-		: GS->Wave == 1 ? TEXT("They come through the breaches. Hold [E] at a breach to nail the boards back up.")
+		: GS->Wave == 1 ? TEXT("They come through the breaches. [F] / USE at a breach nails a board back up.")
 		: FString::Printf(TEXT("%d infected are coming."), Count);
 	GS->MulticastBanner(FString::Printf(TEXT("WAVE %d"), GS->Wave), Sub, FLinearColor(1.f, 0.15f, 0.1f));
 	GS->MulticastHordeStart();
@@ -1128,7 +1138,7 @@ void ADHGameMode::TickWaves(float DeltaSeconds)
 				RestartPlayer(PC);
 			}
 		}
-		WaveTimer = 14.f;
+		WaveTimer = 20.f;
 		GS->WaveBreak = WaveTimer;
 		GS->MulticastBanner(FString::Printf(TEXT("WAVE %d SURVIVED"), GS->Wave), FString::Printf(TEXT("+%d points. Board up the breaches - the next wave is coming."), Bonus), FLinearColor(0.6f, 0.85f, 1.f));
 		UE_LOG(LogTemp, Log, TEXT("Waves: wave %d cleared"), GS->Wave);
@@ -1161,11 +1171,139 @@ void ADHGameMode::OnZombieHit(AController* By)
 		return;
 	}
 	Last = Now;
-	PS->AddCash(10);
+	const int32 Points = ArenaPoints(10);
+	PS->AddCash(Points);
 	if (ADHPlayerController* PC = Cast<ADHPlayerController>(By))
 	{
-		PC->ClientReward(10, 0, false);
+		PC->ClientReward(Points, 0, false);
 	}
+}
+
+int32 ADHGameMode::ArenaPoints(int32 Base) const
+{
+	const ADHGameState* GS = GetGameState<ADHGameState>();
+	return GS && GS->bWaves && GS->DoubleScoreLeft() > 0.f ? Base * 2 : Base;
+}
+
+void ADHGameMode::ArenaZombieDied(const FVector& Feet, AController* Killer)
+{
+	if (!bWaves || bShockwave || !Killer || !Killer->IsPlayerController())
+	{
+		return;
+	}
+	// only inside the walls (one outside could not be reached), at most four a wave
+	const float Inner = 2800.f - 120.f;
+	if (FMath::Abs(Feet.X) > Inner || FMath::Abs(Feet.Y) > Inner || PowerUpsThisWave >= 4)
+	{
+		return;
+	}
+	// now and then, and at the latest after 30 kills without one
+	++KillsSinceDrop;
+	if (FMath::FRand() >= 0.03f && KillsSinceDrop < 30)
+	{
+		return;
+	}
+	// never the same kind twice in a row; boards only when some are off
+	bool bBoardsOff = false;
+	for (TActorIterator<ADHArenaBreach> It(GetWorld()); It; ++It)
+	{
+		bBoardsOff |= It->CanRepair();
+	}
+	TArray<EDHPowerUp> Pool;
+	for (int32 i = 0; i < (int32)EDHPowerUp::MAX; ++i)
+	{
+		if (i != LastPowerUp && ((EDHPowerUp)i != EDHPowerUp::BoardUp || bBoardsOff))
+		{
+			Pool.Add((EDHPowerUp)i);
+		}
+	}
+	ArenaSpawnPowerUp(Pool[FMath::RandHelper(Pool.Num())], Feet);
+}
+
+void ADHGameMode::ArenaSpawnPowerUp(EDHPowerUp Kind, const FVector& At)
+{
+	if (ADHArenaPowerUp::Spawn(GetWorld(), Kind, At))
+	{
+		++PowerUpsThisWave;
+		KillsSinceDrop = 0;
+		LastPowerUp = (int32)Kind;
+		UE_LOG(LogTemp, Log, TEXT("Waves: power-up %s dropped"), *ADHArenaPowerUp::PowerUpName(Kind));
+	}
+}
+
+void ADHGameMode::ArenaPowerUpTaken(EDHPowerUp Kind, ADHCharacter* Char)
+{
+	ADHGameState* GS = GetGameState<ADHGameState>();
+	if (!GS)
+	{
+		return;
+	}
+	const float Now = GS->GetServerWorldTimeSeconds();
+	// a bonus for everyone in the game (the fallen too)
+	auto Everyone = [this, GS](int32 Base)
+	{
+		const int32 Points = ArenaPoints(Base);
+		for (APlayerState* Each : GS->PlayerArray)
+		{
+			if (ADHPlayerState* PS = Cast<ADHPlayerState>(Each))
+			{
+				PS->AddCash(Points);
+				if (ADHPlayerController* PC = Cast<ADHPlayerController>(PS->GetOwner()))
+				{
+					PC->ClientReward(Points, 0, false);
+				}
+			}
+		}
+		return Points;
+	};
+	FString Sub;
+	switch (Kind)
+	{
+	case EDHPowerUp::AmmoCache:
+		for (TActorIterator<ADHCharacter> It(GetWorld()); It; ++It)
+		{
+			if (!It->bDead) It->ArenaFillUp();
+		}
+		Sub = TEXT("Spare ammo full for everyone, and four grenades.");
+		break;
+	case EDHPowerUp::Killshot:
+		GS->KillshotUntil = Now + 30.f;
+		Sub = TEXT("30 seconds: every hit kills.");
+		break;
+	case EDHPowerUp::DoubleScore:
+		GS->DoubleScoreUntil = Now + 30.f;
+		Sub = TEXT("30 seconds: every point counts twice.");
+		break;
+	case EDHPowerUp::Shockwave:
+	{
+		// every infected about drops at once (they leave no points and no power-ups, only the bonus)
+		TArray<ADHZombie*> Targets;
+		for (TActorIterator<ADHZombie> It(GetWorld()); It; ++It)
+		{
+			if (!It->bDead) Targets.Add(*It);
+		}
+		bShockwave = true;
+		for (ADHZombie* Z : Targets)
+		{
+			UGameplayStatics::ApplyDamage(Z, 1.e7f, nullptr, nullptr, UDamageType::StaticClass());
+		}
+		bShockwave = false;
+		Sub = FString::Printf(TEXT("%d infected down at once. +%d points."), Targets.Num(), Everyone(400));
+		break;
+	}
+	case EDHPowerUp::BoardUp:
+		for (TActorIterator<ADHArenaBreach> It(GetWorld()); It; ++It)
+		{
+			It->SetBoards(ADHArenaBreach::MaxBoards);
+		}
+		Sub = FString::Printf(TEXT("Every breach boarded up again. +%d points."), Everyone(200));
+		break;
+	default:
+		break;
+	}
+	GS->MulticastBanner(ADHArenaPowerUp::PowerUpName(Kind), Sub, ADHArenaPowerUp::PowerUpColor(Kind));
+	UE_LOG(LogTemp, Log, TEXT("Waves: power-up %s taken by %s"), *ADHArenaPowerUp::PowerUpName(Kind),
+		Char && Char->GetPlayerState() ? *Char->GetPlayerState()->GetPlayerName() : TEXT("?"));
 }
 
 void ADHGameMode::DebugWave(int32 N)

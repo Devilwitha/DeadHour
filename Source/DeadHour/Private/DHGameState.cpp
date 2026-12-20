@@ -46,6 +46,8 @@ void ADHGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(ADHGameState, Wave);
 	DOREPLIFETIME(ADHGameState, WaveLeft);
 	DOREPLIFETIME(ADHGameState, WaveBreak);
+	DOREPLIFETIME(ADHGameState, KillshotUntil);
+	DOREPLIFETIME(ADHGameState, DoubleScoreUntil);
 }
 
 bool ADHGameState::IsWaves(const UObject* WorldContext)

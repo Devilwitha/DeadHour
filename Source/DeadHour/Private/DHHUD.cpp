@@ -858,7 +858,24 @@ void ADHHUD::DrawTopBar(ADHGameState* GS, float W, float S)
 			? FString::Printf(TEXT("Next wave in %d s"), FMath::CeilToInt(GS->WaveBreak))
 			: FString::Printf(TEXT("Infected left: %d"), GS->WaveLeft);
 		DrawCenteredText(Sub, W * 0.5f, 66.f * S, FLinearColor::White, 1.1f * S);
-		DrawWaveTeam(GS, W, 100.f * S, S);
+		// the power-ups that last, with their seconds
+		float Y = 100.f * S;
+		FString On;
+		if (GS->DoubleScoreLeft() > 0.f)
+		{
+			On += FString::Printf(TEXT("DOUBLE SCORE %d"), FMath::CeilToInt(GS->DoubleScoreLeft()));
+		}
+		if (GS->KillshotLeft() > 0.f)
+		{
+			On += FString::Printf(TEXT("%sKILLSHOT %d"), On.IsEmpty() ? TEXT("") : TEXT("      "), FMath::CeilToInt(GS->KillshotLeft()));
+		}
+		if (!On.IsEmpty())
+		{
+			const float Pulse = 0.8f + 0.2f * FMath::Sin(GetWorld()->GetRealTimeSeconds() * 5.f);
+			DrawCenteredText(On, W * 0.5f, Y, FLinearColor(1.f, 0.85f, 0.3f, Pulse), 1.3f * S, true);
+			Y += 36.f * S;
+		}
+		DrawWaveTeam(GS, W, Y, S);
 		return;
 	}
 	FLinearColor PhaseColor = FLinearColor(1.f, 0.9f, 0.5f);

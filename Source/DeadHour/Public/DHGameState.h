@@ -68,6 +68,12 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly) int32 WaveLeft = 0;
 	/** Seconds until the next wave while there is a breather, 0 while one is on. */
 	UPROPERTY(Replicated, BlueprintReadOnly) float WaveBreak = 0.f;
+	/** Power-ups that last (server world time, see GetServerWorldTimeSeconds): every hit kills / points count
+	 *  twice until then. */
+	UPROPERTY(Replicated) float KillshotUntil = 0.f;
+	UPROPERTY(Replicated) float DoubleScoreUntil = 0.f;
+	float KillshotLeft() const { return FMath::Max(0.f, KillshotUntil - GetServerWorldTimeSeconds()); }
+	float DoubleScoreLeft() const { return FMath::Max(0.f, DoubleScoreUntil - GetServerWorldTimeSeconds()); }
 	/** True in a Last Stand game (false without a game state). */
 	static bool IsWaves(const UObject* WorldContext);
 

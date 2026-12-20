@@ -252,6 +252,8 @@ public:
 	bool ArenaRefillAmmo(EDHWeaponId Id);
 	/** Server: the forge makes the gun in your hands a Mk IV and fills it up; false when there is nothing to forge. */
 	bool ArenaForge();
+	/** Server, the ammo cache power-up: spare ammo of both guns full, four grenades. */
+	void ArenaFillUp();
 	bool HasBoost(EDHBoost Boost) const { return (Boosts & (1 << (uint8)Boost)) != 0; }
 	/** Server. */
 	void GiveBoost(EDHBoost Boost);

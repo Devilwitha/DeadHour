@@ -20,6 +20,8 @@ class UDHSaveGame;
  * Everyone ready ([N]) skips ahead; killing the whole horde ends the night early.
  * Single player is a run: when you die it is over and your record is kept.
  */
+enum class EDHPowerUp : uint8;
+
 UCLASS(Config = Game)
 class DEADHOUR_API ADHGameMode : public AGameMode
 {
@@ -76,6 +78,15 @@ public:
 	void ArenaGateOpened(int32 Index, ADHCharacter* By);
 	/** A survivor's hit that did not kill: a few points. */
 	void OnZombieHit(AController* By);
+	/** Points in Last Stand: twice as many while Double Score lasts. */
+	int32 ArenaPoints(int32 Base) const;
+	/** An infected died with its feet at Feet: now and then it leaves a power-up (only one a survivor killed,
+	 *  inside the walls). */
+	void ArenaZombieDied(const FVector& Feet, AController* Killer);
+	/** Char walked into a power-up. */
+	void ArenaPowerUpTaken(EDHPowerUp Kind, ADHCharacter* Char);
+	/** A power-up of this kind on the floor at At (tests use it too). */
+	void ArenaSpawnPowerUp(EDHPowerUp Kind, const FVector& At);
 	/** Tests: the next wave is wave N and starts now. */
 	void DebugWave(int32 N);
 
@@ -134,6 +145,12 @@ protected:
 	float WaveStartTime = 0.f;
 	/** Last hit points per survivor (a shotgun blast pays once). */
 	TMap<TObjectKey<AController>, float> HitPointsTime;
+	/** Power-ups: how many this wave (at most four), kills since the last one, the last kind (never twice in a
+	 *  row); a shockwave's kills leave none. */
+	int32 PowerUpsThisWave = 0;
+	int32 KillsSinceDrop = 0;
+	int32 LastPowerUp = -1;
+	bool bShockwave = false;
 	void BeginWaves();
 	void TickWaves(float DeltaSeconds);
 	void StartNextWave();

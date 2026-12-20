@@ -2262,6 +2262,22 @@ bool ADHCharacter::ArenaRefillAmmo(EDHWeaponId Id)
 	return true;
 }
 
+void ADHCharacter::ArenaFillUp()
+{
+	for (int32 i = 0; i < 2; ++i)
+	{
+		if (Slots[i] != EDHWeaponId::None)
+		{
+			ArenaRefillAmmo(Slots[i]);
+		}
+	}
+	const int32 Nades = Inventory->GetCount(EDHItem::Grenade);
+	if (Nades < 4)
+	{
+		Inventory->Add(EDHItem::Grenade, 4 - Nades);
+	}
+}
+
 bool ADHCharacter::ArenaForge()
 {
 	const uint8 Slot = ActiveSlot < 2 ? ActiveSlot : 0;
@@ -2605,12 +2621,15 @@ void ADHCharacter::ServerRepairBreach_Implementation(ADHArenaBreach* Target)
 		return;
 	}
 	// a few points a board (only ever for boards the infected tore off)
-	if (ADHPlayerState* PS = GetPlayerState<ADHPlayerState>())
+	ADHPlayerState* PS = GetPlayerState<ADHPlayerState>();
+	const ADHGameMode* GM = GetWorld()->GetAuthGameMode<ADHGameMode>();
+	if (PS && GM)
 	{
-		PS->AddCash(10);
+		const int32 Points = GM->ArenaPoints(10);
+		PS->AddCash(Points);
 		if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
 		{
-			PC->ClientReward(10, 0, false);
+			PC->ClientReward(Points, 0, false);
 		}
 	}
 }

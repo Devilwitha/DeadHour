@@ -264,6 +264,12 @@ void ADHZombie::Init(EDHZombieType InType, bool bInHorde, int32 Night)
 	ApplyVisuals();
 }
 
+void ADHZombie::SetMoveSpeed(float Speed)
+{
+	MoveSpeed = Speed;
+	GetCharacterMovement()->MaxWalkSpeed = Speed;
+}
+
 void ADHZombie::ScaleStats(float HealthFactor, float DamageFactor)
 {
 	Health *= HealthFactor;
@@ -1268,6 +1274,15 @@ float ADHZombie::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 	{
 		DamageAmount *= 0.3f; // riot gear
 	}
+	// Last Stand, Killshot: every survivor's hit kills
+	if (EventInstigator && EventInstigator->IsPlayerController() && DamageAmount > 0.f)
+	{
+		const ADHGameState* KillGS = GetWorld()->GetGameState<ADHGameState>();
+		if (KillGS && KillGS->bWaves && KillGS->KillshotLeft() > 0.f)
+		{
+			DamageAmount = FMath::Max(DamageAmount, Health + 1.f);
+		}
+	}
 	const float Applied = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 	Health -= Applied;
 	// Last Stand: a few points for every hit that does not kill
@@ -1402,8 +1417,16 @@ void ADHZombie::Die(AController* Killer)
 	{
 		GM->OnZombieKilled(Killer, Type, bLastHitHead, bLastHitMelee, bLastHitBlast, LastHitWeapon, bHorde);
 	}
+	if (ADHGameState::IsWaves(this))
+	{
+		// Last Stand: nothing to loot, now and then a power-up instead
+		if (ADHGameMode* GM = GetWorld()->GetAuthGameMode<ADHGameMode>())
+		{
+			GM->ArenaZombieDied(GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight()), Killer);
+		}
+	}
 	// small chance to drop building scrap directly into the killer's pockets
-	if (Killer)
+	else if (Killer)
 	{
 		if (ADHCharacter* KC = Cast<ADHCharacter>(Killer->GetPawn()))
 		{
