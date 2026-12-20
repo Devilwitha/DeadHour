@@ -7,6 +7,8 @@
 
 class ADHZombie;
 class ADHNPC;
+class ADHCityGenerator;
+class ADHArenaBreach;
 enum class EDHNPCKind : uint8;
 
 /**
@@ -74,6 +76,24 @@ public:
 	UPROPERTY(EditAnywhere, Category = "NPC") int32 MaxBanditGroups = 2;
 	UPROPERTY(EditAnywhere, Category = "NPC") int32 DaysBeforeBandits = 2;
 
+	// ---------------- Last Stand ----------------
+	/** The infected come in waves through this city's arena (its gates start shut); no roamers, no wildlife. */
+	void BeginArena(ADHCityGenerator* InCity, const TArray<ADHArenaBreach*>& InBreaches);
+	bool IsArena() const { return ArenaCity.IsValid(); }
+	void OpenGate(int32 Index);
+	/** A yard the survivors can reach: the start, or one behind an opened gate. */
+	bool IsZoneOpen(int32 Zone) const;
+	/** Where an infected at From walks next on its way to To: in through a breach, then through open gates.
+	 *  InOutBreach keeps the breach it picked while it is still outside. */
+	FVector ArenaWaypoint(const FVector& From, const FVector& To, int32& InOutBreach) const;
+	/** Wave N begins; returns how many infected it holds. */
+	int32 StartWave(int32 Wave, int32 Players, float CountScale);
+	bool IsWaveCleared() const { return bWaveActive && WaveToSpawn <= 0 && HordeAlive() == 0; }
+	int32 WaveRemaining() const { return WaveToSpawn + HordeAlive(); }
+	void EndWave() { bWaveActive = false; WaveToSpawn = 0; }
+	/** Alive at once in a wave (fewer on phones). */
+	UPROPERTY(EditAnywhere, Category = "Waves") int32 WaveMaxAlive = 30;
+
 protected:
 	int32 CurrentNight() const;
 	void TickAmbient();
@@ -103,4 +123,22 @@ protected:
 	TArray<int32> CampFilledDay;
 	float NPCTimer = 3.f;
 	float NextBanditGroup = 0.f;
+
+	void TickWave(float DeltaSeconds);
+	EDHZombieType PickWaveType() const;
+	bool SpawnAtBreach(EDHZombieType Type);
+	TWeakObjectPtr<ADHCityGenerator> ArenaCity;
+	TArray<TWeakObjectPtr<ADHArenaBreach>> ArenaBreaches;
+	TArray<bool> GateOpen;
+	bool bWaveActive = false;
+	bool bRushWave = false;
+	int32 WaveNumber = 0;
+	int32 WaveToSpawn = 0;
+	/** Brutes still to come in this wave (with its second half). */
+	int32 WaveBrutes = 0;
+	int32 WaveTotal = 0;
+	float LastWaveDeath = 0.f;
+	float WatchTimer = 0.f;
+	/** Where each infected stood when it last moved, to find the ones stuck somewhere. */
+	TMap<TObjectKey<ADHZombie>, TPair<FVector, float>> Watch;
 };

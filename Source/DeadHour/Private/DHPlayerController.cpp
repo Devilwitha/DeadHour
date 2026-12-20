@@ -20,6 +20,7 @@
 #include "DHLootContainer.h"
 #include "DHDamageTypes.h"
 #include "DHExplosion.h"
+#include "DHArena.h"
 #include "EngineUtils.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -615,7 +616,9 @@ void ADHPlayerController::ClientReward_Implementation(int32 Cash, int32 XP, bool
 {
 	const float Now = GetWorld()->GetTimeSeconds();
 	FDHRewardPop Pop;
-	Pop.Text = bHead ? FString::Printf(TEXT("HEADSHOT  +$%d  +%d XP"), Cash, XP) : FString::Printf(TEXT("+$%d  +%d XP"), Cash, XP);
+	// Last Stand pays points, not dollars (and a hit no XP)
+	const TCHAR* Unit = ADHGameState::IsWaves(this) ? TEXT("") : TEXT("$");
+	Pop.Text = bHead ? FString::Printf(TEXT("HEADSHOT  +%s%d  +%d XP"), Unit, Cash, XP) : XP > 0 ? FString::Printf(TEXT("+%s%d  +%d XP"), Unit, Cash, XP) : FString::Printf(TEXT("+%s%d"), Unit, Cash);
 	Pop.Color = bHead ? FLinearColor(1.f, 0.55f, 0.2f) : FLinearColor(1.f, 0.85f, 0.3f);
 	Pop.Time = Now;
 	Pops.Add(Pop);
@@ -623,7 +626,11 @@ void ADHPlayerController::ClientReward_Implementation(int32 Cash, int32 XP, bool
 	{
 		Pops.RemoveAt(0);
 	}
-	// kills in quick succession
+	// kills in quick succession (Last Stand's points for a hit or a board come without XP and are no kill)
+	if (XP <= 0)
+	{
+		return;
+	}
 	KillStreak = Now - LastKillTime < 1.8f ? KillStreak + 1 : 1;
 	LastKillTime = Now;
 	if (KillStreak >= 2)
@@ -675,6 +682,19 @@ void ADHPlayerController::ClientGameOver_Implementation(uint8 Cause, const FStri
 	DeathCause = Cause;
 	DeathCauseName = CauseName;
 	FDHUserSettings& S = FDHUserSettings::Get();
+	const ADHGameState* WaveGS = GetWorld()->GetGameState<ADHGameState>();
+	if (WaveGS && WaveGS->bWaves)
+	{
+		// Last Stand keeps its own record (the wave), the run history is for the survival game
+		bFinishedWaves = true;
+		PrevBestWave = S.BestWave;
+		S.BestWave = FMath::Max(S.BestWave, WaveGS->Wave);
+		S.Save();
+		FDHStats::Get().SaveIfDirty();
+		FTimerHandle WaveHandle;
+		GetWorldTimerManager().SetTimer(WaveHandle, [this]() { OpenMenu(EDHMenuPage::GameOver); }, 3.f, false);
+		return;
+	}
 	PrevBestNight = S.BestNight;
 	PrevBestScore = S.BestScore;
 	const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
@@ -1372,6 +1392,147 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 				Char->TeleportTo(Center + FVector(0.f, 0.f, 110.f), FRotator(0.f, Yaw, 0.f));
 				ClientSetRotation(FRotator(-8.f, Yaw, 0.f));
 			}
+		}
+	}
+	// Last Stand: "camX_Y_Z_TX_TY_TZ" hover at X,Y,Z looking at TX,TY,TZ; "standX_Y_Yaw" stand there; "opengates";
+	// "use" the nearest station; "boardsoff" every board torn off; "repair" the nearest breach;
+	// "wave7" the next wave is wave 7 and starts now; "wavelog" what the wave is doing, once a second
+	ADHGameMode* WaveGM = GetWorld()->GetAuthGameMode<ADHGameMode>();
+	for (const FString& P : Parts)
+	{
+		TArray<FString> N;
+		if (P.StartsWith(TEXT("cam")) && P.RightChop(3).ParseIntoArray(N, TEXT("_")) == 6)
+		{
+			const FVector Eye(FCString::Atof(*N[0]), FCString::Atof(*N[1]), FCString::Atof(*N[2]));
+			const FVector At(FCString::Atof(*N[3]), FCString::Atof(*N[4]), FCString::Atof(*N[5]));
+			Char->GetCharacterMovement()->SetMovementMode(MOVE_Flying);
+			Char->GetCharacterMovement()->StopMovementImmediately();
+			Char->TeleportTo(Eye, FRotator::ZeroRotator, false, true);
+			ClientSetRotation((At - Eye).Rotation());
+		}
+		else if (P.StartsWith(TEXT("stand")) && P.RightChop(5).ParseIntoArray(N, TEXT("_")) == 3)
+		{
+			const float Yaw = FCString::Atof(*N[2]);
+			Char->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+			const bool bMoved = Char->TeleportTo(FVector(FCString::Atof(*N[0]), FCString::Atof(*N[1]), 140.f), FRotator(0.f, Yaw, 0.f));
+			ClientSetRotation(FRotator(-5.f, Yaw, 0.f));
+			UE_LOG(LogTemp, Log, TEXT("DHTest %s: %s"), *P, bMoved ? TEXT("ok") : TEXT("blocked"));
+		}
+		else if (P.StartsWith(TEXT("opengate")) && WaveGM)
+		{
+			// "opengates": all of them, "opengate0": only the first
+			const bool bAll = P == TEXT("opengates");
+			const int32 Only = bAll ? -1 : FCString::Atoi(*P.RightChop(8));
+			for (TActorIterator<ADHArenaStation> It(GetWorld()); It; ++It)
+			{
+				if (It->Kind == EDHStation::Gate && (bAll || It->GateIndex == Only))
+				{
+					WaveGM->ArenaGateOpened(It->GateIndex, Char);
+					It->Destroy();
+				}
+			}
+		}
+		else if (P == TEXT("use") || P == TEXT("repair"))
+		{
+			AActor* Best = nullptr;
+			float BestDist = 400.f;
+			for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+			{
+				const bool bFits = P == TEXT("use") ? It->IsA<ADHArenaStation>() : It->IsA<ADHArenaBreach>();
+				const float D = FVector::Dist2D(It->GetActorLocation(), Char->GetActorLocation());
+				if (bFits && D < BestDist)
+				{
+					BestDist = D;
+					Best = *It;
+				}
+			}
+			if (ADHArenaStation* Station = Cast<ADHArenaStation>(Best))
+			{
+				UE_LOG(LogTemp, Log, TEXT("DHTest use: %s"), *Station->GetPrompt(Char));
+				Station->Use(Char);
+			}
+			else if (ADHArenaBreach* Breach = Cast<ADHArenaBreach>(Best))
+			{
+				Breach->SetBoards(Breach->Boards - 1);
+				UE_LOG(LogTemp, Log, TEXT("DHTest repair: %s"), Breach->Repair(Char) ? TEXT("ok") : TEXT("refused"));
+			}
+		}
+		else if (P == TEXT("boardsoff"))
+		{
+			for (TActorIterator<ADHArenaBreach> It(GetWorld()); It; ++It)
+			{
+				It->SetBoards(0);
+			}
+		}
+		else if (P == TEXT("wavelog"))
+		{
+			TSharedRef<FTimerHandle> Handle = MakeShared<FTimerHandle>();
+			TSharedRef<int32> Left = MakeShared<int32>(6);
+			TWeakObjectPtr<ADHCharacter> WeakChar = Char;
+			GetWorldTimerManager().SetTimer(*Handle, FTimerDelegate::CreateWeakLambda(this, [this, Handle, Left, WeakChar]()
+			{
+				const ADHGameState* LogGS = GetWorld()->GetGameState<ADHGameState>();
+				if (!WeakChar.IsValid() || !LogGS || --*Left < 0)
+				{
+					GetWorldTimerManager().ClearTimer(*Handle);
+					return;
+				}
+				const float Half = 2800.f;
+				int32 Inside = 0, Outside = 0, Moving = 0;
+				float Nearest = 1e9f;
+				for (TActorIterator<ADHZombie> It(GetWorld()); It; ++It)
+				{
+					if (It->bDead) continue;
+					const FVector L = It->GetActorLocation();
+					(FMath::Abs(L.X) < Half && FMath::Abs(L.Y) < Half ? Inside : Outside)++;
+					Moving += It->GetVelocity().Size2D() > 30.f ? 1 : 0;
+					Nearest = FMath::Min(Nearest, FVector::Dist2D(L, WeakChar->GetActorLocation()));
+				}
+				FString Boards;
+				for (TActorIterator<ADHArenaBreach> It(GetWorld()); It; ++It)
+				{
+					Boards += FString::FromInt(It->Boards);
+				}
+				const ADHPlayerState* LogPS = WeakChar->GetPlayerState<ADHPlayerState>();
+				UE_LOG(LogTemp, Log, TEXT("DHTest wave %d: left %d, break %.0f, infected %d inside %d outside (%d moving), nearest %.1f m, boards %s, points %d, health %.0f"),
+					LogGS->Wave, LogGS->WaveLeft, LogGS->WaveBreak, Inside, Outside, Moving, Nearest / 100.f, *Boards, LogPS ? LogPS->Cash : 0, WeakChar->Survival->Health);
+			}), 1.f, true);
+		}
+		else if (P == TEXT("autokill"))
+		{
+			// a bot's trigger finger: twice a second the nearest infected within 9 m takes a hit, then dies
+			TSharedRef<FTimerHandle> Handle = MakeShared<FTimerHandle>();
+			TSharedRef<int32> Left = MakeShared<int32>(13);
+			TWeakObjectPtr<ADHCharacter> WeakChar = Char;
+			GetWorldTimerManager().SetTimer(*Handle, FTimerDelegate::CreateWeakLambda(this, [this, Handle, Left, WeakChar]()
+			{
+				if (!WeakChar.IsValid() || --*Left < 0)
+				{
+					GetWorldTimerManager().ClearTimer(*Handle);
+					return;
+				}
+				ADHZombie* Best = nullptr;
+				float BestDist = 900.f;
+				for (TActorIterator<ADHZombie> It(GetWorld()); It; ++It)
+				{
+					const float D = FVector::Dist(It->GetActorLocation(), WeakChar->GetActorLocation());
+					if (!It->bDead && D < BestDist)
+					{
+						BestDist = D;
+						Best = *It;
+					}
+				}
+				if (Best)
+				{
+					UGameplayStatics::ApplyDamage(Best, 5.f, this, WeakChar.Get(), UDamageType::StaticClass());
+					UGameplayStatics::ApplyDamage(Best, 100000.f, this, WeakChar.Get(), UDamageType::StaticClass());
+					UE_LOG(LogTemp, Log, TEXT("DHTest autokill at %.1f m"), BestDist / 100.f);
+				}
+			}), 0.5f, true);
+		}
+		else if (P.StartsWith(TEXT("wave")) && P.RightChop(4).IsNumeric() && WaveGM)
+		{
+			WaveGM->DebugWave(FCString::Atoi(*P.RightChop(4)));
 		}
 	}
 	// "turn90", "tilt-20", "fwd300", "lift280": nudge the view or the position after the teleports above;
@@ -2204,7 +2365,7 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		}
 	}
 	Char->ForceNetUpdate();
-	if (bZoo || bGoreFly || bDummies || Parts.Contains(TEXT("gore")) || Parts.Contains(TEXT("live")) || Parts.Contains(TEXT("roamers")) || Parts.Contains(TEXT("basetest")))
+	if (bZoo || bGoreFly || bDummies || Parts.Contains(TEXT("gore")) || Parts.Contains(TEXT("live")) || Parts.Contains(TEXT("roamers")) || Parts.Contains(TEXT("basetest")) || ADHGameState::IsWaves(this))
 	{
 		// an earlier step's clean-up must not take this step's infected away
 		GetWorldTimerManager().ClearTimer(CheatTimer);
@@ -2855,6 +3016,12 @@ void ADHPlayerController::MenuSetDifficulty(int32 Level)
 	{
 		GM->SetDifficulty((EDHDifficulty)FMath::Clamp(Level, 0, 3));
 	}
+}
+
+void ADHPlayerController::MenuWaves()
+{
+	CloseMenu();
+	ClientTravel(TEXT("/Engine/Maps/Entry?nomenu?waves"), TRAVEL_Absolute);
 }
 
 void ADHPlayerController::MenuDaily()

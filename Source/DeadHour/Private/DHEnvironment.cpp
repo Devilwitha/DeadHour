@@ -534,7 +534,14 @@ void ADHEnvironment::Tick(float DeltaSeconds)
 	TickWeather(DeltaSeconds, GS, CameraLocation);
 
 	// Horde night gets a red tinted fog
-	if (GS && GS->Phase == EDHPhase::Horde)
+	if (GS && GS->bWaves)
+	{
+		// Last Stand: the yards between the high walls lie in shadow most of the day; a brighter sky keeps them
+		// readable, and the red haze stays light
+		SkyLight->SetIntensity(SkyLight->Intensity * 2.2f);
+		Fog->SetFogInscatteringColor(FLinearColor(0.24f, 0.09f, 0.07f));
+	}
+	else if (GS && GS->Phase == EDHPhase::Horde)
 	{
 		Fog->SetFogInscatteringColor(FLinearColor(0.08f, 0.015f, 0.01f));
 	}

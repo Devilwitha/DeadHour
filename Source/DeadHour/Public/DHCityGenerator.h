@@ -57,6 +57,33 @@ public:
 	/** The city of this world, if there is one. */
 	static ADHCityGenerator* Find(const UWorld* World);
 
+	// ---------------- Last Stand ----------------
+	/** Server, before ServerGenerate: the walled arena of Last Stand takes the middle block's place. */
+	void SetArena(bool bInArena) { bArena = bInArena; }
+	bool IsArena() const { return bArena; }
+	/** A barred gate in an inner wall, between the yards ZoneA and ZoneB; Normal points from A into B. */
+	struct FArenaGate { FVector Center = FVector::ZeroVector; FVector Normal = FVector::ForwardVector; int32 ZoneA = 0; int32 ZoneB = 0; int32 Price = 0; };
+	/** A hole in the outer wall where the infected climb in; Inward points into the yard. */
+	struct FArenaBreach { FVector Center = FVector::ZeroVector; FVector Inward = FVector::ForwardVector; int32 Zone = 0; };
+	/** Where a station stands (on the floor, facing into its yard). */
+	struct FArenaSpot { FTransform Xform; EDHStation Kind = EDHStation::WallWeapon; EDHWeaponId Weapon = EDHWeaponId::None; EDHBoost Boost = EDHBoost::Tough; int32 Price = 0; int32 Zone = 0; };
+	struct FArenaLayout
+	{
+		/** Half the size of the square the outer walls enclose. */
+		float Half = 0.f;
+		TArray<FArenaGate> Gates;
+		TArray<FArenaBreach> Breaches;
+		TArray<FArenaSpot> Spots;
+		/** Yard of a point: 0 south-west (the start), 1 south-east, 2 north-west, 3 north-east; -1 outside the walls. */
+		int32 ZoneOf(const FVector& P) const
+		{
+			if (FMath::Abs(P.X) > Half || FMath::Abs(P.Y) > Half) return -1;
+			return (P.X >= 0.f ? 2 : 0) + (P.Y >= 0.f ? 1 : 0);
+		}
+	};
+	/** Filled while the arena is built, on every machine. */
+	const FArenaLayout& GetArena() const { return Arena; }
+
 	UPROPERTY(EditAnywhere, Category = "City") int32 GridSize = 7;
 	UPROPERTY(EditAnywhere, Category = "City") float BlockSize = 4200.f;
 	UPROPERTY(EditAnywhere, Category = "City") float StreetWidth = 1400.f;
@@ -119,6 +146,12 @@ protected:
 	void AddMapShape(const FVector& Center, const FVector2D& Size, float Yaw, uint8 Kind);
 	void BuildPolice(const FVector& C);
 	void BuildShops(const FVector& C);
+	/** Last Stand: clears the middle of the city (small pieces only: the roads stay) and builds the arena there. */
+	void BuildArena();
+	/** Removes every small instance, fire and working lamp whose center lies within Extent of the city's center. */
+	void ClearMiddle(float Extent);
+	/** A street lamp that always works, its arm pointing along Out. */
+	void AddArenaLamp(const FVector& Base, const FVector& Out);
 
 	// ---- walk-in buildings ----
 	enum class EStyle : uint8 { Stone, Wood, Metal, Bare };
@@ -178,6 +211,9 @@ protected:
 	void AddKit(const FKit& Kit, const FVector& BottomCenter, float Yaw);
 
 	UPROPERTY(ReplicatedUsing = OnRep_Seed) int32 Seed = 0;
+	/** Replicates with the seed (same bunch), so clients build the arena too. */
+	UPROPERTY(Replicated) bool bArena = false;
+	FArenaLayout Arena;
 
 	UPROPERTY(VisibleAnywhere) UInstancedStaticMeshComponent* GroundISM;
 	UPROPERTY(VisibleAnywhere) UInstancedStaticMeshComponent* RoadISM;

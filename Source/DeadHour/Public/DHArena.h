@@ -1,0 +1,126 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "DHTypes.h"
+#include "DHArena.generated.h"
+
+class ADHCharacter;
+class ADHPlayerState;
+class UBoxComponent;
+class UPointLightComponent;
+class USkeletalMeshComponent;
+class UStaticMeshComponent;
+class UTextRenderComponent;
+
+/**
+ * Last Stand: something in the arena that sells for points ([F] in front of it). A gun on the wall (or ammo for
+ * it), a barred gate between two yards, the lucky crate, a boost injector or the forge. Built from tinted boxes
+ * and the weapon models, so it needs no assets of its own.
+ */
+UCLASS(NotPlaceable)
+class DEADHOUR_API ADHArenaStation : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ADHArenaStation();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** Server. Xform: on the floor, facing into its yard. GateIndex: which of the arena's gates it bars. */
+	static ADHArenaStation* Spawn(UWorld* World, EDHStation Kind, const FTransform& Xform, int32 Price, EDHWeaponId Weapon, EDHBoost Boost, int32 GateIndex = -1);
+
+	/** What [F] does for Char right now ("Buy M870 - 1200"), empty when it does nothing for them. */
+	FString GetPrompt(const ADHCharacter* Char) const;
+	/** Server: Char pressed [F] in front of it. */
+	void Use(ADHCharacter* Char);
+
+	static FString BoostName(EDHBoost Boost);
+	static FString BoostInfo(EDHBoost Boost);
+
+	UPROPERTY(ReplicatedUsing = OnRep_Look) EDHStation Kind = EDHStation::WallWeapon;
+	UPROPERTY(ReplicatedUsing = OnRep_Look) EDHWeaponId Weapon = EDHWeaponId::None;
+	UPROPERTY(ReplicatedUsing = OnRep_Look) EDHBoost Boost = EDHBoost::Tough;
+	UPROPERTY(Replicated) int32 Price = 0;
+	int32 GateIndex = -1;
+
+	/** The lucky crate: 0 waiting, 1 rolling, 2 offering CrateGun to CrateOwner. */
+	UPROPERTY(ReplicatedUsing = OnRep_Crate) uint8 CrateState = 0;
+	UPROPERTY(ReplicatedUsing = OnRep_Crate) EDHWeaponId CrateGun = EDHWeaponId::None;
+	UPROPERTY(Replicated) TObjectPtr<APlayerState> CrateOwner = nullptr;
+
+protected:
+	UFUNCTION() void OnRep_Look();
+	UFUNCTION() void OnRep_Crate();
+	void ApplyLook();
+	/** Puts a gun model on the gun mount (None hides it). */
+	void ShowGun(EDHWeaponId Id);
+	/** Takes Amount points from Char's survivor; tells them if they do not have enough. */
+	bool Pay(ADHCharacter* Char, int32 Amount) const;
+	void Tell(ADHCharacter* Char, const FString& Text, const FLinearColor& Color) const;
+	UStaticMeshComponent* AddPart(const FVector& Center, const FVector& Size, const FLinearColor& Color);
+	void CrateTimeUp();
+
+	UPROPERTY(VisibleAnywhere) USceneComponent* Root;
+	/** What [F] looks at (and what a gate blocks with). */
+	UPROPERTY(VisibleAnywhere) UBoxComponent* Body;
+	UPROPERTY(VisibleAnywhere) USceneComponent* GunMount;
+	UPROPERTY(VisibleAnywhere) USkeletalMeshComponent* GunSkeletal;
+	UPROPERTY(VisibleAnywhere) UStaticMeshComponent* GunStatic;
+	UPROPERTY(VisibleAnywhere) UPointLightComponent* Glow;
+	/** What it is and what it costs, painted above it. */
+	UPROPERTY(VisibleAnywhere) UTextRenderComponent* Label;
+	void SetLabel(const FString& Text, const FVector& At, float Yaw = 0.f, float Size = 22.f);
+	UPROPERTY() TArray<UStaticMeshComponent*> Parts;
+	bool bLookApplied = false;
+	/** Clients: the crate's guns flick by while it rolls. */
+	float RollFlip = 0.f;
+	float RollStart = 0.f;
+	FTimerHandle CrateTimer;
+};
+
+/**
+ * Last Stand: a hole in the arena's outer wall. The infected tear the boards off it and climb in; survivors nail
+ * them back on ([F], a few points a board). Survivors cannot leave through it, the infected walk through
+ * (they ignore its Blocker when they move).
+ */
+UCLASS(NotPlaceable)
+class DEADHOUR_API ADHArenaBreach : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ADHArenaBreach();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void BeginPlay() override;
+	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
+
+	/** Server. Xform: the hole's center on the floor, X pointing into the yard. */
+	static ADHArenaBreach* Spawn(UWorld* World, const FTransform& Xform, int32 Zone);
+
+	static constexpr int32 MaxBoards = 5;
+	/** Server: one board back on. False when there is no room or it is too soon after the last one. */
+	bool Repair(ADHCharacter* By);
+	bool CanRepair() const { return Boards < MaxBoards; }
+	/** Server, tests: this many boards on. */
+	void SetBoards(int32 N) { Boards = FMath::Clamp(N, 0, MaxBoards); ApplyBoards(); }
+
+	UPROPERTY(ReplicatedUsing = OnRep_Boards) int32 Boards = MaxBoards;
+	int32 Zone = 0;
+	/** Survivors only: the infected ignore it. */
+	UPROPERTY(VisibleAnywhere) UBoxComponent* Blocker;
+
+protected:
+	UFUNCTION() void OnRep_Boards();
+	void ApplyBoards();
+
+	UPROPERTY(VisibleAnywhere) USceneComponent* Root;
+	UPROPERTY(VisibleAnywhere) UStaticMeshComponent* Board[5];
+	/** Keeps everyone out while any board is on (the boards themselves are only drawn). */
+	UPROPERTY(VisibleAnywhere) UBoxComponent* BoardBlock;
+	float BoardHealth = 0.f;
+	float NextRepair = 0.f;
+	int32 ShownBoards = MaxBoards;
+};

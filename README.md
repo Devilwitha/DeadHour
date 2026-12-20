@@ -51,6 +51,31 @@ Test-Läufe spielen auf Normal, `-DHDiff=0` bis `3` wählt eine Stufe.
 
 **Hunger und Durst:** Fällt Essen oder Wasser unter 20, meldet der Feed *You are getting hungry* bzw. *thirsty*, und der Balken bekommt einen rot pulsierenden Rahmen. Ist er leer, kostet er Leben: der Rahmen pulsiert schneller, der Feed meldet *You are starving* bzw. *dehydrated*, und neben *BLEEDING* und *INFECTED* steht *STARVING* bzw. *DEHYDRATED* mit der Taste (am Handy in der Statuszeile unter den Balken). Jede Meldung kommt einmal je Absinken, wieder möglich ab 30.
 
+## Letzte Stellung (Wellen-Modus)
+
+*LETZTE STELLUNG (WELLEN)* im Hauptmenü startet einen eigenen Modus: Statt des Tageszyklus kommen die Infizierten in Wellen, und du verteidigst einen ummauerten Hof. Ein gespeicherter Lauf bleibt dabei unberührt. In Tests startet `-DHWaves` den Modus, die Karten-URL dazu ist `/Engine/Maps/Entry?nomenu?waves`.
+
+**Der Hof:** Der mittlere Block der Stadt (Militär) wird zur Arena. Steinmauern, zwei Stockwerke hoch, umschließen ein Quadrat von 56 m. Innere Wände teilen es in vier Höfe, die Stadt dahinter bleibt als Kulisse. Du startest im Südwest-Hof. Jeder Hof hat zwei Breschen in der Außenmauer, durch die die Infizierten klettern.
+
+**Breschen:** Fünf Bretter sperren jede Bresche. Die Infizierten reißen sie ab (zwei Schläge eines Shamblers je Brett) und kommen dann durch. Vor einer Bresche nagelst du mit *[F]* (am Handy USE) ein Brett wieder an, für 10 Punkte je Brett. Durch die Lücke kommst nur du nicht hinaus, Schüsse gehen durch die Bretter.
+
+**Punkte:** Du startest mit 500. Ein Treffer, der nicht tötet, bringt 10 (die Schrote eines Schusses zählen einmal). Ein Kill bringt 60, ein Kopfschuss 100, ein Messer-Kill 130. Zähe Infizierte geben mehr. Jede überstandene Welle bringt 25 × Welle.
+
+**Kaufen mit *[F]*:**
+| Station | Preis | Was sie tut |
+|---|---|---|
+| Waffe an der Wand | 500 bis 2400 | Pistolen im Start-Hof, stärkere Waffen weiter hinten. Gekauft kommt sie in einen freien Platz, sonst ersetzt sie die Waffe in der Hand. Hast du sie schon, gibt es für den halben Preis Munition (sechs Magazine) |
+| Tor | 750 / 1000 | Öffnet den nächsten Hof. Damit kommen auch dessen Breschen ins Spiel |
+| Glückskiste | 950 | Würfelt 3 Sekunden lang eine zufällige Waffe, die du nicht hast. Danach liegt sie 9 Sekunden zum Nehmen bereit |
+| Stärkung | 1500 bis 3000 | *Tough* (60 % Schaden), *Quick Hands* (halb so lange nachladen), *Sprinter* (15 % schneller), *Second Chance* (ein tödlicher Treffer lässt dich einmal mit voller Gesundheit stehen) |
+| Schmiede | 5000 | Rüstet die Waffe in der Hand auf Stufe 3 auf: mehr Schaden, größeres Magazin, schneller |
+
+**Wellen:** Nach 12 Sekunden kommt Welle 1, zwischen den Wellen sind 14 Sekunden Pause. Eine Welle hat 5 + 2,5 × W + 0,15 × W² Infizierte, mit mehr Spielern mehr, je nach Schwierigkeit. Gleichzeitig unterwegs sind höchstens 30 (am Handy 20). Die ersten Wellen schlurfen, danach übernehmen die Runner, und die Spezial-Infizierten kommen nach und nach dazu. Jede fünfte Welle bringt nur die Schnellen (Runner und Leaper), jede zehnte zusätzlich ein Rudel Brutes. Die Bosse passen nicht durch die Breschen. Die Infizierten werden jede Welle zäher, so wie sonst jede Nacht. Sie spawnen vor den Breschen offener Höfe, je näher an dir, desto öfter. Dann laufen sie durch die Bresche und über offene Tore zu dir. Wer 20 Sekunden festhängt oder am Ende einer Welle trödelt, klettert anderswo neu herein.
+
+**Überleben:** Hunger, Durst, Blutung und Infektion gibt es hier nicht. Die Gesundheit füllt sich 4 Sekunden nach dem letzten Treffer wieder auf. Es bleibt später Nachmittag unter dem roten Himmel der Horde, und mit jeder Welle wird es etwas später. Bauen, Versorgungsabwürfe, Aufträge und Speichern sind aus. Du startest mit Pistole, 40 Schuss, Messer und zwei Granaten. Level und Perks gibt es wie sonst.
+
+**Ende:** Wer im Multiplayer fällt, kommt am Ende der Welle mit einer Pistole zurück. Fallen alle, ist die Stellung überrannt (*OVERRUN*). Der Endbildschirm zeigt die erreichte Welle, die überstandenen Wellen, Kills und Level. Der Rekord heißt *BestWave* und steht im Hauptmenü hinter dem Nacht-Rekord (*Welle 8*). *Nochmal spielen* startet wieder bei Welle 1.
+
 ## Fortschritt: Geld, Level, Perks, Händler
 
 **Geld und XP** gibt es für jeden Kill (Headshots zahlen mehr), für Kill-Serien (DOUBLE KILL bis UNSTOPPABLE) und für jede überlebte Nacht. Etwa jeder fünfte Zombie lässt etwas fallen, meist Munition (ein Dreiviertel-Magazin für deine Waffe), sonst Geld, Medizin oder eine Granate. Brutes, Armored und Screamer lassen jedes zweite Mal etwas fallen, Spitter und Bloater jedes dritte. Kisten, Kofferräume, Militärkisten und der Versorgungsabwurf enthalten ebenfalls mehr Munition, der Abwurf vier Magazine für deine Waffe und eine zweite Munitionssorte. Gepanzerte Zombies verlieren oft eine Rüstungsplatte.
@@ -426,6 +451,9 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 | `gallery0`, `gallery1` … | Stellt die Static Meshes dieser Gruppe aus `-DHGallery=/Game/a/SM_A+/Game/b/SM_B\|/Game/c/SM_C` in einer Reihe vor dich (die vorige Gruppe verschwindet), um Modelle anzusehen, bevor sie in die Stadt kommen |
 | `walk20`, `stairs20`, `roof20`, `look20` (beliebige Nummer) | Stellt dich ins Erdgeschoss des 20. begehbaren Gebäudes / vor die Tür seines Treppenhauses / auf sein Dach / schwebt draußen und schaut es an. Die Liste der Gebäude steht mit `-LogCmds="LogTemp Verbose"` im Log |
 | `roamers` | Lässt die Zombies wie `live` in Ruhe und schreibt jede Sekunde ins Log, wie viele Streuner unterwegs sind, wie nah der nächste ist, wie viele dir näher als 22 m sind und wie viele auf dich zulaufen. Mit `god` stirbst du dabei nicht |
+| `wave0`, `wave7`, `wavelog`, `autokill` | Letzte Stellung (`-DHWaves`): `wave0` hält die Wellen an und räumt die Höfe leer (für Bilder), `wave7` startet sofort Welle 7. `wavelog` schreibt jede Sekunde Welle, Rest, Pause, Infizierte drinnen und draußen, Bretter je Bresche, Punkte und Gesundheit ins Log. `autokill` erledigt zweimal pro Sekunde den nächsten Infizierten im Umkreis von 9 m mit einem Treffer und einem Kill. In diesem Modus bleiben die Zombies immer da |
+| `stand-1400_-1400_45`, `cam-4600_-4600_3000_0_0_0` | Stellt dich auf X, Y mit Blick in Richtung Yaw / lässt dich bei X, Y, Z schweben, den Blick auf den zweiten Punkt |
+| `opengates`, `opengate0`, `use`, `repair`, `boardsoff` | Öffnet alle Tore der Arena / nur das erste / benutzt die nächste Station (kauft, wenn die Punkte reichen; `cash` gibt 5000) / reißt an der nächsten Bresche ein Brett ab und nagelt es wieder an / reißt alle Bretter ab |
 | `turn90`, `tilt-20`, `fwd300`, `lift280`, `run25` | Nach dem Teleport: dreht die Kamera um 90°, neigt sie, versetzt dich 3 m nach vorne oder 2,8 m nach oben, läuft 2,5 s geradeaus (z. B. eine Treppe hoch) |
 | `kit`, `invscreen`, `mapscreen` | Viele Items aller Arten ins Inventar / öffnet das Inventar / öffnet die Karte |
 | `base`, `basetest`, `open` | Baut eine ganze Basis vor dir (Wände, Tür, Fenster, Treppe, Bett, Truhe, Lagerfeuer, Werkbank, Generator mit Benzin, Solar, Windrad, Batterie, Laternen, Beete in allen Stufen, Sprinkler, Fallen). `basetest` stellt dazu eingefrorene Zombies vor die Fallen und schreibt Türtest, Stromnetz, Beete und Opfer ins Log. `open` öffnet die Tür |
@@ -653,7 +681,7 @@ Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committ
 | `DHNPC` | Hirsche, Hirschbullen, Banditen und Plünderer: Steering-KI ohne Navmesh, eigene Anim-Instanz (mischt Gangarten, Seitwärts-Laufen und Aktionen ohne Anim-Blueprint), Ragdoll, Beute |
 | `DHEffects` | Blut (Spritzer, Decals, Lachen unter Leichen), Einschusslöcher, Brandflecken, zufällige Sounds aus Listen, Decal-Budget pro Plattform |
 | `DHGib` | Abgerissene Körperteile: eingefrorene Pose, eine Physik-Box, höchstens 24 gleichzeitig |
-| `DHHordeDirector` | Umherstreifende Zombies am Tag, die Mitternachtshorde mit Boss-Nächten und Nacht-Events, Lärm-System (Schüsse locken an), Hirschherden und Banditengruppen |
+| `DHHordeDirector` | Umherstreifende Zombies am Tag, die Mitternachtshorde mit Boss-Nächten und Nacht-Events, Lärm-System (Schüsse locken an), Hirschherden und Banditengruppen. In Letzte Stellung die Wellen und der Weg durch Breschen und offene Tore (`ArenaWaypoint`) |
 | `DHPlayerState` | Geld, XP, Level, Perks, tägliche Aufträge, Punkte und Statistiken |
 | `DHTrader` | Händler-Automat neben den Werkbänken und der tägliche Versorgungsabwurf (`ADHAirdrop`) |
 | `DHProjectile`, `DHExplosion` | Granaten, Molotows, Blend- und Rauchgranaten, Säure-Spucke, Explosionen mit Flächenschaden und Kamerawackeln |
@@ -661,7 +689,8 @@ Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committ
 | `DHPickup` | Beute, die Zombies fallen lassen |
 | `DHDamageTypes` | Schadensarten für Nahkampf und Explosionen |
 | `DHEditorLibrary` | Editor-Helfer für Skripte, z. B. Sockets an Skeletal Meshes setzen |
-| `DHCityGenerator` | Prozedurale Stadt aus instanzierten Meshes |
+| `DHCityGenerator` | Prozedurale Stadt aus instanzierten Meshes, für Letzte Stellung mit der Arena im mittleren Block (`BuildArena`: Mauern, Höfe, Breschen, Tore, Stationen) |
+| `DHArena` | Letzte Stellung: Stationen zum Kaufen (`ADHArenaStation`: Wandwaffe, Tor, Glückskiste, Stärkung, Schmiede) und die Breschen mit Brettern (`ADHArenaBreach`) |
 | `DHEnvironment` | Sonne und Mond, Himmel, Nebel (bei der Horde rot), Stimmung der Nacht-Events, Wetter: Wolken, Regen mit Dach-Maske, Nebelschwaden, Blitz und Donner, Regen- und Wind-Geräusch |
 | `DHHUD` | Canvas-HUD, Touch-Layout (Feuer-Cluster, Item-Leiste) und das Waffen-Editor-Panel. In `DHHUDScreens.cpp` stehen Inventar, Karte und Minimap |
 | `DHWorkbench` | Werkbank (Platzhalter-Tisch oder eigenes Modell) |

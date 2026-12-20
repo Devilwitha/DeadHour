@@ -81,6 +81,8 @@ public:
 	bool IsHorde() const { return bHorde; }
 	/** Server: it watches a supply drop and stays there instead of drifting toward the living. */
 	void MakeGuard() { bGuard = true; }
+	/** Last Stand: the breach it means to climb in through (-1 none yet). */
+	int32 ArenaBreach = -1;
 	bool IsBoss() const { return Type == EDHZombieType::Boss || Type == EDHZombieType::Matriarch; }
 	/** Server: cut a limb and everything below it off; Push throws the piece. No-op without the gore model. */
 	void Sever(EDHLimb Limb, const FVector& Push);

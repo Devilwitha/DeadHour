@@ -16,6 +16,8 @@ class ADHLootContainer;
 class ADHWorkbench;
 class ADHTrader;
 class ADHBuildable;
+class ADHArenaStation;
+class ADHArenaBreach;
 class ADHPlayerState;
 class UDHFPAnimInstance;
 class UNiagaraSystem;
@@ -234,11 +236,30 @@ public:
 
 	/** Fresh vitals and the DHKit's weapons and items (a new run, or a respawn online). */
 	void GiveStarterKit(uint8 Kit = 0);
+	/** Last Stand: a pistol, a knife and two grenades; everything else is bought with points. */
+	void ArenaStartKit();
 	void OnRep_Weapons_Public() { OnRep_Weapons(); }
 	/** Tests: what others see of a shot from this survivor. */
 	void TestFireFX(const FVector& From, const FVector& To) { MulticastFireFX(From, To); }
 	/** Server: picking up a weapon from loot. */
 	void ReceiveWeapon(EDHWeaponId Id);
+
+	// ---------------- Last Stand ----------------
+	/** Server: a gun bought in the arena, with a full magazine and spare ones: into a free slot, else in place of
+	 *  the one in your hands. */
+	void ArenaGiveWeapon(EDHWeaponId Id);
+	/** Server: fills the spare ammo of a gun you carry; false when it is full already. */
+	bool ArenaRefillAmmo(EDHWeaponId Id);
+	/** Server: the forge makes the gun in your hands a Mk IV and fills it up; false when there is nothing to forge. */
+	bool ArenaForge();
+	bool HasBoost(EDHBoost Boost) const { return (Boosts & (1 << (uint8)Boost)) != 0; }
+	/** Server. */
+	void GiveBoost(EDHBoost Boost);
+	/** Last Stand boosts from the injectors (bits of EDHBoost); a new pawn starts without. */
+	UPROPERTY(ReplicatedUsing = OnRep_Boosts) uint8 Boosts = 0;
+	/** The arena station or breach in front of you. */
+	ADHArenaStation* GetFocusedStation() const { return FocusedStation; }
+	ADHArenaBreach* GetFocusedBreach() const { return FocusedBreach; }
 	/** Server: called by survival component / damage when health hits zero. */
 	void Die(AController* Killer);
 
@@ -341,6 +362,7 @@ protected:
 	UFUNCTION() void OnRep_Weapons();
 	UFUNCTION() void OnRep_Flashlight();
 	UFUNCTION() void OnRep_Dead();
+	UFUNCTION() void OnRep_Boosts() { UpdateMoveSpeed(); }
 
 	// ---------------- RPCs ----------------
 	UFUNCTION(Server, Reliable) void ServerFire(FVector_NetQuantize Start, FVector_NetQuantizeNormal Dir, float Spread, int32 Seed);
@@ -441,6 +463,10 @@ private:
 	UPROPERTY() ADHWorkbench* FocusedBench = nullptr;
 	UPROPERTY() ADHTrader* FocusedTrader = nullptr;
 	UPROPERTY() ADHBuildable* FocusedPiece = nullptr;
+	UPROPERTY() ADHArenaStation* FocusedStation = nullptr;
+	UPROPERTY() ADHArenaBreach* FocusedBreach = nullptr;
+	UFUNCTION(Server, Reliable) void ServerUseStation(ADHArenaStation* Target);
+	UFUNCTION(Server, Reliable) void ServerRepairBreach(ADHArenaBreach* Target);
 	UFUNCTION(Server, Reliable) void ServerUsePiece(ADHBuildable* Target);
 	UFUNCTION(Server, Reliable) void ServerCraft(int32 Recipe);
 	/** Chest screen: a whole stack into the chest (bStore) or out of it. */

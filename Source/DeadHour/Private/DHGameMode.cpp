@@ -17,6 +17,7 @@
 #include "DHSaveGame.h"
 #include "DHMenu.h"
 #include "DHZombie.h"
+#include "DHArena.h"
 
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
@@ -48,7 +49,9 @@ void ADHGameMode::StartPlay()
 	// test runs leave the player's saved run alone (unless -DHSaveTest)
 	bTestRun = (FCString::Stristr(FCommandLine::Get(), TEXT("DHSeq=")) || FCString::Stristr(FCommandLine::Get(), TEXT("DHTest="))) && !FParse::Param(FCommandLine::Get(), TEXT("DHSaveTest"));
 	// main menu "continue": the saved run's city, clock and survivor
-	if (GetNetMode() == NM_Standalone && UGameplayStatics::HasOption(OptionsString, TEXT("continue")))
+	// Last Stand: the wave mode in the walled arena (no saved run, no day)
+	bWaves = UGameplayStatics::HasOption(OptionsString, TEXT("waves")) || FParse::Param(FCommandLine::Get(), TEXT("DHWaves"));
+	if (GetNetMode() == NM_Standalone && UGameplayStatics::HasOption(OptionsString, TEXT("continue")) && !bWaves)
 	{
 		Loaded = UDHSaveGame::LoadRun();
 	}
@@ -83,6 +86,7 @@ void ADHGameMode::StartPlay()
 			FMath::RandInit(Seed);
 			FMath::SRandInit(Seed);
 		}
+		City->SetArena(bWaves);
 		City->ServerGenerate(Seed);
 		if (Director)
 		{
@@ -134,7 +138,11 @@ void ADHGameMode::StartPlay()
 	{
 		ScheduleAirdrop();
 	}
-	if (GetNetMode() == NM_Standalone && !bTestRun)
+	if (bWaves)
+	{
+		BeginWaves();
+	}
+	else if (GetNetMode() == NM_Standalone && !bTestRun)
 	{
 		// Android closes apps in the background without asking: save on the way out
 		BackgroundHandle = FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddUObject(this, &ADHGameMode::OnAppBackground);
@@ -190,7 +198,7 @@ void ADHGameMode::OnAppBackground()
 
 bool ADHGameMode::CanSaveRun() const
 {
-	if (GetNetMode() != NM_Standalone || bTestRun || Loaded || !GetWorld())
+	if (GetNetMode() != NM_Standalone || bTestRun || Loaded || bWaves || !GetWorld())
 	{
 		return false;
 	}
@@ -343,7 +351,8 @@ void ADHGameMode::PostLogin(APlayerController* NewPlayer)
 	Super::PostLogin(NewPlayer);
 	if (ADHPlayerController* PC = Cast<ADHPlayerController>(NewPlayer))
 	{
-		PC->ClientNotify(TEXT("Loot the city by day. Fortify at dusk. Survive the horde at midnight."), FLinearColor(1.f, 0.85f, 0.4f));
+		PC->ClientNotify(bWaves ? TEXT("Last Stand: hold the yard, wave after wave. Points buy guns, gates and boosts.")
+			: TEXT("Loot the city by day. Fortify at dusk. Survive the horde at midnight."), FLinearColor(1.f, 0.85f, 0.4f));
 	}
 }
 
@@ -386,6 +395,11 @@ void ADHGameMode::Tick(float DeltaSeconds)
 	ADHGameState* GS = GetGameState<ADHGameState>();
 	if (!GS)
 	{
+		return;
+	}
+	if (bWaves)
+	{
+		TickWaves(DeltaSeconds);
 		return;
 	}
 
@@ -591,6 +605,22 @@ void ADHGameMode::EnterPhase(EDHPhase NewPhase)
 void ADHGameMode::RestartPlayer(AController* NewPlayer)
 {
 	Super::RestartPlayer(NewPlayer);
+	if (bWaves)
+	{
+		ADHCharacter* Char = NewPlayer ? Cast<ADHCharacter>(NewPlayer->GetPawn()) : nullptr;
+		ADHPlayerState* PS = NewPlayer ? NewPlayer->GetPlayerState<ADHPlayerState>() : nullptr;
+		if (Char)
+		{
+			Char->ArenaStartKit();
+			bWaveSpawned = true;
+		}
+		// points to start with (the first time; back from the dead you keep what you had, at least the pistol money)
+		if (PS)
+		{
+			PS->Cash = FMath::Max(PS->Cash, 500);
+		}
+		return;
+	}
 	if (NewPlayer)
 	{
 		if (ADHCharacter* Char = Cast<ADHCharacter>(NewPlayer->GetPawn()))
@@ -685,6 +715,11 @@ void ADHGameMode::OnPlayerKilled(AController* Victim, AController* Killer, ADHCh
 		Announce(FString::Printf(TEXT("%s %s"), *VictimName, VictimPawn ? *ADHPlayerController::DeathCauseText(VictimPawn->DeathCause, VictimPawn->DeathCauseName) : TEXT("died")), FLinearColor(0.8f, 0.8f, 0.8f));
 	}
 
+	if (bWaves)
+	{
+		// Last Stand: the dead come back when the wave is over; when nobody is left TickWaves ends the stand
+		return;
+	}
 	if (IsSoloRun())
 	{
 		// permadeath: no continuing this run
@@ -718,6 +753,22 @@ void ADHGameMode::OnZombieKilled(AController* Killer, EDHZombieType Type, bool b
 		return;
 	}
 	const FDHZombieDef& Def = DHData::GetZombie(Type);
+	if (bWaves)
+	{
+		// Last Stand: points for the kill, more for a headshot, most with the knife; the tough ones pay extra
+		PS->ZombieKills++;
+		PS->Headshots += bHeadshot ? 1 : 0;
+		const int32 Points = (bMelee ? 130 : bHeadshot ? 100 : 60) + FMath::Max(0, Def.Cash - 12) * 2;
+		PS->AddCash(Points);
+		const int32 KillXP = FMath::RoundToInt(Def.XP * (bHeadshot ? 1.25f : 1.f));
+		PS->AddXP(KillXP);
+		if (ADHPlayerController* PC = Cast<ADHPlayerController>(Killer))
+		{
+			PC->ClientReward(Points, KillXP, bHeadshot);
+			PC->ClientKill((bHeadshot ? DHStat::Head : 0) | (bMelee ? DHStat::Melee : 0) | (bBlast ? DHStat::Blast : 0));
+		}
+		return;
+	}
 	PS->ZombieKills++;
 	PS->Headshots += bHeadshot ? 1 : 0;
 	float Cash = Def.Cash * (bHeadshot ? 1.5f : 1.f);
@@ -916,5 +967,225 @@ void ADHGameMode::Announce(const FString& Text, const FLinearColor& Color)
 	if (ADHGameState* GS = GetGameState<ADHGameState>())
 	{
 		GS->MulticastAnnounce(Text, Color);
+	}
+}
+
+// ---------------- Last Stand ----------------
+
+void ADHGameMode::BeginWaves()
+{
+	ADHGameState* GS = GetGameState<ADHGameState>();
+	if (!City || !Director || !GS)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Waves: no city to fight in"));
+		bWaves = false;
+		return;
+	}
+	// the arena's breaches, gates and stations, as the city laid them out
+	const ADHCityGenerator::FArenaLayout& L = City->GetArena();
+	TArray<ADHArenaBreach*> Breaches;
+	for (const ADHCityGenerator::FArenaBreach& B : L.Breaches)
+	{
+		if (ADHArenaBreach* AB = ADHArenaBreach::Spawn(GetWorld(), FTransform(B.Inward.Rotation(), B.Center), B.Zone))
+		{
+			Breaches.Add(AB);
+		}
+	}
+	for (int32 i = 0; i < L.Gates.Num(); ++i)
+	{
+		const ADHCityGenerator::FArenaGate& G = L.Gates[i];
+		ADHArenaStation::Spawn(GetWorld(), EDHStation::Gate, FTransform(G.Normal.Rotation(), G.Center), G.Price, EDHWeaponId::None, EDHBoost::Tough, i);
+	}
+	for (const ADHCityGenerator::FArenaSpot& S : L.Spots)
+	{
+		ADHArenaStation::Spawn(GetWorld(), S.Kind, S.Xform, S.Price, S.Weapon, S.Boost);
+	}
+	Director->BeginArena(City, Breaches);
+
+	// always dusk under the horde's red sky; no day, no supply drops, no building
+	GS->bWaves = true;
+	GS->Wave = 0;
+	GS->WaveLeft = 0;
+	GS->DayNumber = 1;
+	GS->Phase = EDHPhase::Horde;
+	GS->TimeOfDay = 15.6f;
+	GS->HoursPerSecond = 0.f;
+	GS->bBuildingAllowed = false;
+	GS->NightEvent = EDHNightEvent::None;
+	GS->HordeYaws.Reset();
+	AirdropHour = -1.f;
+	SetWeather(EDHWeather::Cloudy, true);
+	WeatherUntil = 1e9f;
+	WaveTimer = 12.f;
+	GS->WaveBreak = WaveTimer;
+	UE_LOG(LogTemp, Log, TEXT("Waves: Last Stand in the arena (%d breaches, %d gates, %d stations)"), Breaches.Num(), L.Gates.Num(), L.Spots.Num());
+}
+
+void ADHGameMode::StartNextWave()
+{
+	ADHGameState* GS = GetGameState<ADHGameState>();
+	GS->Wave++;
+	// the infected grow tougher every wave as they do every night
+	GS->DayNumber = GS->Wave;
+	// late afternoon that slowly turns to dusk (with a lower sun the walls throw the yards into shadow)
+	GS->TimeOfDay = FMath::Min(15.6f + 0.1f * (GS->Wave - 1), 17.f);
+	int32 Players = 0;
+	for (APlayerState* PS : GS->PlayerArray)
+	{
+		Players += Cast<ADHPlayerState>(PS) ? 1 : 0;
+	}
+	const int32 Count = Director->StartWave(GS->Wave, FMath::Max(1, Players), DHData::GetDifficulty(GS->Difficulty).Count);
+	bWaveRunning = true;
+	WaveStartTime = GetWorld()->GetTimeSeconds();
+	GS->WaveBreak = 0.f;
+	GS->WaveLeft = Count;
+	const FString Sub = GS->Wave % 10 == 0 ? TEXT("Brutes are coming with them. Keep the boards up.")
+		: GS->Wave % 5 == 0 ? TEXT("The fast ones, all at once. Watch the breaches.")
+		: GS->Wave == 1 ? TEXT("They come through the breaches. Hold [E] at a breach to nail the boards back up.")
+		: FString::Printf(TEXT("%d infected are coming."), Count);
+	GS->MulticastBanner(FString::Printf(TEXT("WAVE %d"), GS->Wave), Sub, FLinearColor(1.f, 0.15f, 0.1f));
+	GS->MulticastHordeStart();
+	UE_LOG(LogTemp, Log, TEXT("Waves: wave %d, %d infected, %d players"), GS->Wave, Count, Players);
+}
+
+void ADHGameMode::TickWaves(float DeltaSeconds)
+{
+	ADHGameState* GS = GetGameState<ADHGameState>();
+	GS->HoursPerSecond = 0.f;
+	GS->Phase = EDHPhase::Horde;
+	GS->PhaseTimeRemaining = 0.f;
+	int32 Living = 0;
+	for (APlayerState* PS : GS->PlayerArray)
+	{
+		ADHPlayerState* DHPS = Cast<ADHPlayerState>(PS);
+		const ADHCharacter* Pawn = DHPS ? Cast<ADHCharacter>(DHPS->GetPawn()) : nullptr;
+		if (Pawn && !Pawn->bDead)
+		{
+			++Living;
+		}
+	}
+	GS->LivingPlayers = Living;
+	if (bWavesOver || !Director)
+	{
+		return;
+	}
+
+	// nobody left standing: the stand is over for everyone
+	if (Living == 0 && bWaveSpawned)
+	{
+		bWavesOver = true;
+		bWaveRunning = false;
+		Director->EndWave();
+		GS->MulticastBanner(TEXT("OVERRUN"), FString::Printf(TEXT("You held out until wave %d."), GS->Wave), FLinearColor(1.f, 0.2f, 0.15f));
+		UE_LOG(LogTemp, Log, TEXT("Waves: overrun in wave %d"), GS->Wave);
+		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		{
+			if (ADHPlayerController* PC = Cast<ADHPlayerController>(It->Get()))
+			{
+				const ADHCharacter* Dead = Cast<ADHCharacter>(PC->GetPawn());
+				PC->ClientGameOver(Dead ? Dead->DeathCause : 0, Dead ? Dead->DeathCauseName : FString());
+			}
+		}
+		return;
+	}
+
+	if (!bWaveRunning)
+	{
+		// the break between waves
+		WaveTimer -= DeltaSeconds;
+		GS->WaveBreak = FMath::Max(0.f, WaveTimer);
+		if (WaveTimer <= 0.f && Living > 0)
+		{
+			StartNextWave();
+		}
+		return;
+	}
+
+	if (Director->IsWaveCleared() && GetWorld()->GetTimeSeconds() - WaveStartTime > 3.f)
+	{
+		bWaveRunning = false;
+		Director->EndWave();
+		const int32 Bonus = 25 * GS->Wave;
+		for (APlayerState* PS : GS->PlayerArray)
+		{
+			ADHPlayerState* DHPS = Cast<ADHPlayerState>(PS);
+			const ADHCharacter* Pawn = DHPS ? Cast<ADHCharacter>(DHPS->GetPawn()) : nullptr;
+			if (DHPS && Pawn && !Pawn->bDead)
+			{
+				DHPS->AddCash(Bonus);
+				DHPS->NightsSurvived++;
+			}
+		}
+		// the fallen come back for the next one (with a pistol)
+		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		{
+			APlayerController* PC = It->Get();
+			const ADHCharacter* Pawn = PC ? Cast<ADHCharacter>(PC->GetPawn()) : nullptr;
+			if (PC && (!Pawn || Pawn->bDead))
+			{
+				PC->UnPossess();
+				RestartPlayer(PC);
+			}
+		}
+		WaveTimer = 14.f;
+		GS->WaveBreak = WaveTimer;
+		GS->MulticastBanner(FString::Printf(TEXT("WAVE %d SURVIVED"), GS->Wave), FString::Printf(TEXT("+%d points. Board up the breaches - the next wave is coming."), Bonus), FLinearColor(0.6f, 0.85f, 1.f));
+		UE_LOG(LogTemp, Log, TEXT("Waves: wave %d cleared"), GS->Wave);
+	}
+}
+
+void ADHGameMode::ArenaGateOpened(int32 Index, ADHCharacter* By)
+{
+	if (Director)
+	{
+		Director->OpenGate(Index);
+	}
+	const FString Who = (By && By->GetPlayerState()) ? By->GetPlayerState()->GetPlayerName() : TEXT("Someone");
+	Announce(FString::Printf(TEXT("%s opened a gate - a new yard, and new breaches"), *Who), FLinearColor(1.f, 0.8f, 0.4f));
+	UE_LOG(LogTemp, Log, TEXT("Waves: gate %d opened"), Index);
+}
+
+void ADHGameMode::OnZombieHit(AController* By)
+{
+	ADHPlayerState* PS = By ? By->GetPlayerState<ADHPlayerState>() : nullptr;
+	if (!PS)
+	{
+		return;
+	}
+	// ten points a hit; the pellets of one shotgun blast count once
+	const float Now = GetWorld()->GetTimeSeconds();
+	float& Last = HitPointsTime.FindOrAdd(By, -1.f);
+	if (Now - Last < 0.06f)
+	{
+		return;
+	}
+	Last = Now;
+	PS->AddCash(10);
+	if (ADHPlayerController* PC = Cast<ADHPlayerController>(By))
+	{
+		PC->ClientReward(10, 0, false);
+	}
+}
+
+void ADHGameMode::DebugWave(int32 N)
+{
+	ADHGameState* GS = GetGameState<ADHGameState>();
+	if (!bWaves || !GS || !Director)
+	{
+		return;
+	}
+	GS->Wave = FMath::Max(0, N - 1);
+	Director->EndWave();
+	bWaveRunning = false;
+	WaveTimer = 0.f;
+	if (N <= 0)
+	{
+		// "wave0": no waves for now, and nobody left in the yards (screenshots)
+		WaveTimer = 1e6f;
+		GS->WaveLeft = 0;
+		for (TActorIterator<ADHZombie> It(GetWorld()); It; ++It)
+		{
+			It->Destroy();
+		}
 	}
 }

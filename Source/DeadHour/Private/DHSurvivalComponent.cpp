@@ -47,6 +47,20 @@ void UDHSurvivalComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 		return;
 	}
 
+	// Last Stand: no hunger or thirst, no bleeding out; health comes back a few seconds after the last hit
+	if (ADHGameState::IsWaves(Owner))
+	{
+		Hunger = 100.f;
+		Thirst = 100.f;
+		bBleeding = false;
+		bInfected = false;
+		const ADHCharacter* Char = Cast<ADHCharacter>(Owner);
+		if (Char && Owner->GetWorld()->GetTimeSeconds() - Char->LastHitTime > 4.f)
+		{
+			Heal(20.f * DeltaTime);
+		}
+	}
+
 	const float Drain = ADHGameState::DifficultyOf(Owner).Drain;
 	const float HungerMult = bInfected ? 1.6f : 1.f;
 	Hunger = FMath::Max(0.f, Hunger - (100.f / HungerDuration) * HungerMult * Drain * DeltaTime);

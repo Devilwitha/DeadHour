@@ -286,6 +286,37 @@ enum class EDHWeather : uint8
 	MAX UMETA(Hidden)
 };
 
+/** Last Stand: what a station in the arena sells. */
+UENUM(BlueprintType)
+enum class EDHStation : uint8
+{
+	/** A gun on the wall: buy it, or ammo for it once you carry it. */
+	WallWeapon,
+	/** A barred gate between two yards: pay once and it opens for everyone. */
+	Gate,
+	/** The lucky crate: a random gun, the rare ones included. */
+	Crate,
+	/** A boost injector (see EDHBoost). */
+	Boost,
+	/** The forge: makes the gun in your hands stronger. */
+	Forge,
+};
+
+/** Last Stand: boosts from the injectors in the arena; lost when you go down. */
+UENUM(BlueprintType)
+enum class EDHBoost : uint8
+{
+	/** Takes 40% less damage. */
+	Tough,
+	/** Reloads twice as fast. */
+	QuickHands,
+	/** Runs and walks 15% faster. */
+	Sprinter,
+	/** Get back up once with full health instead of dying. */
+	SecondChance,
+	MAX UMETA(Hidden)
+};
+
 /** Daily contracts: small goals with a cash and XP reward. */
 UENUM(BlueprintType)
 enum class EDHContractKind : uint8

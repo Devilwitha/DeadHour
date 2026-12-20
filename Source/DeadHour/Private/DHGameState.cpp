@@ -42,6 +42,17 @@ void ADHGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(ADHGameState, Weather);
 	DOREPLIFETIME(ADHGameState, Cloud);
 	DOREPLIFETIME(ADHGameState, Mist);
+	DOREPLIFETIME(ADHGameState, bWaves);
+	DOREPLIFETIME(ADHGameState, Wave);
+	DOREPLIFETIME(ADHGameState, WaveLeft);
+	DOREPLIFETIME(ADHGameState, WaveBreak);
+}
+
+bool ADHGameState::IsWaves(const UObject* WorldContext)
+{
+	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	const ADHGameState* GS = World ? World->GetGameState<ADHGameState>() : nullptr;
+	return GS && GS->bWaves;
 }
 
 void ADHGameState::Tick(float DeltaSeconds)
@@ -52,6 +63,7 @@ void ADHGameState::Tick(float DeltaSeconds)
 		// smooth the sun between net updates
 		TimeOfDay = FMath::Fmod(TimeOfDay + HoursPerSecond * DeltaSeconds, 24.f);
 		PhaseTimeRemaining = FMath::Max(0.f, PhaseTimeRemaining - DeltaSeconds);
+		WaveBreak = FMath::Max(0.f, WaveBreak - DeltaSeconds);
 	}
 }
 

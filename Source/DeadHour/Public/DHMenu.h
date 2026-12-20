@@ -84,6 +84,8 @@ struct DEADHOUR_API FDHUserSettings
 	/** Best solo run. */
 	int32 BestNight = 0;
 	int32 BestScore = 0;
+	/** Last Stand: the furthest wave reached. */
+	int32 BestWave = 0;
 	/** Best daily run of the most recent day played (YYYYMMDD). */
 	int32 DailyDate = 0;
 	int32 DailyBestNight = 0;

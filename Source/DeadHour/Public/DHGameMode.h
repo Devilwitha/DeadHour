@@ -70,6 +70,15 @@ public:
 	/** Main menu over a fresh city: a new difficulty, the infected already out there follow it. */
 	void SetDifficulty(EDHDifficulty NewDifficulty);
 
+	// ---------------- Last Stand ("?waves", "-DHWaves") ----------------
+	bool IsWaves() const { return bWaves; }
+	/** A gate was bought open. */
+	void ArenaGateOpened(int32 Index, ADHCharacter* By);
+	/** A survivor's hit that did not kill: a few points. */
+	void OnZombieHit(AController* By);
+	/** Tests: the next wave is wave N and starts now. */
+	void DebugWave(int32 N);
+
 protected:
 	static EDHPhase PhaseForTime(float Hours);
 	float HoursPerSecondFor(EDHPhase Phase) const;
@@ -114,4 +123,18 @@ protected:
 	/** bCheckpoint: midnight, saved as a few seconds before the horde so a continued run fights it from the start. */
 	void WriteRun(bool bCheckpoint);
 	void OnAppBackground();
+
+	// ---------------- Last Stand ----------------
+	bool bWaves = false;
+	bool bWaveRunning = false;
+	bool bWavesOver = false;
+	/** Someone has been in the arena (until then nobody alive is no defeat). */
+	bool bWaveSpawned = false;
+	float WaveTimer = 0.f;
+	float WaveStartTime = 0.f;
+	/** Last hit points per survivor (a shotgun blast pays once). */
+	TMap<TObjectKey<AController>, float> HitPointsTime;
+	void BeginWaves();
+	void TickWaves(float DeltaSeconds);
+	void StartNextWave();
 };

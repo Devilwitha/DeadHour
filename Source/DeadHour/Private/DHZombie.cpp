@@ -592,6 +592,11 @@ bool ADHZombie::IsBlocked(const FVector& Dir, AActor*& OutBlocker) const
 	OutBlocker = nullptr;
 	FHitResult Hit;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(DHZombieProbe), false, this);
+	// what it walks through anyway (the survivors-only blockers of Last Stand's breaches) is no obstacle
+	for (const UPrimitiveComponent* Ignored : GetCapsuleComponent()->GetMoveIgnoreComponents())
+	{
+		Params.AddIgnoredComponent(Ignored);
+	}
 	const FVector Start = GetActorLocation() + FVector(0.f, 0.f, 10.f);
 	const FVector End = Start + Dir * 140.f * FMath::Max(1.f, GetActorScale3D().X * 0.7f);
 	if (GetWorld()->SweepSingleByChannel(Hit, Start, End, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeSphere(28.f), Params))
@@ -722,7 +727,13 @@ void ADHZombie::Think()
 	FVector Desired = FVector::ZeroVector;
 	if (Best)
 	{
-		Desired = (Best->GetActorLocation() - MyLoc).GetSafeNormal2D();
+		// Last Stand: in through a breach and the open gates, not straight at the wall
+		FVector Goal = Best->GetActorLocation();
+		if (ADHHordeDirector* Arena = ADHHordeDirector::Get(this); Arena && Arena->IsArena())
+		{
+			Goal = Arena->ArenaWaypoint(MyLoc, Goal, ArenaBreach);
+		}
+		Desired = (Goal - MyLoc).GetSafeNormal2D();
 		bHasNoise = false;
 		ThinkSpecial(Now, BestDist, BestDist < 3000.f && CanSee(Best), Desired);
 	}
@@ -778,7 +789,7 @@ void ADHZombie::Think()
 	AActor* Blocker = nullptr;
 	if (!Desired.IsNearlyZero() && IsBlocked(Desired, Blocker))
 	{
-		if (Blocker && Blocker->IsA<ADHBuildable>())
+		if (Blocker && (Blocker->IsA<ADHBuildable>() || Blocker->ActorHasTag(TEXT("DHSmash"))))
 		{
 			SmashTarget = Blocker;
 			Desired *= 0.15f; // lean on the wall
@@ -1257,6 +1268,14 @@ float ADHZombie::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 	}
 	const float Applied = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 	Health -= Applied;
+	// Last Stand: a few points for every hit that does not kill
+	if (Health > 0.f && Applied > 0.f && ADHGameState::IsWaves(this))
+	{
+		if (ADHGameMode* GM = GetWorld()->GetAuthGameMode<ADHGameMode>())
+		{
+			GM->OnZombieHit(EventInstigator);
+		}
+	}
 	// a cry now and then (not one for every pellet of a shotgun blast)
 	const float Now = GetWorld()->GetTimeSeconds();
 	if (Health > 0.f && Applied >= 4.f && Now >= NextPainTime)

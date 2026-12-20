@@ -28,6 +28,7 @@
 #include "DHPlayerState.h"
 #include "DHDamageTypes.h"
 #include "DHThrowables.h"
+#include "DHArena.h"
 
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
@@ -275,6 +276,7 @@ void ADHCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME_CONDITION(ADHCharacter, bAiming, COND_SkipOwner);
 	DOREPLIFETIME(ADHCharacter, bFlashlightOn);
 	DOREPLIFETIME(ADHCharacter, bDead);
+	DOREPLIFETIME(ADHCharacter, Boosts);
 }
 
 // ============================================================================
@@ -649,6 +651,7 @@ void ADHCharacter::UpdateMoveSpeed()
 	float Speed = WalkSpeed;
 	if (bSprinting) Speed = SprintSpeed * (1.f + 0.12f * GetPerk(EDHPerk::Marathon));
 	if (bAiming)    Speed = AimWalkSpeed;
+	if (HasBoost(EDHBoost::Sprinter)) Speed *= 1.15f;
 	GetCharacterMovement()->MaxWalkSpeed = Speed;
 }
 
@@ -2067,6 +2070,7 @@ const FDHWeaponDef& ADHCharacter::CurrentWeapon() const
 		W.Damage *= 1.f + 0.12f * PS->GetPerk(EDHPerk::HollowPoints);
 		W.HeadMultiplier *= 1.f + 0.25f * PS->GetPerk(EDHPerk::Deadeye);
 		W.ReloadTime *= 1.f - 0.2f * PS->GetPerk(EDHPerk::QuickHands);
+		if (HasBoost(EDHBoost::QuickHands)) W.ReloadTime *= 0.5f;
 		const float Steady = 1.f - 0.2f * PS->GetPerk(EDHPerk::SteadyAim);
 		W.RecoilPitch *= Steady;
 		W.RecoilYaw *= Steady;
@@ -2221,6 +2225,65 @@ void ADHCharacter::ReceiveWeapon(EDHWeaponId Id)
 	Inventory->Add(DHData::ItemFromWeapon(Id), 1); // both slots full -> spare (press T to swap)
 }
 
+void ADHCharacter::ArenaGiveWeapon(EDHWeaponId Id)
+{
+	const FDHWeaponDef& W = DHData::GetWeapon(Id);
+	if (Id == EDHWeaponId::None || Slots[0] == Id || Slots[1] == Id)
+	{
+		return;
+	}
+	// a free slot, else the gun in your hands makes room
+	int32 Slot = Slots[0] == EDHWeaponId::None ? 0 : Slots[1] == EDHWeaponId::None ? 1 : (ActiveSlot < 2 ? ActiveSlot : 0);
+	Slots[Slot] = Id;
+	Mods[Slot] = FactoryMods(Id);
+	MagAmmo[Slot] = DHData::ApplyMods(W, Mods[Slot]).MagSize;
+	ActiveSlot = Slot;
+	bReloading = false;
+	ArenaRefillAmmo(Id);
+	ApplyWeaponVisuals();
+	ForceNetUpdate();
+}
+
+bool ADHCharacter::ArenaRefillAmmo(EDHWeaponId Id)
+{
+	const FDHWeaponDef& W = DHData::GetWeapon(Id);
+	if (W.AmmoItem == EDHItem::None)
+	{
+		return false;
+	}
+	// six magazines spare (guns of the same calibre share them)
+	const int32 Want = FMath::Min(W.MagSize * 6, 400);
+	const int32 Have = Inventory->GetCount(W.AmmoItem);
+	if (Have >= Want)
+	{
+		return false;
+	}
+	Inventory->Add(W.AmmoItem, Want - Have);
+	return true;
+}
+
+bool ADHCharacter::ArenaForge()
+{
+	const uint8 Slot = ActiveSlot < 2 ? ActiveSlot : 0;
+	if (Slots[Slot] == EDHWeaponId::None || Mods[Slot].Tier >= 3)
+	{
+		return false;
+	}
+	Mods[Slot].Tier = 3;
+	MagAmmo[Slot] = DHData::ApplyMods(DHData::GetWeapon(Slots[Slot]), Mods[Slot]).MagSize;
+	ArenaRefillAmmo(Slots[Slot]);
+	ApplyWeaponVisuals();
+	ForceNetUpdate();
+	return true;
+}
+
+void ADHCharacter::GiveBoost(EDHBoost Boost)
+{
+	Boosts |= 1 << (uint8)Boost;
+	UpdateMoveSpeed();
+	ForceNetUpdate();
+}
+
 void ADHCharacter::GiveStarterKit(uint8 Kit)
 {
 	// keep in step with the kit table in DHStats.cpp (the menu lists what is handed out here)
@@ -2293,6 +2356,29 @@ void ADHCharacter::GiveStarterKit(uint8 Kit)
 		DHData::GetWeapon(Slots[1]).Name, MagAmmo[1], Survival->Armor);
 	ApplyPerks();
 	Survival->Heal(1000.f);
+	ApplyWeaponVisuals();
+}
+
+void ADHCharacter::ArenaStartKit()
+{
+	Survival->ResetVitals();
+	Inventory->Items.Reset();
+	Inventory->Add(EDHItem::Knife, 1);
+	MeleeItem = EDHItem::Knife;
+	SelectedThrowable = EDHItem::Grenade;
+	Slots[0] = EDHWeaponId::Pistol;
+	Slots[1] = EDHWeaponId::None;
+	Mods[0] = FactoryMods(EDHWeaponId::Pistol);
+	Mods[1] = FDHWeaponMods();
+	MagAmmo[0] = DHData::GetWeapon(EDHWeaponId::Pistol).MagSize;
+	MagAmmo[1] = 0;
+	ActiveSlot = 0;
+	Inventory->Add(EDHItem::AmmoPistol, 40);
+	Inventory->Add(EDHItem::Grenade, 2);
+	Boosts = 0;
+	ApplyPerks();
+	Survival->Heal(1000.f);
+	UpdateMoveSpeed();
 	ApplyWeaponVisuals();
 }
 
@@ -2401,6 +2487,7 @@ void ADHCharacter::TickInteractTrace()
 	FocusedBench = nullptr;
 	FocusedTrader = nullptr;
 	FocusedPiece = nullptr;
+	FocusedStation = nullptr;
 	// the chest screen closes when you walk away from the chest
 	if (Screen == EDHScreen::Chest && (!OpenChest.IsValid() || FVector::Dist(OpenChest->GetActorLocation(), GetActorLocation()) > 450.f))
 	{
@@ -2421,6 +2508,23 @@ void ADHCharacter::TickInteractTrace()
 		FocusedTrader = Cast<ADHTrader>(Hit.GetActor());
 		ADHBuildable* Piece = Cast<ADHBuildable>(Hit.GetActor());
 		FocusedPiece = Piece && Piece->HasUse() ? Piece : nullptr;
+		ADHArenaStation* Station = Cast<ADHArenaStation>(Hit.GetActor());
+		FocusedStation = Station && !Station->GetPrompt(this).IsEmpty() ? Station : nullptr;
+	}
+	// Last Stand: a breach with boards off, close by (the boards let bullets through, so no trace finds them)
+	FocusedBreach = nullptr;
+	if (!FocusedStation && ADHGameState::IsWaves(this))
+	{
+		float Best = FMath::Square(190.f);
+		for (TActorIterator<ADHArenaBreach> It(GetWorld()); It; ++It)
+		{
+			const float D = FVector::DistSquared2D(It->GetActorLocation(), GetActorLocation());
+			if (It->CanRepair() && D < Best)
+			{
+				Best = D;
+				FocusedBreach = *It;
+			}
+		}
 	}
 }
 
@@ -2438,6 +2542,16 @@ void ADHCharacter::InteractPressed()
 	if (Screen != EDHScreen::None)
 	{
 		ScreenUseSelected();
+		return;
+	}
+	if (FocusedStation)
+	{
+		ServerUseStation(FocusedStation);
+		return;
+	}
+	if (FocusedBreach)
+	{
+		ServerRepairBreach(FocusedBreach);
 		return;
 	}
 	if (FocusedBench)
@@ -2472,6 +2586,32 @@ void ADHCharacter::InteractPressed()
 	if (DHInput::IsUsingGamepad() && PS && PS->PerkPoints > 0)
 	{
 		PerksPressed();
+	}
+}
+
+void ADHCharacter::ServerUseStation_Implementation(ADHArenaStation* Target)
+{
+	if (!Target || bDead || FVector::Dist(Target->GetActorLocation(), GetActorLocation()) > 450.f)
+	{
+		return;
+	}
+	Target->Use(this);
+}
+
+void ADHCharacter::ServerRepairBreach_Implementation(ADHArenaBreach* Target)
+{
+	if (!Target || bDead || FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) > 260.f || !Target->Repair(this))
+	{
+		return;
+	}
+	// a few points a board (only ever for boards the infected tore off)
+	if (ADHPlayerState* PS = GetPlayerState<ADHPlayerState>())
+	{
+		PS->AddCash(10);
+		if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
+		{
+			PC->ClientReward(10, 0, false);
+		}
 	}
 }
 
@@ -3289,9 +3429,9 @@ void ADHCharacter::OnRep_Flashlight()
 
 void ADHCharacter::ToggleBuildMode()
 {
-	if (bDead || IsPanelOpen())
+	if (bDead || IsPanelOpen() || ADHGameState::IsWaves(this))
 	{
-		return;
+		return; // Last Stand: the boards on the breaches are the only building
 	}
 	bBuildMode = !bBuildMode;
 	ReleaseTrigger();
@@ -3448,7 +3588,7 @@ void ADHCharacter::TickBuildGhost()
 
 void ADHCharacter::ServerBuild_Implementation(EDHBuildPiece Piece, FVector_NetQuantize Location, float Yaw)
 {
-	if (bDead || Piece >= EDHBuildPiece::MAX)
+	if (bDead || Piece >= EDHBuildPiece::MAX || ADHGameState::IsWaves(this))
 	{
 		return;
 	}
@@ -3536,8 +3676,9 @@ float ADHCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
 	ADHPlayerController* PC = Cast<ADHPlayerController>(GetController());
 	ADHPlayerState* PS = GetPlayerState<ADHPlayerState>();
 
-	// Thick Skin, then the vest soaks most of what is left until it is used up
+	// Thick Skin (and Last Stand's Tough boost), then the vest soaks most of what is left until it is used up
 	Applied *= 1.f - 0.1f * GetPerk(EDHPerk::ThickSkin);
+	if (HasBoost(EDHBoost::Tough)) Applied *= 0.6f;
 	if (Survival->Armor > 0.f)
 	{
 		const float Soak = FMath::Min(Survival->Armor, Applied * 0.6f);
@@ -3552,6 +3693,14 @@ float ADHCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
 		Survival->Heal(FMath::Max(0.f, 40.f - Survival->Health));
 		Survival->StopBleeding();
 		if (PC) PC->ClientNotify(TEXT("SECOND WIND!"), FLinearColor(0.4f, 1.f, 0.6f));
+	}
+	// Last Stand's Second Chance: a deadly hit uses it up and leaves you on your feet with full health
+	if (Applied >= Survival->Health && HasBoost(EDHBoost::SecondChance))
+	{
+		Boosts &= ~(1 << (uint8)EDHBoost::SecondChance);
+		Applied = 0.f;
+		Survival->Heal(Survival->MaxHealth);
+		if (PC) PC->ClientNotify(TEXT("SECOND CHANCE!"), FLinearColor(0.3f, 0.6f, 1.f));
 	}
 	if (PC)
 	{
@@ -3634,7 +3783,7 @@ void ADHCharacter::Die(AController* Killer)
 			}
 		}
 	}
-	if (Drop.Num() > 0)
+	if (Drop.Num() > 0 && !ADHGameState::IsWaves(this)) // Last Stand: the fallen come back with a pistol, nothing to pick up
 	{
 		ADHLootContainer::SpawnBag(GetWorld(), GetActorLocation() - FVector(0.f, 0.f, 70.f), Drop);
 	}

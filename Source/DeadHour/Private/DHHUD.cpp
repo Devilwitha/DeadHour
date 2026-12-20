@@ -12,6 +12,7 @@
 #include "DHTrader.h"
 #include "DHBuildable.h"
 #include "DHZombie.h"
+#include "DHArena.h"
 #include "EngineUtils.h"
 #include "Camera/PlayerCameraManager.h"
 
@@ -563,7 +564,10 @@ void ADHHUD::DrawHUD()
 			DrawWeaponInfo(C, W, H, S);
 			DrawPrompts(C, W, H, S);
 			DrawRewards(PC, W, H, S);
-			DrawTips(C, PC, GS, W, H, S);
+			if (!GS || !GS->bWaves)
+			{
+				DrawTips(C, PC, GS, W, H, S); // they are about looting and the day
+			}
 			if (!C->IsScoped())
 			{
 				DrawMinimap(C, GS, W, H, S);
@@ -588,7 +592,9 @@ void ADHHUD::DrawHUD()
 		EditorButtons.Reset();
 		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), 0.f, 0.f, W, H);
 		DrawCenteredText(TEXT("YOU DIED"), W * 0.5f, H * 0.42f, FLinearColor(0.9f, 0.1f, 0.1f), 3.f * S, true);
-		DrawCenteredText(GetNetMode() == NM_Standalone ? TEXT("The run is over.") : TEXT("Your gear is in a bag where you fell. Respawning..."),
+		const bool bWaveMode = GS && GS->bWaves;
+		DrawCenteredText(bWaveMode ? (GetNetMode() == NM_Standalone ? TEXT("Overrun.") : TEXT("You are back when the wave is over - if anyone holds out."))
+			: GetNetMode() == NM_Standalone ? TEXT("The run is over.") : TEXT("Your gear is in a bag where you fell. Respawning..."),
 			W * 0.5f, H * 0.5f, FLinearColor::White, 1.4f * S);
 	}
 
@@ -840,6 +846,18 @@ void ADHHUD::DrawTips(ADHCharacter* C, ADHPlayerController* PC, ADHGameState* GS
 
 void ADHHUD::DrawTopBar(ADHGameState* GS, float W, float S)
 {
+	if (GS->bWaves)
+	{
+		// Last Stand: the wave, and what is left of it (or the break before the next)
+		const FLinearColor Red(1.f, 0.18f, 0.12f);
+		DrawPanel(W * 0.5f - 220.f * S, 10.f * S, 440.f * S, 74.f * S, S, FLinearColor(Red.R, Red.G, Red.B, 0.85f));
+		DrawCenteredText(GS->Wave > 0 ? FString::Printf(TEXT("WAVE %d"), GS->Wave) : TEXT("LAST STAND"), W * 0.5f, 32.f * S, Red, 1.6f * S, true);
+		const FString Sub = GS->WaveBreak > 0.f || GS->Wave == 0
+			? FString::Printf(TEXT("Next wave in %d s"), FMath::CeilToInt(GS->WaveBreak))
+			: FString::Printf(TEXT("Infected left: %d"), GS->WaveLeft);
+		DrawCenteredText(Sub, W * 0.5f, 66.f * S, FLinearColor::White, 1.1f * S);
+		return;
+	}
 	FLinearColor PhaseColor = FLinearColor(1.f, 0.9f, 0.5f);
 	FString Next;
 	switch (GS->Phase)
@@ -1065,6 +1083,43 @@ void ADHHUD::DrawVitals(ADHCharacter* C, float W, float H, float S)
 		}
 	};
 
+	const ADHGameState* VitalsGS = GetWorld()->GetGameState<ADHGameState>();
+	if (VitalsGS && VitalsGS->bWaves)
+	{
+		// Last Stand: no hunger, no thirst, no loot - health, stamina and the boosts you bought
+		const float X = 24.f * S;
+		float Y = bTouchLayout ? 138.f * S : H - 150.f * S;
+		const float BW = (bTouchLayout ? 290.f : 300.f) * S;
+		if (V->Armor > 0.f)
+		{
+			DrawBar(X, Y - 22.f * S, BW, 18.f * S, V->Armor / 100.f, FLinearColor(0.25f, 0.55f, 0.95f), FString::Printf(TEXT("ARMOR %d"), FMath::CeilToInt(V->Armor)), S * 0.85f);
+		}
+		DrawBar(X, Y, BW, 26.f * S, V->Health / FMath::Max(1.f, V->MaxHealthRep), FLinearColor(0.75f, 0.1f, 0.1f), FString::Printf(TEXT("HEALTH %d / %d"), FMath::CeilToInt(V->Health), FMath::RoundToInt(V->MaxHealthRep)), S);
+		Y += 30.f * S;
+		DrawBar(X, Y, BW, 10.f * S, V->Stamina / 100.f, FLinearColor(0.85f, 0.85f, 0.85f), TEXT(""), S);
+		Y += 18.f * S;
+		FString Boosts;
+		for (int32 i = 0; i < (int32)EDHBoost::MAX; ++i)
+		{
+			if (C->HasBoost((EDHBoost)i))
+			{
+				Boosts += ADHArenaStation::BoostName((EDHBoost)i).ToUpper() + TEXT("   ");
+			}
+		}
+		if (!Boosts.IsEmpty())
+		{
+			DrawText(Boosts, FLinearColor(0.55f, 0.85f, 1.f), X, Y, GEngine->GetSmallFont(), 1.1f * S);
+			Y += 22.f * S;
+		}
+		if (CPS && !bTouchLayout)
+		{
+			DrawText(FString::Printf(TEXT("Infected killed %d   Headshots %d   Waves survived %d"), CPS->ZombieKills, CPS->Headshots, CPS->NightsSurvived),
+				FLinearColor(0.8f, 0.8f, 0.8f), X, 150.f * S, GEngine->GetSmallFont(), 1.1f * S);
+		}
+		TouchColumnBottom = Y;
+		return;
+	}
+
 	if (bTouchLayout)
 	{
 		// phones: a compact column under money and level, the move stick needs the bottom left
@@ -1251,7 +1306,16 @@ void ADHHUD::DrawPromptText(const FString& Text, float X, float Y, const FLinear
 
 void ADHHUD::DrawPrompts(ADHCharacter* C, float W, float H, float S)
 {
-	if (C->GetFocusedBench())
+	if (const ADHArenaStation* Station = C->GetFocusedStation())
+	{
+		DrawPromptText(Key(TEXT("F")) + Station->GetPrompt(C), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(1.f, 0.8f, 0.35f), 1.3f * S);
+	}
+	else if (const ADHArenaBreach* Breach = C->GetFocusedBreach())
+	{
+		DrawPromptText(Key(TEXT("F")) + FString::Printf(TEXT("Nail a board back on  (%d/%d)  +10"), Breach->Boards, ADHArenaBreach::MaxBoards),
+			W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(0.6f, 0.9f, 1.f), 1.3f * S);
+	}
+	else if (C->GetFocusedBench())
 	{
 		DrawPromptText(Key(TEXT("F")) + TEXT("Weapon workbench - attachments and upgrades"), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(1.f, 0.75f, 0.35f), 1.3f * S);
 	}
@@ -1451,7 +1515,7 @@ void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S0)
 		: FString::Printf(TEXT("%s %d"), C->GetThrowable() == EDHItem::Molotov ? TEXT("FIRE") : C->GetThrowable() == EDHItem::Flashbang ? TEXT("FLASH")
 			: C->GetThrowable() == EDHItem::SmokeGrenade ? TEXT("SMOKE") : TEXT("NADE"), C->GrenadeCount()));
 	Thumb(TEXT("Swap"), TEXT("SWAP"));
-	const bool bCanUse = C->GetFocusedBench() || C->GetFocusedPiece() || C->GetFocusedTrader() || C->GetFocusedLoot();
+	const bool bCanUse = C->GetFocusedBench() || C->GetFocusedPiece() || C->GetFocusedTrader() || C->GetFocusedLoot() || C->GetFocusedStation() || C->GetFocusedBreach();
 	Thumb(TEXT("Interact"), TEXT("USE"), bCanUse);
 	if (bBuild)
 	{
@@ -1477,18 +1541,25 @@ void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S0)
 	TArray<FRowButton> Row;
 	const UDHInventoryComponent* Inv = C->Inventory;
 	const UDHSurvivalComponent* V = C->Survival;
-	Row.Add({ TEXT("Heal"), FString::Printf(TEXT("HEAL %d"), Inv->GetCount(EDHItem::Bandage) + Inv->GetCount(EDHItem::Medkit)), V->bBleeding || V->Health < 40.f });
-	Row.Add({ TEXT("Eat"), FString::Printf(TEXT("EAT %d"), Inv->GetCount(EDHItem::Food)), V->Hunger < 25.f });
-	Row.Add({ TEXT("Drink"), FString::Printf(TEXT("DRINK %d"), Inv->GetCount(EDHItem::Water)), V->Thirst < 25.f });
-	if (V->bInfected || Inv->GetCount(EDHItem::Antibiotics) > 0)
+	const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
+	const bool bWaveRow = GS && GS->bWaves; // Last Stand: nothing to eat, heal, build or carry
+	if (!bWaveRow)
 	{
-		Row.Add({ TEXT("Cure"), FString::Printf(TEXT("CURE %d"), Inv->GetCount(EDHItem::Antibiotics)), V->bInfected });
+		Row.Add({ TEXT("Heal"), FString::Printf(TEXT("HEAL %d"), Inv->GetCount(EDHItem::Bandage) + Inv->GetCount(EDHItem::Medkit)), V->bBleeding || V->Health < 40.f });
+		Row.Add({ TEXT("Eat"), FString::Printf(TEXT("EAT %d"), Inv->GetCount(EDHItem::Food)), V->Hunger < 25.f });
+		Row.Add({ TEXT("Drink"), FString::Printf(TEXT("DRINK %d"), Inv->GetCount(EDHItem::Water)), V->Thirst < 25.f });
+		if (V->bInfected || Inv->GetCount(EDHItem::Antibiotics) > 0)
+		{
+			Row.Add({ TEXT("Cure"), FString::Printf(TEXT("CURE %d"), Inv->GetCount(EDHItem::Antibiotics)), V->bInfected });
+		}
 	}
 	Row.Add({ TEXT("Light"), TEXT("LIGHT"), C->bFlashlightOn });
-	Row.Add({ TEXT("Build"), TEXT("BUILD"), bBuild });
-	Row.Add({ TEXT("Spare"), TEXT("SPARE"), false });
-	Row.Add({ TEXT("Bag"), TEXT("BAG"), false });
-	const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
+	if (!bWaveRow)
+	{
+		Row.Add({ TEXT("Build"), TEXT("BUILD"), bBuild });
+		Row.Add({ TEXT("Spare"), TEXT("SPARE"), false });
+		Row.Add({ TEXT("Bag"), TEXT("BAG"), false });
+	}
 	const ADHPlayerState* PS = C->GetPlayerState<ADHPlayerState>();
 	if (GS && PS && (GS->Phase == EDHPhase::Day || GS->Phase == EDHPhase::Dusk))
 	{
@@ -1808,7 +1879,8 @@ void ADHHUD::DrawProgress(ADHCharacter* C, ADHPlayerController* PC, float W, flo
 	UFont* Small = GEngine->GetSmallFont();
 
 	DrawPanel(X - 10.f * S, Y - 6.f * S, 300.f * S, 120.f * S, S, FLinearColor(1.f, 0.82f, 0.3f, 0.8f));
-	DrawText(FString::Printf(TEXT("$%d"), PS->Cash), FLinearColor(1.f, 0.82f, 0.3f), X, Y, Large, 1.5f * S);
+	const ADHGameState* PointsGS = GetWorld()->GetGameState<ADHGameState>();
+	DrawText(PointsGS && PointsGS->bWaves ? FString::Printf(TEXT("%d PTS"), PS->Cash) : FString::Printf(TEXT("$%d"), PS->Cash), FLinearColor(1.f, 0.82f, 0.3f), X, Y, Large, 1.5f * S);
 	Y += 46.f * S;
 
 	// level + XP bar

@@ -4,6 +4,11 @@
 #include "DHGameState.h"
 #include "DHZombie.h"
 #include "DHNPC.h"
+#include "DHArena.h"
+#include "DHCityGenerator.h"
+
+#include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
 
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -27,6 +32,7 @@ ADHHordeDirector::ADHHordeDirector()
 	HordePerDay = 18;
 	HordeCap = 180;
 	AmbientPerPlayer = 9;   // with 6 a phone player could loot for minutes without meeting one; the night horde runs 60 at once
+	WaveMaxAlive = 20;
 #endif
 }
 
@@ -261,6 +267,7 @@ void ADHHordeDirector::RegisterZombie(ADHZombie* Z)
 
 void ADHHordeDirector::UnregisterZombie(ADHZombie* Z)
 {
+	LastWaveDeath = GetWorld()->GetTimeSeconds();
 	Zombies.Remove(Z);
 }
 
@@ -548,6 +555,17 @@ void ADHHordeDirector::Tick(float DeltaSeconds)
 		RebuildGrid();
 	}
 
+	if (IsArena())
+	{
+		TickWave(DeltaSeconds);
+		if (ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>())
+		{
+			GS->ZombiesAlive = Zombies.Num();
+			GS->WaveLeft = bWaveActive ? WaveRemaining() : 0;
+		}
+		return;
+	}
+
 	NPCTimer -= DeltaSeconds;
 	if (NPCTimer <= 0.f)
 	{
@@ -690,6 +708,355 @@ void ADHHordeDirector::TickAmbient()
 			{
 				ToSpawn--;
 			}
+		}
+	}
+}
+
+// ---------------- Last Stand ----------------
+
+void ADHHordeDirector::BeginArena(ADHCityGenerator* InCity, const TArray<ADHArenaBreach*>& InBreaches)
+{
+	ArenaCity = InCity;
+	ArenaBreaches.Reset();
+	for (ADHArenaBreach* B : InBreaches)
+	{
+		ArenaBreaches.Add(B);
+	}
+	GateOpen.Init(false, InCity ? InCity->GetArena().Gates.Num() : 0);
+	// nothing roams the city in Last Stand
+	for (const TWeakObjectPtr<ADHZombie>& W : Zombies)
+	{
+		if (W.IsValid()) W->Destroy();
+	}
+	Zombies.Reset();
+}
+
+void ADHHordeDirector::OpenGate(int32 Index)
+{
+	if (GateOpen.IsValidIndex(Index))
+	{
+		GateOpen[Index] = true;
+	}
+}
+
+bool ADHHordeDirector::IsZoneOpen(int32 Zone) const
+{
+	const ADHCityGenerator* City = ArenaCity.Get();
+	if (!City || Zone < 0 || Zone > 3)
+	{
+		return false;
+	}
+	// the start yard, and every yard an opened gate leads to from there
+	const TArray<ADHCityGenerator::FArenaGate>& Gates = City->GetArena().Gates;
+	uint32 Open = 1u;
+	for (bool bGrew = true; bGrew; )
+	{
+		bGrew = false;
+		for (int32 i = 0; i < Gates.Num(); ++i)
+		{
+			if (!GateOpen.IsValidIndex(i) || !GateOpen[i]) continue;
+			const uint32 Both = (1u << Gates[i].ZoneA) | (1u << Gates[i].ZoneB);
+			if ((Open & Both) != 0 && (Open & Both) != Both)
+			{
+				Open |= Both;
+				bGrew = true;
+			}
+		}
+	}
+	return (Open & (1u << Zone)) != 0;
+}
+
+FVector ADHHordeDirector::ArenaWaypoint(const FVector& From, const FVector& To, int32& InOutBreach) const
+{
+	const ADHCityGenerator* City = ArenaCity.Get();
+	if (!City)
+	{
+		return To;
+	}
+	const ADHCityGenerator::FArenaLayout& L = City->GetArena();
+	const int32 ZTo = L.ZoneOf(To);
+	const int32 ZFrom = L.ZoneOf(From);
+	if (ZTo < 0 || ZFrom == ZTo)
+	{
+		InOutBreach = -1;
+		return To;
+	}
+	// through a doorway at C facing N (the way we go): line up in front of it when off to the side, then straight through
+	auto Through = [&From](const FVector& C, const FVector& N)
+	{
+		const FVector D = From - C;
+		const float Along = D.X * N.X + D.Y * N.Y;
+		const float Side = FMath::Abs(D.X * -N.Y + D.Y * N.X);
+		if (Along < -60.f && Side > 120.f)
+		{
+			return C - N * 170.f;
+		}
+		return C + N * 260.f;
+	};
+	if (ZFrom < 0)
+	{
+		// outside: in through a breach of a yard the survivors can reach (keep the one picked, unless its yard is shut)
+		if (!L.Breaches.IsValidIndex(InOutBreach) || !IsZoneOpen(L.Breaches[InOutBreach].Zone))
+		{
+			InOutBreach = -1;
+			float Best = 1e12f;
+			for (int32 i = 0; i < L.Breaches.Num(); ++i)
+			{
+				if (!IsZoneOpen(L.Breaches[i].Zone)) continue;
+				const float Score = FVector::Dist2D(From, L.Breaches[i].Center) + 0.35f * FVector::Dist2D(L.Breaches[i].Center, To);
+				if (Score < Best)
+				{
+					Best = Score;
+					InOutBreach = i;
+				}
+			}
+		}
+		return L.Breaches.IsValidIndex(InOutBreach) ? Through(L.Breaches[InOutBreach].Center, L.Breaches[InOutBreach].Inward) : To;
+	}
+	InOutBreach = -1;
+	// inside: the first gate on the shortest way through open gates (four yards: a breadth-first search is tiny)
+	int32 Came[4] = { -1, -1, -1, -1 };  // gate used to reach each yard
+	bool bSeen[4] = { false, false, false, false };
+	int32 Queue[4] = { 0, 0, 0, 0 };
+	int32 Head = 0, Tail = 0;
+	Queue[Tail++] = ZFrom;
+	bSeen[ZFrom] = true;
+	while (Head < Tail)
+	{
+		const int32 Z = Queue[Head++];
+		for (int32 i = 0; i < L.Gates.Num(); ++i)
+		{
+			if (!GateOpen.IsValidIndex(i) || !GateOpen[i]) continue;
+			const ADHCityGenerator::FArenaGate& G = L.Gates[i];
+			const int32 Next = G.ZoneA == Z ? G.ZoneB : G.ZoneB == Z ? G.ZoneA : -1;
+			if (Next >= 0 && Next < 4 && !bSeen[Next] && Tail < 4)
+			{
+				bSeen[Next] = true;
+				Came[Next] = i;
+				Queue[Tail++] = Next;
+			}
+		}
+	}
+	if (!bSeen[ZTo])
+	{
+		return To;
+	}
+	// walk back from the goal to the gate that leaves our yard
+	int32 Z = ZTo;
+	for (int32 Steps = 0; Steps < 4 && Came[Z] >= 0; ++Steps)
+	{
+		const ADHCityGenerator::FArenaGate& G = L.Gates[Came[Z]];
+		const int32 Prev = G.ZoneA == Z ? G.ZoneB : G.ZoneA;
+		if (Prev == ZFrom)
+		{
+			return Through(G.Center, G.ZoneA == ZFrom ? G.Normal : -G.Normal);
+		}
+		Z = Prev;
+	}
+	return To;
+}
+
+int32 ADHHordeDirector::StartWave(int32 Wave, int32 Players, float CountScale)
+{
+	WaveNumber = FMath::Max(1, Wave);
+	bWaveActive = true;
+	// every fifth wave the fast ones come alone, fewer of them
+	bRushWave = WaveNumber % 5 == 0;
+	const float W = (float)WaveNumber;
+	float Count = (5.f + 2.5f * W + 0.15f * W * W) * (1.f + 0.6f * FMath::Max(0, Players - 1)) * CountScale;
+	if (bRushWave)
+	{
+		Count *= 0.7f;
+	}
+	WaveToSpawn = FMath::Max(4, FMath::RoundToInt(Count));
+	// every tenth wave brings a pack of brutes too (the bosses would not fit through the breaches)
+	WaveBrutes = WaveNumber % 10 == 0 ? 2 + WaveNumber / 10 + Players : 0;
+	WaveToSpawn += WaveBrutes;
+	WaveTotal = WaveToSpawn;
+	SpawnAccumulator = 0.f;
+	LastWaveDeath = GetWorld()->GetTimeSeconds();
+	Watch.Reset();
+	return WaveToSpawn;
+}
+
+EDHZombieType ADHHordeDirector::PickWaveType() const
+{
+	const int32 W = WaveNumber;
+	if (bRushWave)
+	{
+		return FMath::FRand() < 0.72f ? EDHZombieType::Runner : EDHZombieType::Leaper;
+	}
+	// the first waves shamble, then the runners take over; the specials join one by one
+	float Weights[(int32)EDHZombieType::MAX] = {};
+	Weights[(int32)EDHZombieType::Shambler] = 100.f;
+	Weights[(int32)EDHZombieType::Runner] = FMath::Clamp((W - 2) * 14.f, 0.f, 230.f);
+	if (W >= 4)  Weights[(int32)EDHZombieType::Bloater] = 6.f;
+	if (W >= 6)  Weights[(int32)EDHZombieType::Spitter] = 5.f;
+	if (W >= 6)  Weights[(int32)EDHZombieType::Armored] = 4.f + W;
+	if (W >= 7)  Weights[(int32)EDHZombieType::Leaper] = 8.f + W * 0.5f;
+	if (W >= 8)  Weights[(int32)EDHZombieType::Screamer] = 3.f;
+	if (W >= 11) Weights[(int32)EDHZombieType::Brute] = 3.f + (W - 10) * 0.8f;
+	float Total = 0.f;
+	for (float X : Weights) Total += X;
+	float R = FMath::FRandRange(0.f, Total);
+	for (int32 i = 0; i < (int32)EDHZombieType::MAX; ++i)
+	{
+		R -= Weights[i];
+		if (R <= 0.f && Weights[i] > 0.f)
+		{
+			return (EDHZombieType)i;
+		}
+	}
+	return EDHZombieType::Shambler;
+}
+
+bool ADHHordeDirector::SpawnAtBreach(EDHZombieType Type)
+{
+	const ADHCityGenerator* City = ArenaCity.Get();
+	if (!City)
+	{
+		return false;
+	}
+	TArray<FVector> Players;
+	for (TActorIterator<ADHCharacter> It(GetWorld()); It; ++It)
+	{
+		if (!It->bDead) Players.Add(It->GetActorLocation());
+	}
+	if (Players.Num() == 0)
+	{
+		return false;
+	}
+	// a breach of a reachable yard, the closer to a survivor the likelier
+	const TArray<ADHCityGenerator::FArenaBreach>& Breaches = City->GetArena().Breaches;
+	TArray<float> Weight;
+	float Total = 0.f;
+	for (const ADHCityGenerator::FArenaBreach& B : Breaches)
+	{
+		float Near = 1e9f;
+		for (const FVector& P : Players) Near = FMath::Min(Near, FVector::Dist2D(P, B.Center));
+		const float Wt = IsZoneOpen(B.Zone) ? 1.f / FMath::Square(1.f + Near / 1500.f) : 0.f;
+		Weight.Add(Wt);
+		Total += Wt;
+	}
+	if (Total <= 0.f)
+	{
+		return false;
+	}
+	float R = FMath::FRandRange(0.f, Total);
+	int32 Pick = -1;
+	for (int32 i = 0; i < Weight.Num(); ++i)
+	{
+		if (Weight[i] <= 0.f) continue;
+		Pick = i;
+		R -= Weight[i];
+		if (R <= 0.f) break;
+	}
+	if (Pick < 0)
+	{
+		return false;
+	}
+	const ADHCityGenerator::FArenaBreach& B = Breaches[Pick];
+	const FVector Side(-B.Inward.Y, B.Inward.X, 0.f);
+	for (int32 Attempt = 0; Attempt < 3; ++Attempt)
+	{
+		const FVector XY = B.Center - B.Inward * FMath::FRandRange(300.f, 550.f) + Side * FMath::FRandRange(-300.f, 300.f);
+		FVector Loc;
+		if (!FindGround(XY, Loc))
+		{
+			continue;
+		}
+		if (ADHZombie* Z = SpawnZombie(Loc, true, Type))
+		{
+			// they climb through the holes the survivors cannot pass, and head for this one
+			for (const TWeakObjectPtr<ADHArenaBreach>& AB : ArenaBreaches)
+			{
+				if (AB.IsValid()) Z->GetCapsuleComponent()->IgnoreComponentWhenMoving(AB->Blocker, true);
+			}
+			Z->ArenaBreach = Pick;
+			return true;
+		}
+	}
+	return false;
+}
+
+void ADHHordeDirector::TickWave(float DeltaSeconds)
+{
+	if (!bWaveActive)
+	{
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	// a steady trickle, faster in later waves, never more than WaveMaxAlive at once
+	if (WaveToSpawn > 0)
+	{
+		SpawnAccumulator += DeltaSeconds * FMath::Min(1.f + 0.12f * WaveNumber, 3.5f);
+		while (SpawnAccumulator >= 1.f && WaveToSpawn > 0 && Zombies.Num() < WaveMaxAlive)
+		{
+			SpawnAccumulator -= 1.f;
+			// the brutes come with the second half
+			const bool bBrute = WaveBrutes > 0 && WaveToSpawn <= WaveTotal / 2 + WaveBrutes;
+			if (!SpawnAtBreach(bBrute ? EDHZombieType::Brute : PickWaveType()))
+			{
+				break;
+			}
+			--WaveToSpawn;
+			if (bBrute) --WaveBrutes;
+		}
+		SpawnAccumulator = FMath::Min(SpawnAccumulator, 3.f);
+	}
+
+	// stuck ones (wedged behind a car, lost outside) climb in again somewhere else: every 5 s check who has not
+	// moved for 20 s; and when the last few of a wave dawdle for 40 s, all of them come round again
+	WatchTimer -= DeltaSeconds;
+	if (WatchTimer > 0.f)
+	{
+		return;
+	}
+	WatchTimer = 5.f;
+	TArray<FVector> Players;
+	for (TActorIterator<ADHCharacter> It(GetWorld()); It; ++It)
+	{
+		if (!It->bDead) Players.Add(It->GetActorLocation());
+	}
+	const bool bStall = WaveToSpawn <= 0 && Zombies.Num() <= 4 && Now - LastWaveDeath > 40.f;
+	TArray<ADHZombie*> Redo;
+	TMap<TObjectKey<ADHZombie>, TPair<FVector, float>> NewWatch;
+	for (const TWeakObjectPtr<ADHZombie>& W : Zombies)
+	{
+		ADHZombie* Z = W.Get();
+		if (!Z || Z->bDead) continue;
+		const FVector P = Z->GetActorLocation();
+		const TPair<FVector, float>* Old = Watch.Find(Z);
+		TPair<FVector, float> Entry(P, Now);
+		if (Old && FVector::DistSquared2D(Old->Key, P) < FMath::Square(150.f))
+		{
+			Entry = *Old; // still where it was
+		}
+		NewWatch.Add(Z, Entry);
+		float Near = 1e9f;
+		for (const FVector& Pl : Players) Near = FMath::Min(Near, FVector::Dist2D(Pl, P));
+		if ((Now - Entry.Value > 20.f && Near > 900.f) || (bStall && Near > 1200.f) || P.Z < -1000.f)
+		{
+			Redo.Add(Z);
+		}
+	}
+	Watch = MoveTemp(NewWatch);
+	for (ADHZombie* Z : Redo)
+	{
+		const EDHZombieType Type = Z->Type;
+		Zombies.Remove(Z);
+		Z->Destroy();
+		if (!SpawnAtBreach(Type))
+		{
+			++WaveToSpawn;
+		}
+	}
+	if (Redo.Num() > 0)
+	{
+		UE_LOG(LogTemp, Log, TEXT("Waves: %d stuck infected climb in again%s"), Redo.Num(), bStall ? TEXT(" (wave tail)") : TEXT(""));
+		if (bStall)
+		{
+			LastWaveDeath = Now;
 		}
 	}
 }

@@ -80,6 +80,9 @@ public:
 	float LastKillTime = -100.f;
 	/** Best run before this one ended (for "new record" on the game over screen). */
 	int32 PrevBestNight = 0;
+	/** Last Stand ended: the best wave before it. */
+	bool bFinishedWaves = false;
+	int32 PrevBestWave = 0;
 	/** Game over of a daily run: its day and the best of that day before it. */
 	int32 FinishedDaily = 0;
 	int32 PrevDailyBestNight = 0;
@@ -111,6 +114,8 @@ public:
 	void MenuContinue();
 	/** Today's daily run (replaces a saved run). */
 	void MenuDaily();
+	/** Last Stand: the wave mode in the walled yard (leaves a saved run alone). */
+	void MenuWaves();
 	/** Main menu: difficulty of a new run, applied to the fresh city behind the menu. */
 	void MenuSetDifficulty(int32 Level);
 	/** DHKit this player starts a run with: the menu's pick (if unlocked) for a local player, the join URL's for a

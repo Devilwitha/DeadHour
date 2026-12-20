@@ -134,6 +134,7 @@ void FDHUserSettings::Load()
 	GConfig->GetString(Section, TEXT("LastAddress"), LastAddress, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("BestNight"), BestNight, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("BestScore"), BestScore, GGameUserSettingsIni);
+	GConfig->GetInt(Section, TEXT("BestWave"), BestWave, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("DailyDate"), DailyDate, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("DailyBestNight"), DailyBestNight, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("DailyBestScore"), DailyBestScore, GGameUserSettingsIni);
@@ -204,6 +205,7 @@ void FDHUserSettings::Save() const
 	GConfig->SetString(Section, TEXT("LastAddress"), *LastAddress, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("BestNight"), BestNight, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("BestScore"), BestScore, GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("BestWave"), BestWave, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("DailyDate"), DailyDate, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("DailyBestNight"), DailyBestNight, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("DailyBestScore"), DailyBestScore, GGameUserSettingsIni);
@@ -363,6 +365,9 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		AddFocus(EDHMenuPage::Main, LastFocusable);
 		MainButtons->AddSlot().AutoHeight().Padding(0, 6)[SoloButton];
 	}
+	// Last Stand: waves of infected in the walled yard (it leaves a saved run alone)
+	MainButtons->AddSlot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Waves", "LETZTE STELLUNG (WELLEN)"),
+		FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuWaves(); return FReply::Handled(); }))];
 	// difficulty of a new run (tap to change): the city behind the menu takes it right away
 	MainButtons->AddSlot().AutoHeight().Padding(0, 6, 0, 0)[MakeButton(
 		TAttribute<FText>::CreateLambda([]() { return FText::Format(LOCTEXT("Diff", "SCHWIERIGKEIT: {0}"), DHMenuText::Difficulty(FDHUserSettings::Get().Difficulty)); }),
@@ -419,7 +424,7 @@ void SDHMenu::Construct(const FArguments& InArgs)
 	MainButtons->AddSlot().AutoHeight().Padding(0, 14, 0, 0)
 		[
 			SNew(STextBlock)
-			.Visibility_Lambda([]() { const FDHUserSettings& S = FDHUserSettings::Get(); return S.BestNight > 0 || (S.DailyDate == ADHGameState::TodayDate() && S.DailyBestNight > 0) ? EVisibility::Visible : EVisibility::Collapsed; })
+			.Visibility_Lambda([]() { const FDHUserSettings& S = FDHUserSettings::Get(); return S.BestNight > 0 || S.BestWave > 0 || (S.DailyDate == ADHGameState::TodayDate() && S.DailyBestNight > 0) ? EVisibility::Visible : EVisibility::Collapsed; })
 			.Text_Lambda([]()
 			{
 				const FDHUserSettings& S = FDHUserSettings::Get();
@@ -427,6 +432,10 @@ void SDHMenu::Construct(const FArguments& InArgs)
 				if (S.DailyDate == ADHGameState::TodayDate() && S.DailyBestNight > 0)
 				{
 					Line = FText::Format(LOCTEXT("BestDaily", "{0}      Heute: Nacht {1}"), Line, S.DailyBestNight);
+				}
+				if (S.BestWave > 0)
+				{
+					Line = S.BestNight > 0 ? FText::Format(LOCTEXT("BestWave", "{0}      Welle {1}"), Line, S.BestWave) : FText::Format(LOCTEXT("BestWaveOnly", "Rekord: Welle {0}"), S.BestWave);
 				}
 				return Line;
 			})
@@ -1379,6 +1388,11 @@ TSharedRef<SWidget> SDHMenu::MakePerkButton(int32 Index)
 
 void SDHMenu::PlayAgain()
 {
+	if (Owner.IsValid() && Owner->bFinishedWaves)
+	{
+		Owner->MenuWaves(); // Last Stand again, from wave 1
+		return;
+	}
 	if (Owner.IsValid() && Owner->FinishedDaily > 0)
 	{
 		Owner->MenuDaily(); // today's (a new day has a new city)
@@ -1544,6 +1558,11 @@ FText SDHMenu::GameOverStats() const
 	{
 		return FText::GetEmpty();
 	}
+	if (GS && GS->bWaves)
+	{
+		return FText::FromString(FString::Printf(TEXT("Letzte Stellung - %s\nWelle erreicht:   %d\nWellen ueberstanden:   %d\nInfizierte getoetet:   %d   (%d Kopfschuesse)\nLevel:   %d"),
+			*DHMenuText::Difficulty((int32)GS->Difficulty).ToString(), GS->Wave, PS->NightsSurvived, PS->ZombieKills, PS->Headshots, PS->Level));
+	}
 	return FText::FromString(FString::Printf(
 		TEXT("Schwierigkeit:   %s\nNacht erreicht:   %d\nNaechte ueberlebt:   %d\nInfizierte getoetet:   %d   (%d Kopfschuesse)\nBosse erlegt:   %d\nLevel:   %d\nPunkte:   %d"),
 		*DHMenuText::Difficulty(GS ? (int32)GS->Difficulty : 1).ToString(), GS ? GS->DayNumber : 1, PS->NightsSurvived, PS->ZombieKills, PS->Headshots, PS->BossKills, PS->Level, PS->TotalScore));
@@ -1556,6 +1575,11 @@ FText SDHMenu::GameOverRecord() const
 	if (!PS || !Owner.IsValid())
 	{
 		return FText::GetEmpty();
+	}
+	if (Owner->bFinishedWaves)
+	{
+		const int32 Wave = GS ? GS->Wave : 0;
+		return Wave > Owner->PrevBestWave ? LOCTEXT("NewBestWave", "NEUER REKORD!") : FText::Format(LOCTEXT("OldBestWave", "Rekord: Welle {0}"), Owner->PrevBestWave);
 	}
 	const int32 Night = GS ? GS->DayNumber : 1;
 	if (Night > Owner->PrevBestNight || PS->TotalScore > Owner->PrevBestScore)

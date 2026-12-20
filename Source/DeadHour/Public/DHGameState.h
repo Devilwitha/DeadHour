@@ -59,6 +59,18 @@ public:
 	/** The running game's difficulty factors (Normal without a game state). */
 	static const FDHDifficultyDef& DifficultyOf(const UObject* WorldContext);
 
+	// ---------------- Last Stand (the wave mode, "?waves") ----------------
+	/** The game is Last Stand: an arena instead of the city, waves instead of days, points to spend in it. */
+	UPROPERTY(Replicated, BlueprintReadOnly) bool bWaves = false;
+	/** The wave being fought (0 before the first). */
+	UPROPERTY(Replicated, BlueprintReadOnly) int32 Wave = 0;
+	/** Infected of this wave still to come or still alive. */
+	UPROPERTY(Replicated, BlueprintReadOnly) int32 WaveLeft = 0;
+	/** Seconds until the next wave while there is a breather, 0 while one is on. */
+	UPROPERTY(Replicated, BlueprintReadOnly) float WaveBreak = 0.f;
+	/** True in a Last Stand game (false without a game state). */
+	static bool IsWaves(const UObject* WorldContext);
+
 	bool IsNight() const { return TimeOfDay >= 19.5f || TimeOfDay < 5.5f; }
 	/** Weather: 0 dry .. 1 downpour (fills rain barrels and waters the planters). */
 	UPROPERTY(Replicated, BlueprintReadOnly) float Rain = 0.f;
