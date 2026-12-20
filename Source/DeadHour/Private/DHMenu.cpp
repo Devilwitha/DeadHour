@@ -365,9 +365,16 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		AddFocus(EDHMenuPage::Main, LastFocusable);
 		MainButtons->AddSlot().AutoHeight().Padding(0, 6)[SoloButton];
 	}
-	// Last Stand: waves of infected in the walled yard (it leaves a saved run alone)
-	MainButtons->AddSlot().AutoHeight().Padding(0, 6)[MakeButton(LOCTEXT("Waves", "LETZTE STELLUNG (WELLEN)"),
-		FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuWaves(); return FReply::Handled(); }))];
+	// Last Stand: waves of infected in the walled yard (it leaves a saved run alone), alone or as a LAN host
+	// (friends come in with BEITRETEN)
+	MainButtons->AddSlot().AutoHeight().Padding(0, 6)
+	[
+		SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, 0, 6, 0)[MakeButton(LOCTEXT("Waves", "WELLEN SOLO"),
+			FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuWaves(); return FReply::Handled(); }))]
+		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(6, 0, 0, 0)[MakeButton(LOCTEXT("WavesHost", "WELLEN HOSTEN"),
+			FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuWavesHost(); return FReply::Handled(); }))]
+	];
 	// difficulty of a new run (tap to change): the city behind the menu takes it right away
 	MainButtons->AddSlot().AutoHeight().Padding(0, 6, 0, 0)[MakeButton(
 		TAttribute<FText>::CreateLambda([]() { return FText::Format(LOCTEXT("Diff", "SCHWIERIGKEIT: {0}"), DHMenuText::Difficulty(FDHUserSettings::Get().Difficulty)); }),
@@ -705,7 +712,15 @@ void SDHMenu::Construct(const FArguments& InArgs)
 
 	// ---- game over (solo) ----
 	TSharedRef<SWidget> AgainButton = MakeButton(
-		TAttribute<FText>::CreateLambda([this]() { return Owner.IsValid() && Owner->FinishedDaily > 0 ? LOCTEXT("AgainDaily", "TAGESLAUF NOCHMAL") : LOCTEXT("Again", "NOCHMAL SPIELEN"); }),
+		TAttribute<FText>::CreateLambda([this]()
+		{
+			if (Owner.IsValid() && Owner->bFinishedWaves && Owner->GetNetMode() != NM_Standalone)
+			{
+				// Last Stand together: the host starts the next stand for everyone
+				return Owner->IsWaitingForHost() ? LOCTEXT("AgainWait", "WARTE AUF DEN HOST ...") : LOCTEXT("AgainAll", "NOCHMAL MIT ALLEN");
+			}
+			return Owner.IsValid() && Owner->FinishedDaily > 0 ? LOCTEXT("AgainDaily", "TAGESLAUF NOCHMAL") : LOCTEXT("Again", "NOCHMAL SPIELEN");
+		}),
 		FOnClicked::CreateLambda([this]() { Click(); PlayAgain(); return FReply::Handled(); }), true);
 	AddFocus(EDHMenuPage::GameOver, LastFocusable);
 	TSharedRef<SVerticalBox> OverBox = SNew(SVerticalBox)
@@ -1390,7 +1405,7 @@ void SDHMenu::PlayAgain()
 {
 	if (Owner.IsValid() && Owner->bFinishedWaves)
 	{
-		Owner->MenuWaves(); // Last Stand again, from wave 1
+		Owner->MenuWavesAgain(); // Last Stand again, from wave 1 (together: the host decides)
 		return;
 	}
 	if (Owner.IsValid() && Owner->FinishedDaily > 0)

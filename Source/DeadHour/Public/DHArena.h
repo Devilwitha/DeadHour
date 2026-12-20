@@ -62,6 +62,8 @@ protected:
 	void Tell(ADHCharacter* Char, const FString& Text, const FLinearColor& Color) const;
 	UStaticMeshComponent* AddPart(const FVector& Center, const FVector& Size, const FLinearColor& Color);
 	void CrateTimeUp();
+	/** A purchase everyone nearby hears (0 a gun, 1 the gate or the forge, 2 an injector). */
+	UFUNCTION(NetMulticast, Unreliable) void MulticastSound(uint8 Which, FVector_NetQuantize At, float Radius);
 
 	UPROPERTY(VisibleAnywhere) USceneComponent* Root;
 	/** What [F] looks at (and what a gate blocks with). */
@@ -104,6 +106,9 @@ public:
 	/** Server: one board back on. False when there is no room or it is too soon after the last one. */
 	bool Repair(ADHCharacter* By);
 	bool CanRepair() const { return Boards < MaxBoards; }
+	/** The infected walk through the holes (they ignore every Blocker when they move); also on clients, where
+	 *  their movement is simulated between updates. */
+	static void LetThrough(ACharacter* Infected);
 	/** Server, tests: this many boards on. */
 	void SetBoards(int32 N) { Boards = FMath::Clamp(N, 0, MaxBoards); ApplyBoards(); }
 
@@ -122,5 +127,6 @@ protected:
 	UPROPERTY(VisibleAnywhere) UBoxComponent* BoardBlock;
 	float BoardHealth = 0.f;
 	float NextRepair = 0.f;
-	int32 ShownBoards = MaxBoards;
+	/** Boards on screen (-1 before the first time: a player joining mid-wave hears nothing). */
+	int32 ShownBoards = -1;
 };

@@ -1016,7 +1016,8 @@ void ADHGameMode::BeginWaves()
 	AirdropHour = -1.f;
 	SetWeather(EDHWeather::Cloudy, true);
 	WeatherUntil = 1e9f;
-	WaveTimer = 12.f;
+	// a host waits longer for the first wave: friends have time to join (or to come back after a restart)
+	WaveTimer = GetNetMode() == NM_ListenServer ? 30.f : 12.f;
 	GS->WaveBreak = WaveTimer;
 	UE_LOG(LogTemp, Log, TEXT("Waves: Last Stand in the arena (%d breaches, %d gates, %d stations)"), Breaches.Num(), L.Gates.Num(), L.Spots.Num());
 }

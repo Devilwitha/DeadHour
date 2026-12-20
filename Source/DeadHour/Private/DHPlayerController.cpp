@@ -1026,6 +1026,12 @@ void ADHPlayerController::ClientOpenWeaponEditor_Implementation()
 void ADHPlayerController::DHTest(const FString& Spec)
 {
 #if !UE_BUILD_SHIPPING
+	TArray<FString> LocalParts;
+	Spec.ToLower().ParseIntoArray(LocalParts, TEXT(","));
+	if (LocalParts.Contains(TEXT("again")))
+	{
+		UE_LOG(LogTemp, Log, TEXT("DHTest again: %s"), MenuWavesAgain() ? TEXT("restarting") : TEXT("waiting for the host"));
+	}
 	TestSpec = Spec;
 	CheatRetries = 0;
 	ServerCheatTest(Spec);
@@ -1455,6 +1461,20 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 			{
 				Breach->SetBoards(Breach->Boards - 1);
 				UE_LOG(LogTemp, Log, TEXT("DHTest repair: %s"), Breach->Repair(Char) ? TEXT("ok") : TEXT("refused"));
+			}
+		}
+		else if (P == TEXT("killothers") || P == TEXT("killall"))
+		{
+			for (TActorIterator<ADHCharacter> It(GetWorld()); It; ++It)
+			{
+				if (!It->bDead && (*It != Char || P == TEXT("killall")))
+				{
+					const FString Who = It->GetPlayerState() ? It->GetPlayerState()->GetPlayerName() : GetNameSafe(*It);
+					It->SetCanBeDamaged(true);
+					It->Boosts = 0;   // Second Chance would save them
+					UGameplayStatics::ApplyDamage(*It, 100000.f, nullptr, nullptr, UDamageType::StaticClass());
+					UE_LOG(LogTemp, Log, TEXT("DHTest %s: %s is %s"), *P, *Who, It->bDead ? TEXT("down") : TEXT("still up"));
+				}
 			}
 		}
 		else if (P == TEXT("boardsoff"))
@@ -2383,9 +2403,14 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 #endif
 }
 
+#if !UE_BUILD_SHIPPING
+static int32 GSeqResume = 0;
+#endif
+
 void ADHPlayerController::RunSeqStep()
 {
 #if !UE_BUILD_SHIPPING
+	SeqIndex = FMath::Max(SeqIndex, GSeqResume);
 	if (SeqIndex >= SeqSteps.Num())
 	{
 		FPlatformMisc::RequestExit(false);
@@ -2398,6 +2423,7 @@ void ADHPlayerController::RunSeqStep()
 		Name = FString::Printf(TEXT("seq%d"), SeqIndex);
 	}
 	++SeqIndex;
+	GSeqResume = SeqIndex;
 	if (ACharacter* C = GetCharacter())
 	{
 		C->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
@@ -3022,6 +3048,34 @@ void ADHPlayerController::MenuWaves()
 {
 	CloseMenu();
 	ClientTravel(TEXT("/Engine/Maps/Entry?nomenu?waves"), TRAVEL_Absolute);
+}
+
+void ADHPlayerController::MenuWavesHost()
+{
+	CloseMenu();
+	ConsoleCommand(TEXT("open /Engine/Maps/Entry?listen?nomenu?waves"));
+}
+
+bool ADHPlayerController::IsWaitingForHost() const
+{
+	return bFinishedWaves && GetNetMode() == NM_Client;
+}
+
+bool ADHPlayerController::MenuWavesAgain()
+{
+	if (GetNetMode() == NM_Client)
+	{
+		return false;   // the host restarts, and the restart takes this player along
+	}
+	if (GetNetMode() == NM_ListenServer)
+	{
+		// a fresh yard for everyone: the joined players reconnect on their own
+		CloseMenu();
+		GetWorld()->ServerTravel(TEXT("/Engine/Maps/Entry?listen?nomenu?waves"), true);
+		return true;
+	}
+	MenuWaves();
+	return true;
 }
 
 void ADHPlayerController::MenuDaily()

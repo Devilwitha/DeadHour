@@ -17,6 +17,7 @@
 #include "DHSurvivalComponent.h"
 #include "DHThrowables.h"
 #include "DHAssetSettings.h"
+#include "DHArena.h"
 #include "DHEffects.h"
 
 #include "Animation/AnimMontage.h"
@@ -212,6 +213,7 @@ void ADHZombie::BeginPlay()
 	NextSummonTime = GetWorld()->GetTimeSeconds() + FMath::FRandRange(7.f, 10.f); // the matriarch shows herself before calling help
 	WanderDir = FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), 0.f).GetSafeNormal();
 	AnimTime = FMath::FRandRange(0.f, 10.f);
+	ADHArenaBreach::LetThrough(this);   // Last Stand: the holes in the wall are open to the infected
 	if (HasAuthority())
 	{
 		if (ADHHordeDirector* Director = ADHHordeDirector::Get(this))

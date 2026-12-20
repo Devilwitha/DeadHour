@@ -53,7 +53,7 @@ Test-Läufe spielen auf Normal, `-DHDiff=0` bis `3` wählt eine Stufe.
 
 ## Letzte Stellung (Wellen-Modus)
 
-*LETZTE STELLUNG (WELLEN)* im Hauptmenü startet einen eigenen Modus: Statt des Tageszyklus kommen die Infizierten in Wellen, und du verteidigst einen ummauerten Hof. Ein gespeicherter Lauf bleibt dabei unberührt. In Tests startet `-DHWaves` den Modus, die Karten-URL dazu ist `/Engine/Maps/Entry?nomenu?waves`.
+*WELLEN SOLO* im Hauptmenü startet einen eigenen Modus, die Letzte Stellung: Statt des Tageszyklus kommen die Infizierten in Wellen, und du verteidigst einen ummauerten Hof. Ein gespeicherter Lauf bleibt dabei unberührt. In Tests startet `-DHWaves` den Modus, die Karten-URL dazu ist `/Engine/Maps/Entry?nomenu?waves`.
 
 **Der Hof:** Der mittlere Block der Stadt (Militär) wird zur Arena. Steinmauern, zwei Stockwerke hoch, umschließen ein Quadrat von 56 m. Innere Wände teilen es in vier Höfe, die Stadt dahinter bleibt als Kulisse. Du startest im Südwest-Hof. Jeder Hof hat zwei Breschen in der Außenmauer, durch die die Infizierten klettern.
 
@@ -74,7 +74,9 @@ Test-Läufe spielen auf Normal, `-DHDiff=0` bis `3` wählt eine Stufe.
 
 **Überleben:** Hunger, Durst, Blutung und Infektion gibt es hier nicht. Die Gesundheit füllt sich 4 Sekunden nach dem letzten Treffer wieder auf. Es bleibt später Nachmittag unter dem roten Himmel der Horde, und mit jeder Welle wird es etwas später. Bauen, Versorgungsabwürfe, Aufträge und Speichern sind aus. Du startest mit Pistole, 40 Schuss, Messer und zwei Granaten. Level und Perks gibt es wie sonst.
 
-**Ende:** Wer im Multiplayer fällt, kommt am Ende der Welle mit einer Pistole zurück. Fallen alle, ist die Stellung überrannt (*OVERRUN*). Der Endbildschirm zeigt die erreichte Welle, die überstandenen Wellen, Kills und Level. Der Rekord heißt *BestWave* und steht im Hauptmenü hinter dem Nacht-Rekord (*Welle 8*). *Nochmal spielen* startet wieder bei Welle 1.
+**Ende:** Fallen alle, ist die Stellung überrannt (*OVERRUN*). Der Endbildschirm zeigt die erreichte Welle, die überstandenen Wellen, Kills und Level. Der Rekord heißt *BestWave* und steht im Hauptmenü hinter dem Nacht-Rekord (*Welle 8*). *Nochmal spielen* startet wieder bei Welle 1.
+
+**Zusammen spielen (LAN):** *WELLEN HOSTEN* neben *WELLEN SOLO* startet den Modus als Host (Karten-URL `/Engine/Maps/Entry?listen?nomenu?waves`). Unter der Wellen-Anzeige steht die Adresse des Hosts im Heimnetz (*Hosting on 192.168.x.x*), solange noch niemand da ist und in jeder Pause. Die anderen tippen im Hauptmenü auf *BEITRETEN* und geben diese Adresse ein, Port 7777. Welle 1 kommt beim Hosten erst nach 30 Sekunden. Wer später kommt, steigt mit Pistole und 500 Punkten ein. Jeder hat seine eigenen Punkte, eine Zeile unter der Wellen-Anzeige zeigt die aller Spieler (*DOWN* für Gefallene). Mit jedem Spieler mehr kommen 60 % mehr Infizierte. Wer fällt, kommt am Ende der Welle mit einer Pistole zurück, wenn noch jemand steht. Nach *OVERRUN* startet der Host mit *NOCHMAL MIT ALLEN* eine neue Stellung, und die anderen werden automatisch mitgenommen (bei ihnen steht *WARTE AUF DEN HOST*). Ein Windows-PC als Host muss das Spiel in der Windows-Firewall freigeben (die Abfrage beim ersten Hosten mit *Zulassen* beantworten).
 
 ## Fortschritt: Geld, Level, Perks, Händler
 
@@ -453,6 +455,7 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 | `roamers` | Lässt die Zombies wie `live` in Ruhe und schreibt jede Sekunde ins Log, wie viele Streuner unterwegs sind, wie nah der nächste ist, wie viele dir näher als 22 m sind und wie viele auf dich zulaufen. Mit `god` stirbst du dabei nicht |
 | `wave0`, `wave7`, `wavelog`, `autokill` | Letzte Stellung (`-DHWaves`): `wave0` hält die Wellen an und räumt die Höfe leer (für Bilder), `wave7` startet sofort Welle 7. `wavelog` schreibt jede Sekunde Welle, Rest, Pause, Infizierte drinnen und draußen, Bretter je Bresche, Punkte und Gesundheit ins Log. `autokill` erledigt zweimal pro Sekunde den nächsten Infizierten im Umkreis von 9 m mit einem Treffer und einem Kill. In diesem Modus bleiben die Zombies immer da |
 | `stand-1400_-1400_45`, `cam-4600_-4600_3000_0_0_0` | Stellt dich auf X, Y mit Blick in Richtung Yaw / lässt dich bei X, Y, Z schweben, den Blick auf den zweiten Punkt |
+| `killothers`, `killall`, `again` | Letzte Stellung zu zweit: Die anderen Spieler fallen / alle fallen (Überrannt) / der Knopf *Nochmal* auf dem Endbildschirm (der Host nimmt alle mit, ein Client wartet). Nach dem Neustart läuft `-DHSeq` beim nächsten Schritt weiter. Test mit Host (`/Engine/Maps/Entry?listen?nomenu?waves`) und Client (`127.0.0.1`) auf einem PC |
 | `opengates`, `opengate0`, `use`, `repair`, `boardsoff` | Öffnet alle Tore der Arena / nur das erste / benutzt die nächste Station (kauft, wenn die Punkte reichen; `cash` gibt 5000) / reißt an der nächsten Bresche ein Brett ab und nagelt es wieder an / reißt alle Bretter ab |
 | `turn90`, `tilt-20`, `fwd300`, `lift280`, `run25` | Nach dem Teleport: dreht die Kamera um 90°, neigt sie, versetzt dich 3 m nach vorne oder 2,8 m nach oben, läuft 2,5 s geradeaus (z. B. eine Treppe hoch) |
 | `kit`, `invscreen`, `mapscreen` | Viele Items aller Arten ins Inventar / öffnet das Inventar / öffnet die Karte |

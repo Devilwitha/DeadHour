@@ -967,11 +967,7 @@ bool ADHHordeDirector::SpawnAtBreach(EDHZombieType Type)
 		}
 		if (ADHZombie* Z = SpawnZombie(Loc, true, Type))
 		{
-			// they climb through the holes the survivors cannot pass, and head for this one
-			for (const TWeakObjectPtr<ADHArenaBreach>& AB : ArenaBreaches)
-			{
-				if (AB.IsValid()) Z->GetCapsuleComponent()->IgnoreComponentWhenMoving(AB->Blocker, true);
-			}
+			// they head for this hole (they pass the holes' Blockers: ADHArenaBreach::LetThrough)
 			Z->ArenaBreach = Pick;
 			return true;
 		}

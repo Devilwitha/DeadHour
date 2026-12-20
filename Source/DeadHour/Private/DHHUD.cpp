@@ -14,6 +14,8 @@
 #include "DHZombie.h"
 #include "DHArena.h"
 #include "EngineUtils.h"
+#include "SocketSubsystem.h"
+#include "IPAddress.h"
 #include "Camera/PlayerCameraManager.h"
 
 #include "Engine/Canvas.h"
@@ -856,6 +858,7 @@ void ADHHUD::DrawTopBar(ADHGameState* GS, float W, float S)
 			? FString::Printf(TEXT("Next wave in %d s"), FMath::CeilToInt(GS->WaveBreak))
 			: FString::Printf(TEXT("Infected left: %d"), GS->WaveLeft);
 		DrawCenteredText(Sub, W * 0.5f, 66.f * S, FLinearColor::White, 1.1f * S);
+		DrawWaveTeam(GS, W, 100.f * S, S);
 		return;
 	}
 	FLinearColor PhaseColor = FLinearColor(1.f, 0.9f, 0.5f);
@@ -896,6 +899,91 @@ void ADHHUD::DrawTopBar(ADHGameState* GS, float W, float S)
 	{
 		const float Pulse = 0.75f + 0.25f * FMath::Sin(GetWorld()->GetRealTimeSeconds() * 3.f);
 		DrawCenteredText(DHData::NightEventName(GS->NightEvent), W * 0.5f, 96.f * S, FLinearColor(1.f, 0.25f, 0.15f, Pulse), 1.15f * S);
+	}
+}
+
+const FString& ADHHUD::GetLanAddress()
+{
+	if (!bLanAddressRead)
+	{
+		bLanAddressRead = true;
+		// the first private IPv4 address, home networks (192.168) first: a PC with VPN or virtual adapters has several
+		ISocketSubsystem* Sockets = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM);
+		TArray<TSharedPtr<FInternetAddr>> Addresses;
+		if (Sockets && Sockets->GetLocalAdapterAddresses(Addresses))
+		{
+			int32 BestRank = 0;
+			for (const TSharedPtr<FInternetAddr>& Addr : Addresses)
+			{
+				if (!Addr.IsValid() || Addr->GetProtocolType() != FNetworkProtocolTypes::IPv4)
+				{
+					continue;
+				}
+				const FString Ip = Addr->ToString(false);
+				TArray<FString> Parts;
+				Ip.ParseIntoArray(Parts, TEXT("."));
+				const int32 B = Parts.Num() == 4 ? FCString::Atoi(*Parts[1]) : -1;
+				const int32 Rank = Ip.StartsWith(TEXT("192.168.")) ? 3 : Ip.StartsWith(TEXT("10.")) ? 2 : Ip.StartsWith(TEXT("172.")) && B >= 16 && B <= 31 ? 1 : 0;
+				if (Rank > BestRank)
+				{
+					BestRank = Rank;
+					LanAddress = Ip;
+				}
+			}
+		}
+		UE_LOG(LogTemp, Log, TEXT("HUD: LAN address %s"), LanAddress.IsEmpty() ? TEXT("(none)") : *LanAddress);
+	}
+	return LanAddress;
+}
+
+void ADHHUD::DrawWaveTeam(ADHGameState* GS, float W, float Y, float S)
+{
+	if (GetNetMode() == NM_Standalone)
+	{
+		return;
+	}
+	// everyone's points side by side, the fallen in red ("you" for this player)
+	if (GS->PlayerArray.Num() > 1)
+	{
+		struct FEntry { FString Text; FLinearColor Color; float Width; };
+		TArray<FEntry> Entries;
+		float Total = 0.f;
+		UFont* Font = GEngine->GetMediumFont();
+		const float Scale = 1.0f * S, Gap = 26.f * S;
+		const APlayerState* Mine = PlayerOwner ? PlayerOwner->PlayerState.Get() : nullptr;
+		for (const APlayerState* Each : GS->PlayerArray)
+		{
+			const ADHPlayerState* PS = Cast<ADHPlayerState>(Each);
+			if (!PS || Entries.Num() >= 6)
+			{
+				continue;
+			}
+			const ADHCharacter* Pawn = Cast<ADHCharacter>(PS->GetPawn());
+			const bool bDown = !Pawn || Pawn->bDead;
+			const FString Name = PS == Mine ? FString(TEXT("YOU")) : PS->GetPlayerName().Left(10);
+			FEntry E{ FString::Printf(TEXT("%s  %d%s"), *Name, PS->Cash, bDown ? TEXT("  DOWN") : TEXT("")),
+				bDown ? FLinearColor(1.f, 0.3f, 0.25f) : PS == Mine ? FLinearColor(1.f, 0.82f, 0.3f) : FLinearColor(0.6f, 0.9f, 1.f), 0.f };
+			float TH = 0.f;
+			GetTextSize(E.Text, E.Width, TH, Font, Scale);
+			Total += E.Width + (Entries.Num() > 0 ? Gap : 0.f);
+			Entries.Add(E);
+		}
+		DrawRect(FLinearColor(0.02f, 0.025f, 0.035f, 0.55f), W * 0.5f - Total * 0.5f - 12.f * S, Y - 13.f * S, Total + 24.f * S, 26.f * S);
+		float X = W * 0.5f - Total * 0.5f;
+		for (const FEntry& E : Entries)
+		{
+			DrawText(E.Text, E.Color, X, Y - 10.f * S, Font, Scale);
+			X += E.Width + Gap;
+		}
+		Y += 30.f * S;
+	}
+	// the host's address, while friends may still come: before a wave, and as long as nobody joined
+	if (GetNetMode() == NM_ListenServer && (GS->PlayerArray.Num() <= 1 || GS->WaveBreak > 0.f || GS->Wave == 0))
+	{
+		const FString& Ip = GetLanAddress();
+		DrawCenteredText(Ip.IsEmpty() ? FString(TEXT("Hosting - no network address found (Wi-Fi on?)"))
+			: FString::Printf(TEXT("Hosting on %s  -  friends: BEITRETEN, then this address"), *Ip),
+			W * 0.5f, Y, FLinearColor(0.55f, 1.f, 0.6f), 0.95f * S);
 	}
 }
 

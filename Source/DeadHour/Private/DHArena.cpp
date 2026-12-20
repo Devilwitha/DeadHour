@@ -6,6 +6,9 @@
 #include "DHGameState.h"
 #include "DHPlayerController.h"
 #include "DHPlayerState.h"
+#include "DHZombie.h"
+#include "EngineUtils.h"
+#include "Components/CapsuleComponent.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
@@ -376,7 +379,7 @@ FString ADHArenaStation::BoostInfo(EDHBoost InBoost)
 
 FString ADHArenaStation::GetPrompt(const ADHCharacter* Char) const
 {
-	if (!Char)
+	if (!Char || IsHidden())
 	{
 		return FString();
 	}
@@ -445,11 +448,10 @@ bool ADHArenaStation::Pay(ADHCharacter* Char, int32 Amount) const
 
 void ADHArenaStation::Use(ADHCharacter* Char)
 {
-	if (!Char || Char->bDead)
+	if (!Char || Char->bDead || IsHidden()) // a gate that just opened is on its way out
 	{
 		return;
 	}
-	const UDHAssetSettings* Art = UDHAssetSettings::Get();
 	switch (Kind)
 	{
 	case EDHStation::WallWeapon:
@@ -476,7 +478,7 @@ void ADHArenaStation::Use(ADHCharacter* Char)
 			}
 			Char->ArenaGiveWeapon(Weapon);
 		}
-		DHAssets::PlaySound3D(this, DHAssets::Load(Art->EquipSound), GetActorLocation() + FVector(0.f, 0.f, 150.f), 1500.f);
+		MulticastSound(0, GetActorLocation() + FVector(0.f, 0.f, 150.f), 1500.f);
 		break;
 	}
 	case EDHStation::Gate:
@@ -488,8 +490,11 @@ void ADHArenaStation::Use(ADHCharacter* Char)
 		{
 			GM->ArenaGateOpened(GateIndex, Char);
 		}
-		DHAssets::PlaySound3D(this, DHAssets::Load(Art->BuildSound), GetActorLocation() + FVector(0.f, 0.f, 120.f), 3000.f);
-		Destroy();
+		MulticastSound(1, GetActorLocation() + FVector(0.f, 0.f, 120.f), 3000.f);
+		// out of the way at once; destroyed a moment later, once the sound is on its way to everyone
+		SetActorHiddenInGame(true);
+		SetActorEnableCollision(false);
+		SetLifeSpan(0.5f);
 		break;
 	case EDHStation::Crate:
 		if (CrateState == 0)
@@ -513,7 +518,7 @@ void ADHArenaStation::Use(ADHCharacter* Char)
 		else if (CrateState == 2 && CrateOwner == Char->GetPlayerState())
 		{
 			Char->ArenaGiveWeapon(CrateGun);
-			DHAssets::PlaySound3D(this, DHAssets::Load(Art->EquipSound), GetActorLocation() + FVector(0.f, 0.f, 120.f), 1500.f);
+			MulticastSound(0, GetActorLocation() + FVector(0.f, 0.f, 120.f), 1500.f);
 			CrateState = 0;
 			CrateGun = EDHWeaponId::None;
 			CrateOwner = nullptr;
@@ -528,7 +533,7 @@ void ADHArenaStation::Use(ADHCharacter* Char)
 		}
 		Char->GiveBoost(Boost);
 		Tell(Char, BoostName(Boost) + TEXT(": ") + BoostInfo(Boost), BoostColor(Boost));
-		DHAssets::PlaySound3D(this, DHAssets::Load(Art->MedicalSound), GetActorLocation() + FVector(0.f, 0.f, 120.f), 1500.f);
+		MulticastSound(2, GetActorLocation() + FVector(0.f, 0.f, 120.f), 1500.f);
 		break;
 	case EDHStation::Forge:
 	{
@@ -539,10 +544,21 @@ void ADHArenaStation::Use(ADHCharacter* Char)
 		}
 		Char->ArenaForge();
 		Tell(Char, FString::Printf(TEXT("%s forged: Mk IV"), DHData::GetWeapon(Char->GetActiveWeaponId()).Name), FLinearColor(1.f, 0.6f, 0.2f));
-		DHAssets::PlaySound3D(this, DHAssets::Load(Art->BuildSound), GetActorLocation() + FVector(0.f, 0.f, 100.f), 2000.f);
+		MulticastSound(1, GetActorLocation() + FVector(0.f, 0.f, 100.f), 2000.f);
 		break;
 	}
 	}
+}
+
+void ADHArenaStation::MulticastSound_Implementation(uint8 Which, FVector_NetQuantize At, float Radius)
+{
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	const UDHAssetSettings* Art = UDHAssetSettings::Get();
+	const TSoftObjectPtr<USoundBase>& Sound = Which == 0 ? Art->EquipSound : Which == 1 ? Art->BuildSound : Art->MedicalSound;
+	DHAssets::PlaySound3D(this, DHAssets::Load(Sound), At, Radius);
 }
 
 void ADHArenaStation::CrateTimeUp()
@@ -625,6 +641,23 @@ void ADHArenaBreach::BeginPlay()
 {
 	Super::BeginPlay();
 	ApplyBoards();
+	// the infected already about (a client: the breach can come in after them)
+	for (TActorIterator<ADHZombie> It(GetWorld()); It; ++It)
+	{
+		It->GetCapsuleComponent()->IgnoreComponentWhenMoving(Blocker, true);
+	}
+}
+
+void ADHArenaBreach::LetThrough(ACharacter* Infected)
+{
+	if (!Infected || !Infected->GetCapsuleComponent() || !Infected->GetWorld())
+	{
+		return;
+	}
+	for (TActorIterator<ADHArenaBreach> It(Infected->GetWorld()); It; ++It)
+	{
+		Infected->GetCapsuleComponent()->IgnoreComponentWhenMoving(It->Blocker, true);
+	}
 }
 
 void ADHArenaBreach::OnRep_Boards()
@@ -651,9 +684,17 @@ void ADHArenaBreach::ApplyBoards()
 		B->SetVisibility(i < Boards);
 	}
 	BoardBlock->SetCollisionEnabled(Boards > 0 ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
-	if (Boards < ShownBoards && GetNetMode() != NM_DedicatedServer)
+	// a board torn off, or one nailed back on: everyone hears it (the server sees it happen, clients by OnRep)
+	if (ShownBoards >= 0 && Boards != ShownBoards && GetNetMode() != NM_DedicatedServer)
 	{
-		DHAssets::PlaySound3D(this, DHAssets::Load(UDHAssetSettings::Get()->MeleeHitSound), GetActorLocation() + FVector(0.f, 0.f, 110.f), 2500.f, 0.8f, 0.7f);
+		if (Boards < ShownBoards)
+		{
+			DHAssets::PlaySound3D(this, DHAssets::Load(UDHAssetSettings::Get()->MeleeHitSound), GetActorLocation() + FVector(0.f, 0.f, 110.f), 2500.f, 0.8f, 0.7f);
+		}
+		else
+		{
+			DHAssets::PlaySound3D(this, DHAssets::Load(UDHAssetSettings::Get()->BuildSound), GetActorLocation() + FVector(0.f, 0.f, 110.f), 2000.f, 0.7f);
+		}
 	}
 	ShownBoards = Boards;
 }
@@ -687,6 +728,5 @@ bool ADHArenaBreach::Repair(ADHCharacter* By)
 	++Boards;
 	BoardHealth = 0.f;
 	ApplyBoards();
-	DHAssets::PlaySound3D(this, DHAssets::Load(UDHAssetSettings::Get()->BuildSound), GetActorLocation() + FVector(0.f, 0.f, 110.f), 2000.f, 0.7f);
 	return true;
 }

@@ -64,6 +64,12 @@ public:
 
 protected:
 	void DrawTopBar(ADHGameState* GS, float W, float S);
+	/** Last Stand together: everyone's points under the wave, and the host's LAN address for friends to join. */
+	void DrawWaveTeam(ADHGameState* GS, float W, float Y, float S);
+	/** This machine's address in the home network (192.168..., 10..., 172.16-31...), read once; empty if none. */
+	const FString& GetLanAddress();
+	FString LanAddress;
+	bool bLanAddressRead = false;
 	void DrawScope(ADHCharacter* C, float W, float H, float S);
 	void DrawCrosshair(ADHCharacter* C, float W, float H, float S);
 	void DrawHitMarker(ADHPlayerController* PC, float W, float H, float S);

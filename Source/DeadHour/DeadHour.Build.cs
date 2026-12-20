@@ -12,5 +12,7 @@ public class DeadHour : ModuleRules
 		});
 		// loading screen while a map (and its generated city) loads
 		PrivateDependencyModuleNames.Add("MoviePlayer");
+		// the host's LAN address on the HUD, for friends to join
+		PrivateDependencyModuleNames.Add("Sockets");
 	}
 }
