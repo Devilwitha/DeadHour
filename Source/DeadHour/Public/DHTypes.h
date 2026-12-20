@@ -80,6 +80,13 @@ enum class EDHItem : uint8
 	Pickaxe,
 	WeaponM4A4,
 	WeaponM1982,
+	WeaponCoachGun,
+	WeaponHandCannon,
+	WeaponBurst,
+	WeaponShredder,
+	WeaponArc,
+	/** Charge cells for the Arc Caster. */
+	AmmoCell,
 	MAX UMETA(Hidden)
 };
 
@@ -130,6 +137,16 @@ enum class EDHWeaponId : uint8
 	M4A4,
 	/** Survival Game Kit M1982: pump shotgun with a tight spread and 7 shells. */
 	M1982,
+	/** Double barrel: two wide blasts, then a quick reload. */
+	CoachGun,
+	/** Six heavy rounds that go through a line of infected. */
+	HandCannon,
+	/** Three-round bursts from a hard-hitting rifle. */
+	Burst,
+	/** A belt-fed gun that eats ammo at 1400 rounds a minute. */
+	Shredder,
+	/** The lucky crate's prize: a bolt that leaps from one infected to the next. */
+	Arc,
 	MAX UMETA(Hidden)
 };
 
@@ -577,6 +594,8 @@ struct FDHWeaponDef
 	FLinearColor Color;
 	/** How many more bodies a round goes through after the first hit (walls always stop it). */
 	int32 Penetration = 0;
+	/** Rounds a pull of the trigger fires (0: one, or as long as it is held for an automatic). */
+	int32 Burst = 0;
 };
 
 struct FDHPerkDef
@@ -709,6 +728,8 @@ namespace DHData
 	/** What it is good for, one line for the inventory screen. */
 	DEADHOUR_API FString ItemInfo(EDHItem Item);
 	DEADHOUR_API EDHWeaponId WeaponFromItem(EDHItem Item);
+	/** The finish a gun comes in (0 the model's own; the new guns that share a model wear a skin). */
+	DEADHOUR_API uint8 FactorySkin(EDHWeaponId Id);
 	DEADHOUR_API EDHItem ItemFromWeapon(EDHWeaponId Id);
 	DEADHOUR_API FString PhaseName(EDHPhase Phase);
 	DEADHOUR_API const FDHPerkDef& GetPerk(EDHPerk Perk);
@@ -735,6 +756,20 @@ namespace DHData
 	DEADHOUR_API FString NightEventText(EDHNightEvent Event);
 	/** "Kill 25 infected" style line for the HUD. */
 	DEADHOUR_API FString ContractText(const FDHContract& C);
+}
+
+/** Last Stand: the floor plans of the arena (the ?arena= option, the menu's map page). */
+namespace DHArenaMap
+{
+	constexpr uint8 Yard = 0;      // four yards in a square
+	constexpr uint8 Factory = 1;   // a loading dock, a store, the long machine hall, offices and the boiler house
+	constexpr uint8 OldTown = 2;   // a market square with four lanes off it
+	constexpr uint8 Bunker = 3;    // a ring of trenches round a closed inner court
+	constexpr uint8 Count = 4;
+	/** "DER HOF": for the menu and the first wave's banner. */
+	DEADHOUR_API FString Name(uint8 Map);
+	/** One line on what it is like. */
+	DEADHOUR_API FString Info(uint8 Map);
 }
 
 enum class EDHShape : uint8 { Cube, Cylinder, Sphere };

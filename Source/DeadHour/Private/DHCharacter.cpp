@@ -70,7 +70,8 @@ namespace
 	FDHWeaponMods FactoryMods(EDHWeaponId Id)
 	{
 		FDHWeaponMods M;
-		if (Id == EDHWeaponId::P90)
+		M.Skin = DHData::FactorySkin(Id);
+		if (Id == EDHWeaponId::P90 || Id == EDHWeaponId::Arc)
 		{
 			M.Optic = EDHMod::RedDot;
 		}
@@ -929,8 +930,22 @@ void ADHCharacter::TickFire(float DeltaSeconds)
 		EndMeleeSwing();
 	}
 	TickAutoFire(Now);
+	// a burst under way fires its other rounds on its own, then the trigger has to come back
+	if (BurstLeft > 0)
+	{
+		if (W.Burst <= 1 || bReloading || bSprinting || bDead || bBuildMode || bMeleeSwinging || MagAmmo[ActiveSlot] <= 0)
+		{
+			BurstLeft = 0;
+		}
+		else if (Now - LastFireTime >= 60.f / W.RPM)
+		{
+			LastFireTime = Now;
+			--BurstLeft;
+			FireOnce();
+		}
+	}
 	// a held trigger keeps firing; a tap fires once as soon as the gun is ready, even if the finger is already gone
-	if ((bTriggerHeld || Now < ShotPendingUntil) && !bBuildMode && !bMeleeSwinging)
+	else if ((bTriggerHeld || Now < ShotPendingUntil) && !bBuildMode && !bMeleeSwinging)
 	{
 		const bool bSprintOut = (Now - SprintEndTime) < 0.12f;
 		if (!bSprinting && !bSprintOut && !bReloading && W.Id != EDHWeaponId::None)
@@ -941,11 +956,12 @@ void ADHCharacter::TickFire(float DeltaSeconds)
 				PlayLocal(UDHAssetSettings::Get()->DryFireSound, 0.7f); // click
 				ReloadPressed();
 			}
-			else if (Now - LastFireTime >= 60.f / W.RPM)
+			else if (Now - LastFireTime >= (W.Burst > 1 ? 4.f : 1.f) * 60.f / W.RPM)
 			{
 				LastFireTime = Now;
 				ShotPendingUntil = 0.f;
 				FireOnce();
+				BurstLeft = FMath::Max(0, W.Burst - 1);
 				if (!W.bAutomatic)
 				{
 					ReleaseTrigger();
@@ -1065,7 +1081,8 @@ void ADHCharacter::FireOnce()
 	AddLook(Yaw, Pitch);
 	RecoilDebt = FMath::Min(RecoilDebt + Pitch * 0.5f, 12.f);
 	Bloom = FMath::Min(Bloom + (bAiming ? 0.12f : 0.55f), 4.f);
-	const bool bHeavy = W.Id == EDHWeaponId::Sniper || W.Id == EDHWeaponId::Shotgun || W.Id == EDHWeaponId::Slug || W.Id == EDHWeaponId::DMR || W.Id == EDHWeaponId::M1982;
+	const bool bHeavy = W.Id == EDHWeaponId::Sniper || W.Id == EDHWeaponId::Shotgun || W.Id == EDHWeaponId::Slug || W.Id == EDHWeaponId::DMR || W.Id == EDHWeaponId::M1982
+		|| W.Id == EDHWeaponId::CoachGun || W.Id == EDHWeaponId::HandCannon || W.Id == EDHWeaponId::Arc;
 	KickBack = FMath::Min(KickBack + (bHeavy ? 9.f : 3.5f), 12.f);
 	MuzzleFlashTimer = 0.04f;
 
@@ -1086,7 +1103,10 @@ void ADHCharacter::FireOnce()
 		GetArmsAnim()->PlayShot(AdsAlpha > 0.5f);
 	}
 	SpawnFireFX(true);
-	SpawnTracer(GetMuzzleLocation(true), End);
+	if (W.Id != EDHWeaponId::Arc)
+	{
+		SpawnTracer(GetMuzzleLocation(true), End);   // the Arc Caster's bolt comes from the server (MulticastArcFX)
+	}
 	PlayWeaponSound(false);
 	Rumble(bHeavy ? 0.6f : 0.28f, bHeavy ? 0.12f : 0.06f, bHeavy);
 
@@ -1120,6 +1140,7 @@ void ADHCharacter::ServerFire_Implementation(FVector_NetQuantize Start, FVector_
 	bool bHitAny = false, bKill = false, bHead = false;
 	float Dealt = 0.f;                       // damage the bodies took, all pellets together
 	FVector BodyHit = FVector::ZeroVector;   // first body hit, for the damage number
+	AActor* FirstBody = nullptr;             // the Arc Caster's bolt leaps on from it
 	FVector FirstEnd = Origin + Dir * W.Range;
 
 	for (int32 Pellet = 0; Pellet < FMath::Max(1, W.Pellets); ++Pellet)
@@ -1158,6 +1179,7 @@ void ADHCharacter::ServerFire_Implementation(FVector_NetQuantize Start, FVector_
 					if (BodyHit.IsZero())
 					{
 						BodyHit = Hit.ImpactPoint;
+						FirstBody = Target;
 					}
 					bHitAny = true;
 					bHead |= bIsHead;
@@ -1178,6 +1200,18 @@ void ADHCharacter::ServerFire_Implementation(FVector_NetQuantize Start, FVector_
 		}
 	}
 
+	if (W.Id == EDHWeaponId::Arc)
+	{
+		if (FirstBody)
+		{
+			bKill |= ArcLeap(FirstBody, BodyHit, W.Damage, Dir) > 0;
+		}
+		else
+		{
+			MulticastArcFX({ FVector_NetQuantize(GetMuzzleLocation(false)), FVector_NetQuantize(FirstEnd) });
+		}
+	}
+
 	if (bHitAny)
 	{
 		if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
@@ -1191,7 +1225,99 @@ void ADHCharacter::ServerFire_Implementation(FVector_NetQuantize Start, FVector_
 		Director->ReportNoise(GetActorLocation(), W.NoiseRadius);
 	}
 
+	if (W.Id == EDHWeaponId::Arc)
+	{
+		return;   // the bolt is shown above
+	}
 	MulticastFireFX(GetMuzzleLocation(false), FirstEnd);
+}
+
+int32 ADHCharacter::ArcLeap(AActor* First, const FVector& FirstPoint, float Damage, const FVector& Dir)
+{
+	TArray<FVector_NetQuantize> Points;
+	Points.Add(GetMuzzleLocation(false));
+	Points.Add(FirstPoint);
+	int32 Kills = IsActorDead(First) ? 1 : 0;
+	TSet<AActor*> Struck;
+	Struck.Add(First);
+	AActor* From = First;
+	FVector FromAt = FirstPoint;
+	ADHHordeDirector* Director = ADHHordeDirector::Get(this);
+	for (int32 Leap = 0; Leap < 6 && Director; ++Leap)
+	{
+		// the nearest one within 7 m it can reach (not through a wall)
+		Damage *= 0.7f;
+		ADHZombie* Next = nullptr;
+		float Best = FMath::Square(700.f);
+		Director->ForEachNearbyZombie(FromAt, 700.f, [&](ADHZombie* Z)
+		{
+			const float D = FVector::DistSquared(FromAt, Z->GetActorLocation());
+			if (!Z->bDead && !Struck.Contains(Z) && D < Best)
+			{
+				FHitResult Wall;
+				FCollisionQueryParams Params(SCENE_QUERY_STAT(DHArcLeap), false, this);
+				Params.AddIgnoredActor(From);
+				Params.AddIgnoredActor(Z);
+				if (!GetWorld()->LineTraceSingleByChannel(Wall, FromAt, Z->GetActorLocation() + FVector(0.f, 0.f, 30.f), ECC_WorldStatic, Params))
+				{
+					Best = D;
+					Next = Z;
+				}
+			}
+		});
+		if (!Next)
+		{
+			break;
+		}
+		const FVector At = Next->GetActorLocation() + FVector(0.f, 0.f, 30.f);
+		UGameplayStatics::ApplyDamage(Next, Damage, GetController(), this, UDamageType::StaticClass());
+		Kills += Next->bDead ? 1 : 0;
+		Struck.Add(Next);
+		Points.Add(At);
+		From = Next;
+		FromAt = At;
+	}
+	MulticastArcFX(Points);
+	UE_LOG(LogTemp, Log, TEXT("DHTest arc: %d bodies, %d killed"), Points.Num() - 1, Kills);
+	return Kills;
+}
+
+void ADHCharacter::MulticastArcFX_Implementation(const TArray<FVector_NetQuantize>& Points)
+{
+	if (GetNetMode() == NM_DedicatedServer || Points.Num() < 2)
+	{
+		return;
+	}
+	TArray<FVector> Bolt;
+	for (const FVector_NetQuantize& P : Points)
+	{
+		Bolt.Add(P);
+	}
+	// the shooter's own bolt starts at the gun in their hands
+	if (IsLocallyControlled())
+	{
+		Bolt[0] = GetMuzzleLocation(true);
+	}
+	else
+	{
+		MuzzleFlashTimer = 0.04f;
+		SpawnFireFX(false);
+		PlayWeaponSound(false);
+	}
+	FActorSpawnParameters SP;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (ADHArcBolt* Arc = GetWorld()->SpawnActor<ADHArcBolt>(ADHArcBolt::StaticClass(), Bolt[0], FRotator::ZeroRotator, SP))
+	{
+		Arc->Init(Bolt);
+	}
+	// sparks on every body it struck
+	if (UNiagaraSystem* Sparks = DHAssets::Load(UDHAssetSettings::Get()->ShockFX))
+	{
+		for (int32 i = 1; i < Bolt.Num(); ++i)
+		{
+			UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), Sparks, Bolt[i]);
+		}
+	}
 }
 
 void ADHCharacter::MulticastFireFX_Implementation(FVector_NetQuantize Start, FVector_NetQuantize End)
@@ -1705,7 +1831,7 @@ void ADHCharacter::PlayWeaponSound(bool bReload) const
 	}
 	// the spent case lands a moment later (a shotgun's shell when it is pumped out)
 	const EDHWeaponId Id = CurrentWeapon().Id;
-	const bool bShell = Id == EDHWeaponId::Shotgun || Id == EDHWeaponId::Slug || Id == EDHWeaponId::M1982;
+	const bool bShell = Id == EDHWeaponId::Shotgun || Id == EDHWeaponId::Slug || Id == EDHWeaponId::M1982 || Id == EDHWeaponId::CoachGun;
 	if (!bReload && GetNetMode() != NM_DedicatedServer)
 	{
 		const UDHAssetSettings* Art = UDHAssetSettings::Get();

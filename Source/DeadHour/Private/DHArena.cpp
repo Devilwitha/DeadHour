@@ -16,6 +16,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
+#include "Materials/MaterialInterface.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -29,7 +30,8 @@ namespace
 	{
 		EDHWeaponId::Rifle, EDHWeaponId::SMG, EDHWeaponId::Shotgun, EDHWeaponId::Sniper, EDHWeaponId::AK, EDHWeaponId::Val,
 		EDHWeaponId::P90, EDHWeaponId::Mac, EDHWeaponId::AutoShotgun, EDHWeaponId::LMG, EDHWeaponId::GL, EDHWeaponId::M45,
-		EDHWeaponId::DMR, EDHWeaponId::Slug, EDHWeaponId::M4A4, EDHWeaponId::M1982,
+		EDHWeaponId::DMR, EDHWeaponId::Slug, EDHWeaponId::M4A4, EDHWeaponId::M1982, EDHWeaponId::CoachGun, EDHWeaponId::HandCannon,
+		EDHWeaponId::Burst, EDHWeaponId::Shredder, EDHWeaponId::Arc,
 	};
 
 	FLinearColor BoostColor(EDHBoost Boost)
@@ -293,6 +295,17 @@ void ADHArenaStation::ShowGun(EDHWeaponId Id)
 	if (!Shown || !Bounds.IsValid)
 	{
 		return;
+	}
+	// a gun that shares its model with another one wears its own finish here too
+	if (UMeshComponent* Paint = Cast<UMeshComponent>(Shown))
+	{
+		Paint->EmptyOverrideMaterials();
+		const uint8 Skin = DHData::FactorySkin(Id);
+		const TArray<TSoftObjectPtr<UMaterialInterface>>& Skins = UDHAssetSettings::Get()->WeaponSkins;
+		if (UMaterialInterface* SkinMat = Skins.IsValidIndex(Skin - 1) ? DHAssets::Load(Skins[Skin - 1]) : nullptr)
+		{
+			Paint->SetMaterial(0, SkinMat);
+		}
 	}
 	// hang it sideways: the barrel (its longest side) along the board, centered on it
 	const FVector Size = Bounds.GetSize();

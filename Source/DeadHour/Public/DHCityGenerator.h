@@ -58,27 +58,43 @@ public:
 	static ADHCityGenerator* Find(const UWorld* World);
 
 	// ---------------- Last Stand ----------------
-	/** Server, before ServerGenerate: the walled arena of Last Stand takes the middle block's place. */
-	void SetArena(bool bInArena) { bArena = bInArena; }
+	/** Server, before ServerGenerate: the walled arena of Last Stand takes the middle block's place; Map picks
+	 *  its floor plan (DHArenaMap). */
+	void SetArena(bool bInArena, uint8 InMap = 0) { bArena = bInArena; ArenaMap = InMap; }
 	bool IsArena() const { return bArena; }
-	/** A barred gate in an inner wall, between the yards ZoneA and ZoneB; Normal points from A into B. */
+	/** A barred gate in an inner wall, between the yards ZoneA and ZoneB; Normal points from A into B. Price 0: an
+	 *  open doorway (no bars, never shut). */
 	struct FArenaGate { FVector Center = FVector::ZeroVector; FVector Normal = FVector::ForwardVector; int32 ZoneA = 0; int32 ZoneB = 0; int32 Price = 0; };
 	/** A hole in the outer wall where the infected climb in; Inward points into the yard. */
 	struct FArenaBreach { FVector Center = FVector::ZeroVector; FVector Inward = FVector::ForwardVector; int32 Zone = 0; };
 	/** Where a station stands (on the floor, facing into its yard). */
 	struct FArenaSpot { FTransform Xform; EDHStation Kind = EDHStation::WallWeapon; EDHWeaponId Weapon = EDHWeaponId::None; EDHBoost Boost = EDHBoost::Tough; int32 Price = 0; int32 Zone = 0; };
+	/** The arena stands on a square of 16 x 16 cells of one wall piece (Module); every cell belongs to a yard or
+	 *  lies outside. */
+	static constexpr int32 ArenaCells = 16;
+	static constexpr int32 MaxArenaZones = 16;
 	struct FArenaLayout
 	{
-		/** Half the size of the square the outer walls enclose. */
+		/** Half the size of the square of cells. */
 		float Half = 0.f;
+		/** Which floor plan (DHArenaMap). */
+		uint8 Map = 0;
+		int32 NumZones = 0;
+		/** Yard of every cell (Cells[X * ArenaCells + Y], X and Y counted from the -X/-Y corner); -1 outside the walls.
+		 *  Yard 0 is where the survivors start. */
+		int8 Cells[ArenaCells * ArenaCells];
 		TArray<FArenaGate> Gates;
 		TArray<FArenaBreach> Breaches;
 		TArray<FArenaSpot> Spots;
-		/** Yard of a point: 0 south-west (the start), 1 south-east, 2 north-west, 3 north-east; -1 outside the walls. */
+		FArenaLayout() { FMemory::Memset(Cells, 0xFF, sizeof(Cells)); }
+		/** Yard of a point; -1 outside the walls. */
 		int32 ZoneOf(const FVector& P) const
 		{
-			if (FMath::Abs(P.X) > Half || FMath::Abs(P.Y) > Half) return -1;
-			return (P.X >= 0.f ? 2 : 0) + (P.Y >= 0.f ? 1 : 0);
+			if (Half <= 0.f) return -1;
+			const int32 X = FMath::FloorToInt((P.X + Half) / (2.f * Half) * ArenaCells);
+			const int32 Y = FMath::FloorToInt((P.Y + Half) / (2.f * Half) * ArenaCells);
+			if (X < 0 || Y < 0 || X >= ArenaCells || Y >= ArenaCells) return -1;
+			return Cells[X * ArenaCells + Y];
 		}
 	};
 	/** Filled while the arena is built, on every machine. */
@@ -148,6 +164,27 @@ protected:
 	void BuildShops(const FVector& C);
 	/** Last Stand: clears the middle of the city (small pieces only: the roads stay) and builds the arena there. */
 	void BuildArena();
+	/** The first floor plan: four yards in a square (DHArenaMap::Yard). */
+	void BuildArenaYard(float Z, FRandomStream& R);
+	/** The other floor plans, drawn on the cell grid: rooms of yards, walls wherever two yards meet (ArenaWalls). */
+	void BuildArenaFactory(float Z, FRandomStream& R);
+	void BuildArenaOldTown(float Z, FRandomStream& R);
+	void BuildArenaBunker(float Z, FRandomStream& R);
+	/** One rectangle of cells (inclusive) of yard Zone, its floor drawn with Floor. */
+	void ArenaRoom(int32 Zone, int32 X0, int32 Y0, int32 X1, int32 Y1, UInstancedStaticMeshComponent* Floor, float Z);
+	/** Center of a cell on the floor, and of the middle of one of its sides (0 -X, 1 +X, 2 -Y, 3 +Y). */
+	FVector ArenaCell(int32 X, int32 Y, float Z) const;
+	FVector ArenaEdge(int32 X, int32 Y, int32 Side, float Z) const;
+	/** A breach in the outer wall on Side of cell X,Y (the cell is inside). */
+	void ArenaBreachAt(int32 X, int32 Y, int32 Side, float Z, FRandomStream& R);
+	/** A gate on Side of cell X,Y, into the yard on the other side. */
+	void ArenaGateAt(int32 X, int32 Y, int32 Side, int32 Price, float Z);
+	/** A station against the wall on Side of cell X,Y, facing into the cell. */
+	void ArenaSpotAt(int32 X, int32 Y, int32 Side, EDHStation Kind, int32 Price, float Z, EDHWeaponId Weapon = EDHWeaponId::None, EDHBoost Boost = EDHBoost::Tough);
+	/** Key of the cell side between X,Y and its neighbour on Side (the same from both cells). */
+	static int32 ArenaEdgeKey(int32 X, int32 Y, int32 Side);
+	/** Sides left open (breaches, gates) while the arena is built. */
+	TSet<int32> ArenaOpenings;
 	/** Removes every small instance, fire and working lamp whose center lies within Extent of the city's center. */
 	void ClearMiddle(float Extent);
 	/** A street lamp that always works, its arm pointing along Out. */
@@ -158,6 +195,9 @@ protected:
 	/** What a building is for: picks its loot and furniture. */
 	enum class EUse : uint8 { General, Office, Home, Medical, Food, Police, Weapons, Military };
 	enum class EPiece : uint8 { Wall, Window, Door, ShortWall };
+	/** Last Stand: walls along every side where two yards (or a yard and the outside) meet, open where a breach or
+	 *  a gate is; posts where walls turn or end. Call once the rooms, breaches and gates are in. */
+	void ArenaWalls(EStyle Outer, EStyle Inner, float Z);
 	struct FWalkIn
 	{
 		/** Footprint center on the ground. */
@@ -213,6 +253,8 @@ protected:
 	UPROPERTY(ReplicatedUsing = OnRep_Seed) int32 Seed = 0;
 	/** Replicates with the seed (same bunch), so clients build the arena too. */
 	UPROPERTY(Replicated) bool bArena = false;
+	/** Which floor plan (DHArenaMap); replicates with the seed too. */
+	UPROPERTY(Replicated) uint8 ArenaMap = 0;
 	FArenaLayout Arena;
 
 	UPROPERTY(VisibleAnywhere) UInstancedStaticMeshComponent* GroundISM;

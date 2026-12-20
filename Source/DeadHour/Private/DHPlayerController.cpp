@@ -1075,6 +1075,11 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		else if (P == TEXT("slug")) Weapon = EDHWeaponId::Slug;
 		else if (P == TEXT("m4a4")) Weapon = EDHWeaponId::M4A4;
 		else if (P == TEXT("m1982")) Weapon = EDHWeaponId::M1982;
+		else if (P == TEXT("coach")) Weapon = EDHWeaponId::CoachGun;
+		else if (P == TEXT("hc50")) Weapon = EDHWeaponId::HandCannon;
+		else if (P == TEXT("br3")) Weapon = EDHWeaponId::Burst;
+		else if (P == TEXT("shredder")) Weapon = EDHWeaponId::Shredder;
+		else if (P == TEXT("arc")) Weapon = EDHWeaponId::Arc;
 		else if (P.StartsWith(TEXT("day")))
 		{
 			if (ADHGameState* TestGS = GetWorld()->GetGameState<ADHGameState>())
@@ -1504,14 +1509,14 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 					GetWorldTimerManager().ClearTimer(*Handle);
 					return;
 				}
-				const float Half = 2800.f;
+				const ADHCityGenerator* LogCity = ADHCityGenerator::Find(GetWorld());
 				int32 Inside = 0, Outside = 0, Moving = 0;
 				float Nearest = 1e9f, PaceSum = 0.f;
 				for (TActorIterator<ADHZombie> It(GetWorld()); It; ++It)
 				{
 					if (It->bDead) continue;
 					const FVector L = It->GetActorLocation();
-					(FMath::Abs(L.X) < Half && FMath::Abs(L.Y) < Half ? Inside : Outside)++;
+					(LogCity && LogCity->GetArena().ZoneOf(L) >= 0 ? Inside : Outside)++;
 					Moving += It->GetVelocity().Size2D() > 30.f ? 1 : 0;
 					PaceSum += It->GetMoveSpeed();
 					Nearest = FMath::Min(Nearest, FVector::Dist2D(L, WeakChar->GetActorLocation()));
@@ -1562,6 +1567,68 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		else if (P.StartsWith(TEXT("wave")) && P.RightChop(4).IsNumeric() && WaveGM)
 		{
 			WaveGM->DebugWave(FCString::Atoi(*P.RightChop(4)));
+		}
+		else if (P.StartsWith(TEXT("gun")) && P.Len() > 3)
+		{
+			// "gunarc", "gunbr3" ...: that gun in the hands as if bought, its ammo full
+			const FString Name = P.RightChop(3);
+			const TPair<const TCHAR*, EDHWeaponId> Guns[] = { { TEXT("coach"), EDHWeaponId::CoachGun }, { TEXT("hc50"), EDHWeaponId::HandCannon },
+				{ TEXT("br3"), EDHWeaponId::Burst }, { TEXT("shredder"), EDHWeaponId::Shredder }, { TEXT("arc"), EDHWeaponId::Arc },
+				{ TEXT("m870"), EDHWeaponId::Shotgun }, { TEXT("m45"), EDHWeaponId::M45 }, { TEXT("lmg"), EDHWeaponId::LMG } };
+			for (const TPair<const TCHAR*, EDHWeaponId>& G : Guns)
+			{
+				if (Name == G.Key)
+				{
+					Char->ArenaGiveWeapon(G.Value);
+					UE_LOG(LogTemp, Log, TEXT("DHTest gun: %s, %d in the magazine"), DHData::GetWeapon(G.Value).Name, Char->MagAmmo[Char->ActiveSlot]);
+				}
+			}
+		}
+		else if (P == TEXT("shoot") || P == TEXT("shoot3") || (P.StartsWith(TEXT("shootd")) && P.RightChop(6).IsNumeric()))
+		{
+			// a tap on the trigger; "shoot3": three, a second apart; "shootd54": one after 5.4 s (just before the
+			// step's screenshot)
+			const int32 Taps = P == TEXT("shoot3") ? 3 : 1;
+			const float Delay = P.StartsWith(TEXT("shootd")) ? FCString::Atof(*P.RightChop(6)) / 10.f : 0.f;
+			TWeakObjectPtr<ADHCharacter> WeakChar = Char;
+			for (int32 i = 0; i < Taps; ++i)
+			{
+				const float At = Delay + 1.f * i;
+				if (At <= 0.f)
+				{
+					Char->FirePressed();
+					Char->FireReleased();
+					continue;
+				}
+				FTimerHandle Handle;
+				GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [WeakChar]()
+				{
+					if (WeakChar.IsValid())
+					{
+						WeakChar->FirePressed();
+						WeakChar->FireReleased();
+						UE_LOG(LogTemp, Log, TEXT("DHTest shoot: %d left in the magazine"), WeakChar->MagAmmo[WeakChar->ActiveSlot]);
+					}
+				}), At, false);
+			}
+		}
+	}
+	// "aimnear": look at the chest of the nearest infected (after the zoo above has put some down)
+	if (Parts.Contains(TEXT("aimnear")))
+	{
+		const FVector Eye = Char->GetPawnViewLocation();
+		const ADHZombie* Best = nullptr;
+		for (TActorIterator<ADHZombie> It(GetWorld()); It; ++It)
+		{
+			if (!It->bDead && (!Best || FVector::DistSquared(Eye, It->GetActorLocation()) < FVector::DistSquared(Eye, Best->GetActorLocation())))
+			{
+				Best = *It;
+			}
+		}
+		if (Best)
+		{
+			ClientSetRotation((Best->GetActorLocation() + FVector(0.f, 0.f, 25.f) - Eye).Rotation());
+			UE_LOG(LogTemp, Log, TEXT("DHTest aimnear: %s at %.0f cm"), *Best->GetName(), FVector::Dist(Eye, Best->GetActorLocation()));
 		}
 	}
 	// "turn90", "tilt-20", "fwd300", "lift280": nudge the view or the position after the teleports above;
@@ -2664,6 +2731,10 @@ void ADHPlayerController::RunClientTest()
 	{
 		OpenMenu(EDHMenuPage::Kit);
 	}
+	if (Spec.Contains(TEXT("mappage")))
+	{
+		OpenMenu(EDHMenuPage::Maps);
+	}
 	if (Spec.Contains(TEXT("statspage")))
 	{
 		OpenMenu(EDHMenuPage::Stats);
@@ -3053,16 +3124,22 @@ void ADHPlayerController::MenuSetDifficulty(int32 Level)
 	}
 }
 
-void ADHPlayerController::MenuWaves()
+void ADHPlayerController::MenuWaves(uint8 Map)
 {
 	CloseMenu();
-	ClientTravel(TEXT("/Engine/Maps/Entry?nomenu?waves"), TRAVEL_Absolute);
+	ClientTravel(FString::Printf(TEXT("/Engine/Maps/Entry?nomenu?waves?arena=%d"), Map), TRAVEL_Absolute);
 }
 
-void ADHPlayerController::MenuWavesHost()
+void ADHPlayerController::MenuWavesHost(uint8 Map)
 {
 	CloseMenu();
-	ConsoleCommand(TEXT("open /Engine/Maps/Entry?listen?nomenu?waves"));
+	ConsoleCommand(FString::Printf(TEXT("open /Engine/Maps/Entry?listen?nomenu?waves?arena=%d"), Map));
+}
+
+uint8 ADHPlayerController::CurrentArenaMap() const
+{
+	const ADHCityGenerator* City = ADHCityGenerator::Find(GetWorld());
+	return City && City->IsArena() ? City->GetArena().Map : DHArenaMap::Yard;
 }
 
 bool ADHPlayerController::IsWaitingForHost() const
@@ -3078,12 +3155,12 @@ bool ADHPlayerController::MenuWavesAgain()
 	}
 	if (GetNetMode() == NM_ListenServer)
 	{
-		// a fresh yard for everyone: the joined players reconnect on their own
+		// a fresh arena of the same plan for everyone: the joined players reconnect on their own
 		CloseMenu();
-		GetWorld()->ServerTravel(TEXT("/Engine/Maps/Entry?listen?nomenu?waves"), true);
+		GetWorld()->ServerTravel(FString::Printf(TEXT("/Engine/Maps/Entry?listen?nomenu?waves?arena=%d"), CurrentArenaMap()), true);
 		return true;
 	}
-	MenuWaves();
+	MenuWaves(CurrentArenaMap());
 	return true;
 }
 

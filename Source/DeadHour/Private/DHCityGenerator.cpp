@@ -201,6 +201,7 @@ void ADHCityGenerator::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ADHCityGenerator, Seed);
 	DOREPLIFETIME(ADHCityGenerator, bArena);
+	DOREPLIFETIME(ADHCityGenerator, ArenaMap);
 }
 
 float ADHCityGenerator::GetHalfExtent() const
@@ -2978,17 +2979,44 @@ void ADHCityGenerator::AddArenaLamp(const FVector& Base, const FVector& Out)
 
 void ADHCityGenerator::BuildArena()
 {
-	// four yards of 8 x 8 wall pieces (28 m) in a square, on the middle block and most of its ring street;
-	// the 7 m of street left outside the walls is where the infected gather
-	const float H = 8.f * Module;
+	// a square of 16 x 16 wall pieces (56 m) on the middle block and most of its ring street; the 7 m of street
+	// left outside it is where the infected gather
 	const float Z = 24.f;   // top of the arena floor
 	ClearMiddle(BlockSize * 0.5f + StreetWidth - 100.f);
 	Arena = FArenaLayout();
-	Arena.Half = H;
+	Arena.Half = 0.5f * ArenaCells * Module;
+	Arena.Map = ArenaMap < DHArenaMap::Count ? ArenaMap : DHArenaMap::Yard;
+	ArenaOpenings.Reset();
 	PlayerSpawnSpots.Reset();
 	FRandomStream R(Seed * 13 + 5);   // its own stream: the city around stays the seed's city
+	switch (Arena.Map)
+	{
+	case DHArenaMap::Factory: BuildArenaFactory(Z, R); break;
+	case DHArenaMap::OldTown: BuildArenaOldTown(Z, R); break;
+	case DHArenaMap::Bunker:  BuildArenaBunker(Z, R); break;
+	default:                  BuildArenaYard(Z, R); break;
+	}
+	Arena.NumZones = 0;
+	for (const int8 Cell : Arena.Cells)
+	{
+		Arena.NumZones = FMath::Max(Arena.NumZones, Cell + 1);
+	}
+	UE_LOG(LogTemp, Log, TEXT("Arena: %s, %d yards, %d breaches, %d gates, %d stations"), *DHArenaMap::Name(Arena.Map), Arena.NumZones, Arena.Breaches.Num(), Arena.Gates.Num(), Arena.Spots.Num());
+}
 
+void ADHCityGenerator::BuildArenaYard(float Z, FRandomStream& R)
+{
+	// four yards of 8 x 8 wall pieces (28 m) in a square
+	const float H = Arena.Half;
 	auto Coord = [&](int32 i) { return -H + Module * 0.5f + i * Module; };
+	for (int32 X = 0; X < ArenaCells; ++X)
+	{
+		for (int32 Y = 0; Y < ArenaCells; ++Y)
+		{
+			// 0 south-west (the start), 1 south-east, 2 north-west, 3 north-east
+			Arena.Cells[X * ArenaCells + Y] = (X >= ArenaCells / 2 ? 2 : 0) + (Y >= ArenaCells / 2 ? 1 : 0);
+		}
+	}
 
 	// floors: asphalt in the start yard and the far one, concrete in the other two
 	AddBox(RoadISM,     FVector(-H * 0.5f, -H * 0.5f, Z * 0.5f), FVector(H, H, Z));
@@ -3138,5 +3166,497 @@ void ADHCityGenerator::BuildArena()
 	{
 		PlayerSpawnSpots.Add(FVector(-1400.f + Off.X, -1400.f + Off.Y, Z + 100.f));
 	}
-	UE_LOG(LogTemp, Log, TEXT("Arena: %d breaches, %d gates, %d stations"), Arena.Breaches.Num(), Arena.Gates.Num(), Arena.Spots.Num());
+}
+
+// ---- the floor plans drawn on the cell grid ----
+
+namespace
+{
+	/** One cell over on a side: 0 -X, 1 +X, 2 -Y, 3 +Y. */
+	const FIntPoint GArenaStep[4] = { FIntPoint(-1, 0), FIntPoint(1, 0), FIntPoint(0, -1), FIntPoint(0, 1) };
+
+	int32 ArenaCellZone(const ADHCityGenerator::FArenaLayout& L, int32 X, int32 Y)
+	{
+		const int32 N = ADHCityGenerator::ArenaCells;
+		return X < 0 || Y < 0 || X >= N || Y >= N ? -1 : L.Cells[X * N + Y];
+	}
+}
+
+FVector ADHCityGenerator::ArenaCell(int32 X, int32 Y, float Z) const
+{
+	return FVector(-Arena.Half + Module * (X + 0.5f), -Arena.Half + Module * (Y + 0.5f), Z);
+}
+
+FVector ADHCityGenerator::ArenaEdge(int32 X, int32 Y, int32 Side, float Z) const
+{
+	return ArenaCell(X, Y, Z) + FVector(GArenaStep[Side].X, GArenaStep[Side].Y, 0.f) * (Module * 0.5f);
+}
+
+int32 ADHCityGenerator::ArenaEdgeKey(int32 X, int32 Y, int32 Side)
+{
+	// the side between a cell and its +X or +Y neighbour belongs to the lower cell
+	if (Side == 0)
+	{
+		--X;
+		Side = 1;
+	}
+	else if (Side == 2)
+	{
+		--Y;
+		Side = 3;
+	}
+	return ((X + 1) * (ArenaCells + 2) + (Y + 1)) * 2 + (Side == 3 ? 1 : 0);
+}
+
+void ADHCityGenerator::ArenaRoom(int32 Zone, int32 X0, int32 Y0, int32 X1, int32 Y1, UInstancedStaticMeshComponent* Floor, float Z)
+{
+	for (int32 X = X0; X <= X1; ++X)
+	{
+		for (int32 Y = Y0; Y <= Y1; ++Y)
+		{
+			Arena.Cells[X * ArenaCells + Y] = (int8)Zone;
+		}
+	}
+	if (Floor)
+	{
+		const FVector A = ArenaCell(X0, Y0, 0.f);
+		const FVector B = ArenaCell(X1, Y1, 0.f);
+		AddBox(Floor, FVector((A.X + B.X) * 0.5f, (A.Y + B.Y) * 0.5f, Z * 0.5f), FVector((X1 - X0 + 1) * Module, (Y1 - Y0 + 1) * Module, Z));
+	}
+}
+
+void ADHCityGenerator::ArenaBreachAt(int32 X, int32 Y, int32 Side, float Z, FRandomStream& R)
+{
+	const FIntPoint S = GArenaStep[Side];
+	ensureMsgf(ArenaCellZone(Arena, X, Y) >= 0 && ArenaCellZone(Arena, X + S.X, Y + S.Y) < 0, TEXT("Arena: breach %d,%d/%d is not in an outer wall"), X, Y, Side);
+	FArenaBreach B;
+	B.Center = ArenaEdge(X, Y, Side, Z);
+	B.Inward = FVector(-S.X, -S.Y, 0.f);
+	B.Zone = ArenaCellZone(Arena, X, Y);
+	Arena.Breaches.Add(B);
+	ArenaOpenings.Add(ArenaEdgeKey(X, Y, Side));
+	// a little rubble outside, clear of the hole
+	const FVector Along(-B.Inward.Y, B.Inward.X, 0.f);
+	for (const float Sign : { -1.f, 1.f })
+	{
+		AddBox(DebrisISM, B.Center - B.Inward * 90.f + Along * Sign * (Module * 0.5f + 70.f) + FVector(0.f, 0.f, 25.f),
+			FVector(110.f, 90.f, 50.f), B.Inward.Rotation().Yaw + R.FRandRange(-20.f, 20.f));
+	}
+}
+
+void ADHCityGenerator::ArenaGateAt(int32 X, int32 Y, int32 Side, int32 Price, float Z)
+{
+	const FIntPoint S = GArenaStep[Side];
+	FArenaGate G;
+	G.Center = ArenaEdge(X, Y, Side, Z);
+	G.Normal = FVector(S.X, S.Y, 0.f);
+	G.ZoneA = ArenaCellZone(Arena, X, Y);
+	G.ZoneB = ArenaCellZone(Arena, X + S.X, Y + S.Y);
+	G.Price = Price;
+	ensureMsgf(G.ZoneA >= 0 && G.ZoneB >= 0 && G.ZoneA != G.ZoneB, TEXT("Arena: gate %d,%d/%d does not join two yards"), X, Y, Side);
+	Arena.Gates.Add(G);
+	ArenaOpenings.Add(ArenaEdgeKey(X, Y, Side));
+}
+
+void ADHCityGenerator::ArenaSpotAt(int32 X, int32 Y, int32 Side, EDHStation Kind, int32 Price, float Z, EDHWeaponId Weapon, EDHBoost Boost)
+{
+	const FIntPoint S = GArenaStep[Side];
+	const FVector Facing(-S.X, -S.Y, 0.f);
+	// a gun hangs on the wall, the machines stand in front of it
+	const float Off = Kind == EDHStation::WallWeapon ? 18.f : Kind == EDHStation::Boost ? 60.f : 70.f;
+	const FVector At = ArenaEdge(X, Y, Side, 0.f) + Facing * Off;
+	FArenaSpot Spot;
+	Spot.Xform = FTransform(Facing.Rotation(), At + FVector(0.f, 0.f, Z));
+	Spot.Kind = Kind;
+	Spot.Price = Price;
+	Spot.Weapon = Weapon;
+	Spot.Boost = Boost;
+	Spot.Zone = Arena.ZoneOf(At + Facing * 100.f);
+	Arena.Spots.Add(Spot);
+}
+
+void ADHCityGenerator::ArenaWalls(EStyle Outer, EStyle Inner, float Z)
+{
+	const float H = Arena.Half;
+	constexpr int32 NV = ArenaCells + 1;
+	// walls meeting at each corner of the grid: running along Y (AlongY) and along X (AlongX)
+	TArray<uint8> AlongY, AlongX;
+	AlongY.Init(0, NV * NV);
+	AlongX.Init(0, NV * NV);
+	for (int32 X = 0; X < ArenaCells; ++X)
+	{
+		for (int32 Y = 0; Y < ArenaCells; ++Y)
+		{
+			const int32 Zone = ArenaCellZone(Arena, X, Y);
+			if (Zone < 0)
+			{
+				continue;
+			}
+			for (int32 Side = 0; Side < 4; ++Side)
+			{
+				const int32 Other = ArenaCellZone(Arena, X + GArenaStep[Side].X, Y + GArenaStep[Side].Y);
+				if (Other == Zone || (Other >= 0 && Other < Zone))
+				{
+					continue;   // the same yard, or drawn from the other one
+				}
+				const bool bAlongX = Side >= 2;
+				const float Yaw = bAlongX ? 90.f : 0.f;
+				const EStyle Style = Other < 0 ? Outer : Inner;
+				const FVector P = ArenaEdge(X, Y, Side, Z);
+				// two storeys high; an opening keeps the top piece as its lintel
+				if (!ArenaOpenings.Contains(ArenaEdgeKey(X, Y, Side)))
+				{
+					AddPiece(Style, EPiece::Wall, P, Yaw);
+				}
+				AddPiece(Style, EPiece::Wall, P + FVector(0.f, 0.f, Storey), Yaw);
+				AddMapShape(FVector(P.X, P.Y, 0.f), bAlongX ? FVector2D(Module, 60.f) : FVector2D(60.f, Module), 0.f, MapMilitary);
+				if (bAlongX)
+				{
+					const int32 VY = Y + (Side == 3 ? 1 : 0);
+					++AlongX[X * NV + VY];
+					++AlongX[(X + 1) * NV + VY];
+				}
+				else
+				{
+					const int32 VX = X + (Side == 1 ? 1 : 0);
+					++AlongY[VX * NV + Y];
+					++AlongY[VX * NV + Y + 1];
+				}
+			}
+		}
+	}
+	// a post wherever walls turn or meet, none along a straight run
+	for (int32 VX = 0; VX < NV; ++VX)
+	{
+		for (int32 VY = 0; VY < NV; ++VY)
+		{
+			const int32 A = AlongY[VX * NV + VY];
+			const int32 B = AlongX[VX * NV + VY];
+			if (A + B == 0 || (A == 2 && B == 0) || (A == 0 && B == 2))
+			{
+				continue;
+			}
+			AddBox(ConcreteISM, FVector(-H + VX * Module, -H + VY * Module, Z + Storey), FVector(70.f, 70.f, 2.f * Storey + 20.f));
+		}
+	}
+}
+
+void ADHCityGenerator::BuildArenaFactory(float Z, FRandomStream& R)
+{
+	// a works yard: the loading dock (the start), the store behind it, the long machine hall in the middle, the
+	// offices and the boiler house beyond it (one doorway between those two)
+	ArenaRoom(0, 0, 0, 5, 6, RoadISM, Z);         // loading dock
+	ArenaRoom(1, 0, 7, 5, 15, SidewalkISM, Z);    // store
+	ArenaRoom(2, 6, 0, 11, 15, SidewalkISM, Z);   // machine hall
+	ArenaRoom(3, 12, 0, 15, 5, SidewalkISM, Z);   // offices
+	ArenaRoom(4, 12, 6, 15, 15, RoadISM, Z);      // boiler house
+
+	ArenaBreachAt(0, 2, 0, Z, R);
+	ArenaBreachAt(3, 0, 2, Z, R);
+	ArenaBreachAt(0, 11, 0, Z, R);
+	ArenaBreachAt(3, 15, 3, Z, R);
+	ArenaBreachAt(8, 0, 2, Z, R);
+	ArenaBreachAt(9, 15, 3, Z, R);
+	ArenaBreachAt(15, 2, 1, Z, R);
+	ArenaBreachAt(13, 0, 2, Z, R);
+	ArenaBreachAt(15, 10, 1, Z, R);
+	ArenaBreachAt(13, 15, 3, Z, R);
+
+	ArenaGateAt(2, 6, 3, 750, Z);     // dock -> store
+	ArenaGateAt(5, 3, 1, 1000, Z);    // dock -> hall
+	ArenaGateAt(5, 12, 1, 1000, Z);   // store -> hall
+	ArenaGateAt(11, 2, 1, 1250, Z);   // hall -> offices
+	ArenaGateAt(11, 11, 1, 1250, Z);  // hall -> boiler house
+	ArenaGateAt(14, 5, 3, 0, Z);      // offices <-> boiler house: always open
+	ArenaWalls(EStyle::Stone, EStyle::Metal, Z);
+
+	ArenaSpotAt(1, 0, 2, EDHStation::WallWeapon, 500, Z, EDHWeaponId::Pistol);
+	ArenaSpotAt(0, 4, 0, EDHStation::WallWeapon, 500, Z, EDHWeaponId::M45);
+	ArenaSpotAt(5, 5, 1, EDHStation::WallWeapon, 1000, Z, EDHWeaponId::CoachGun);
+	ArenaSpotAt(1, 15, 3, EDHStation::WallWeapon, 1000, Z, EDHWeaponId::Mac);
+	ArenaSpotAt(0, 14, 0, EDHStation::WallWeapon, 1200, Z, EDHWeaponId::Shotgun);
+	ArenaSpotAt(5, 8, 1, EDHStation::Crate, 950, Z);
+	ArenaSpotAt(4, 7, 2, EDHStation::Boost, 2000, Z, EDHWeaponId::None, EDHBoost::Sprinter);
+	ArenaSpotAt(6, 1, 0, EDHStation::WallWeapon, 1250, Z, EDHWeaponId::HandCannon);
+	ArenaSpotAt(6, 7, 0, EDHStation::WallWeapon, 1500, Z, EDHWeaponId::SMG);
+	ArenaSpotAt(11, 7, 1, EDHStation::WallWeapon, 1800, Z, EDHWeaponId::AK);
+	ArenaSpotAt(11, 14, 1, EDHStation::WallWeapon, 1600, Z, EDHWeaponId::Burst);
+	ArenaSpotAt(6, 14, 0, EDHStation::Boost, 2500, Z, EDHWeaponId::None, EDHBoost::Tough);
+	ArenaSpotAt(12, 4, 0, EDHStation::WallWeapon, 2200, Z, EDHWeaponId::M4A4);
+	ArenaSpotAt(15, 4, 1, EDHStation::Boost, 1500, Z, EDHWeaponId::None, EDHBoost::SecondChance);
+	ArenaSpotAt(15, 7, 1, EDHStation::WallWeapon, 2000, Z, EDHWeaponId::DMR);
+	ArenaSpotAt(15, 13, 1, EDHStation::WallWeapon, 2400, Z, EDHWeaponId::AutoShotgun);
+	ArenaSpotAt(12, 8, 0, EDHStation::Forge, 5000, Z);
+	ArenaSpotAt(14, 15, 3, EDHStation::Boost, 3000, Z, EDHWeaponId::None, EDHBoost::QuickHands);
+
+	// lamps in the corners, shining into the rooms
+	auto Lamp = [&](int32 X, int32 Y, float DX, float DY)
+	{
+		AddArenaLamp(ArenaCell(X, Y, Z) - FVector(DX, DY, 0.f) * (Module * 0.5f - 120.f), FVector(DX, DY, 0.f).GetSafeNormal());
+	};
+	Lamp(0, 0, 1.f, 1.f);
+	Lamp(0, 15, 1.f, -1.f);
+	Lamp(6, 0, 1.f, 1.f);
+	Lamp(11, 0, -1.f, 1.f);
+	Lamp(6, 15, 1.f, -1.f);
+	Lamp(11, 15, -1.f, -1.f);
+	Lamp(15, 0, -1.f, 1.f);
+	Lamp(15, 15, -1.f, -1.f);
+
+	// the dock: a lorry and pallets at the ramp, a fire in a barrel
+	AddCar(ArenaCell(1, 4, Z + 70.f) + FVector(60.f, 0.f, 0.f), 0.f, 0.f, false, &R);
+	AddProp(EDHProp::Container, ArenaCell(5, 1, Z) + FVector(-40.f, 0.f, 0.f), 0.f);
+	AddProp(EDHProp::PalletPile, ArenaCell(0, 6, Z) + FVector(-40.f, 40.f, 0.f), 15.f);
+	AddProp(EDHProp::JerseyBarrier, ArenaCell(4, 5, Z), 0.f);
+	AddProp(EDHProp::DestroyedBarrel, ArenaCell(3, 3, Z) + FVector(150.f, 150.f, 0.f), 0.f);
+	AddFire(ArenaCell(3, 3, Z + 85.f) + FVector(150.f, 150.f, 0.f), 60.f, 2500.f);
+
+	// the store: rows of shelves and crates
+	for (const int32 X : { 2, 4 })
+	{
+		for (int32 Y = 9; Y <= 13; Y += 2)
+		{
+			AddProp(EDHProp::Shelf, ArenaCell(X, Y, Z) + FVector(80.f, 0.f, 0.f), 0.f);
+		}
+	}
+	AddProp(EDHProp::BigBox, ArenaCell(5, 15, Z) + FVector(0.f, 60.f, 0.f), 0.f);
+	AddProp(EDHProp::Box, ArenaCell(5, 14, Z) + FVector(60.f, 0.f, 0.f), 10.f);
+	AddProp(EDHProp::PalletPile, ArenaCell(0, 8, Z) + FVector(-30.f, 0.f, 0.f), -10.f);
+
+	// the hall: three machines down the middle, the roof's girders overhead
+	for (const int32 Y : { 4, 8, 12 })
+	{
+		const FVector C = (ArenaCell(8, Y, Z) + ArenaCell(9, Y, Z)) * 0.5f;
+		AddBox(MetalISM, C + FVector(0.f, 0.f, 90.f), FVector(420.f, 260.f, 180.f));
+		AddBox(MilitaryISM, C + FVector(-80.f, 0.f, 230.f), FVector(160.f, 160.f, 100.f));
+		AddProp(EDHProp::ElectricBox, C + FVector(260.f, 0.f, 0.f), 90.f);
+	}
+	for (int32 Y = 1; Y < ArenaCells; Y += 2)
+	{
+		const FVector C = (ArenaCell(6, Y, Z) + ArenaCell(11, Y, Z)) * 0.5f;
+		AddBox(MetalISM, C + FVector(0.f, 0.f, 2.f * Storey - 40.f), FVector(6.f * Module, 24.f, 40.f));
+	}
+	AddProp(EDHProp::CableRoll, ArenaCell(10, 6, Z) + FVector(60.f, 0.f, 0.f), 0.f);
+	AddProp(EDHProp::PalletPile, ArenaCell(7, 10, Z) + FVector(-60.f, 0.f, 0.f), 30.f);
+
+	// the offices: desks and cabinets
+	AddProp(EDHProp::Desk, ArenaCell(14, 3, Z), 90.f);
+	AddProp(EDHProp::Chair, ArenaCell(14, 2, Z) + FVector(0.f, 60.f, 0.f), 0.f);
+	AddProp(EDHProp::Cabinet, ArenaCell(14, 0, Z) + FVector(0.f, -110.f, 0.f), 90.f);
+	AddProp(EDHProp::Couch, ArenaCell(12, 1, Z) + FVector(-110.f, 0.f, 0.f), 0.f);
+
+	// the boiler house: tanks, drums and a fire
+	AddProp(EDHProp::WaterTank, ArenaCell(14, 9, Z), 0.f);
+	AddProp(EDHProp::WaterTank, ArenaCell(14, 12, Z) + FVector(0.f, 60.f, 0.f), 0.f);
+	AddProp(EDHProp::Barrel, ArenaCell(12, 14, Z) + FVector(-80.f, 80.f, 0.f), 0.f);
+	AddProp(EDHProp::Barrel, ArenaCell(12, 14, Z) + FVector(10.f, 100.f, 0.f), 0.f);
+	AddProp(EDHProp::PlasticBarrel, ArenaCell(12, 15, Z) + FVector(-90.f, 60.f, 0.f), 0.f);
+	AddProp(EDHProp::DestroyedBarrel, ArenaCell(13, 7, Z), 0.f);
+	AddFire(ArenaCell(13, 7, Z + 85.f), 60.f, 2500.f);
+
+	for (const FVector2D& Off : { FVector2D(-250.f, -250.f), FVector2D(250.f, -250.f), FVector2D(-250.f, 250.f), FVector2D(250.f, 250.f) })
+	{
+		PlayerSpawnSpots.Add(ArenaCell(2, 3, Z + 100.f) + FVector(Off.X, Off.Y, 0.f));
+	}
+}
+
+void ADHCityGenerator::BuildArenaOldTown(float Z, FRandomStream& R)
+{
+	// a market square with four lanes off it; the south lane is the start, and the infected climb in at the
+	// square's corners as well as at the lanes
+	ArenaRoom(0, 6, 0, 9, 3, RoadISM, Z);         // south lane
+	ArenaRoom(1, 4, 4, 11, 11, SidewalkISM, Z);   // market square
+	ArenaRoom(2, 0, 6, 3, 9, RoadISM, Z);         // west lane
+	ArenaRoom(3, 12, 6, 15, 9, RoadISM, Z);       // east lane
+	ArenaRoom(4, 6, 12, 9, 15, SidewalkISM, Z);   // churchyard
+
+	ArenaBreachAt(6, 1, 0, Z, R);
+	ArenaBreachAt(9, 2, 1, Z, R);
+	ArenaBreachAt(4, 4, 0, Z, R);
+	ArenaBreachAt(11, 4, 2, Z, R);
+	ArenaBreachAt(11, 11, 1, Z, R);
+	ArenaBreachAt(4, 11, 3, Z, R);
+	ArenaBreachAt(0, 7, 0, Z, R);
+	ArenaBreachAt(2, 9, 3, Z, R);
+	ArenaBreachAt(15, 8, 1, Z, R);
+	ArenaBreachAt(13, 6, 2, Z, R);
+	ArenaBreachAt(7, 15, 3, Z, R);
+	ArenaBreachAt(9, 13, 1, Z, R);
+
+	ArenaGateAt(7, 3, 3, 750, Z);     // lane -> square
+	ArenaGateAt(4, 7, 0, 1000, Z);    // square -> west lane
+	ArenaGateAt(11, 8, 1, 1000, Z);   // square -> east lane
+	ArenaGateAt(8, 11, 3, 1250, Z);   // square -> churchyard
+	ArenaWalls(EStyle::Stone, EStyle::Wood, Z);
+
+	ArenaSpotAt(7, 0, 2, EDHStation::WallWeapon, 500, Z, EDHWeaponId::Pistol);
+	ArenaSpotAt(9, 0, 1, EDHStation::WallWeapon, 500, Z, EDHWeaponId::M45);
+	ArenaSpotAt(6, 3, 0, EDHStation::WallWeapon, 1000, Z, EDHWeaponId::CoachGun);
+	ArenaSpotAt(4, 9, 0, EDHStation::Crate, 950, Z);
+	ArenaSpotAt(9, 4, 2, EDHStation::WallWeapon, 1000, Z, EDHWeaponId::Mac);
+	ArenaSpotAt(11, 6, 1, EDHStation::WallWeapon, 1200, Z, EDHWeaponId::Shotgun);
+	ArenaSpotAt(6, 11, 3, EDHStation::WallWeapon, 1500, Z, EDHWeaponId::SMG);
+	ArenaSpotAt(0, 9, 0, EDHStation::Boost, 3000, Z, EDHWeaponId::None, EDHBoost::QuickHands);
+	ArenaSpotAt(1, 6, 2, EDHStation::WallWeapon, 1800, Z, EDHWeaponId::AK);
+	ArenaSpotAt(3, 9, 1, EDHStation::WallWeapon, 1250, Z, EDHWeaponId::HandCannon);
+	ArenaSpotAt(15, 6, 1, EDHStation::Boost, 2500, Z, EDHWeaponId::None, EDHBoost::Tough);
+	ArenaSpotAt(14, 9, 3, EDHStation::WallWeapon, 1600, Z, EDHWeaponId::Burst);
+	ArenaSpotAt(12, 6, 0, EDHStation::WallWeapon, 2200, Z, EDHWeaponId::M4A4);
+	ArenaSpotAt(6, 14, 0, EDHStation::Forge, 5000, Z);
+	ArenaSpotAt(9, 15, 1, EDHStation::Boost, 1500, Z, EDHWeaponId::None, EDHBoost::SecondChance);
+	ArenaSpotAt(6, 12, 0, EDHStation::WallWeapon, 2400, Z, EDHWeaponId::AutoShotgun);
+
+	// the fountain in the middle of the square, the speed injector on its south side
+	const FVector Mid(0.f, 0.f, Z);
+	AddBox(ConcreteISM, Mid + FVector(0.f, 0.f, 40.f), FVector(560.f, 560.f, 80.f));
+	AddBox(ConcreteISM, Mid + FVector(0.f, 0.f, 180.f), FVector(110.f, 110.f, 280.f));
+	AddBox(MetalISM, Mid + FVector(0.f, 0.f, 360.f), FVector(70.f, 70.f, 80.f));
+	{
+		FArenaSpot Spot;
+		const FVector Facing(0.f, -1.f, 0.f);
+		const FVector At = Mid + FVector(0.f, -280.f - 60.f, 0.f);
+		Spot.Xform = FTransform(Facing.Rotation(), At);
+		Spot.Kind = EDHStation::Boost;
+		Spot.Price = 2000;
+		Spot.Boost = EDHBoost::Sprinter;
+		Spot.Zone = Arena.ZoneOf(At);
+		Arena.Spots.Add(Spot);
+	}
+	for (const FVector2D& D : { FVector2D(1.f, 1.f), FVector2D(-1.f, 1.f), FVector2D(1.f, -1.f), FVector2D(-1.f, -1.f) })
+	{
+		AddArenaLamp(Mid + FVector(D.X, D.Y, 0.f) * 380.f, FVector(D.X, D.Y, 0.f).GetSafeNormal());
+	}
+
+	// market stalls and trees round the square
+	AddProp(EDHProp::Parasol, ArenaCell(5, 6, Z), 0.f);
+	AddProp(EDHProp::Box, ArenaCell(5, 6, Z) + FVector(90.f, 0.f, 0.f), 15.f);
+	AddProp(EDHProp::Parasol, ArenaCell(10, 10, Z), 30.f);
+	AddProp(EDHProp::Box, ArenaCell(10, 10, Z) + FVector(-90.f, -60.f, 0.f), -10.f);
+	AddProp(EDHProp::Parasol, ArenaCell(10, 6, Z) + FVector(-60.f, 0.f, 0.f), 45.f);
+	AddTree(ArenaCell(5, 10, Z), 1.1f);
+	AddTree(ArenaCell(10, 7, Z) + FVector(60.f, 0.f, 0.f), 0.9f);
+
+	// the lanes: wrecks, bins and a fire in the start lane
+	AddProp(EDHProp::TrashCan, ArenaCell(9, 3, Z) + FVector(120.f, 100.f, 0.f), 0.f);
+	AddProp(EDHProp::DestroyedBarrel, ArenaCell(6, 2, Z) + FVector(-100.f, 0.f, 0.f), 0.f);
+	AddFire(ArenaCell(6, 2, Z + 85.f) + FVector(-100.f, 0.f, 0.f), 60.f, 2500.f);
+	AddCar(ArenaCell(2, 8, Z + 70.f) + FVector(0.f, 60.f, 0.f), 10.f, 0.f, true, &R);
+	AddProp(EDHProp::Couch, ArenaCell(2, 6, Z) + FVector(0.f, -100.f, 0.f), 90.f);
+	AddCar(ArenaCell(14, 7, Z + 70.f), -5.f, 0.f, false, &R);
+	AddProp(EDHProp::PalletPile, ArenaCell(12, 9, Z) + FVector(-40.f, 60.f, 0.f), 20.f);
+	AddArenaLamp(ArenaCell(6, 0, Z) - FVector(55.f, 55.f, 0.f), FVector(1.f, 1.f, 0.f).GetSafeNormal());
+	AddArenaLamp(ArenaCell(3, 6, Z) + FVector(55.f, -55.f, 0.f), FVector(-1.f, 1.f, 0.f).GetSafeNormal());
+	AddArenaLamp(ArenaCell(15, 9, Z) + FVector(55.f, 55.f, 0.f), FVector(-1.f, -1.f, 0.f).GetSafeNormal());
+
+	// the churchyard: rows of stones and an old tree
+	for (const float DX : { -90.f, 90.f })
+	{
+		AddBox(ConcreteISM, ArenaCell(8, 15, Z) + FVector(DX, 0.f, 45.f), FVector(70.f, 22.f, 90.f));
+	}
+	AddTree(ArenaCell(9, 14, Z) + FVector(60.f, 0.f, 0.f), 1.3f);
+	AddArenaLamp(ArenaCell(6, 15, Z) + FVector(-55.f, 55.f, 0.f), FVector(1.f, -1.f, 0.f).GetSafeNormal());
+
+	for (const FVector2D& Off : { FVector2D(-200.f, -150.f), FVector2D(200.f, -150.f), FVector2D(-200.f, 150.f), FVector2D(200.f, 150.f) })
+	{
+		PlayerSpawnSpots.Add((ArenaCell(7, 2, Z + 100.f) + ArenaCell(8, 2, Z + 100.f)) * 0.5f + FVector(Off.X, Off.Y, 0.f));
+	}
+}
+
+void ADHCityGenerator::BuildArenaBunker(float Z, FRandomStream& R)
+{
+	// a ring of trenches round a closed inner court; the infected only get into the court through its gates
+	ArenaRoom(0, 1, 1, 14, 3, RoadISM, Z);        // south trench (the start)
+	ArenaRoom(1, 1, 4, 3, 14, RoadISM, Z);        // west trench
+	ArenaRoom(2, 12, 4, 14, 14, RoadISM, Z);      // east trench
+	ArenaRoom(3, 4, 12, 11, 14, RoadISM, Z);      // north trench
+	ArenaRoom(4, 4, 4, 11, 11, SidewalkISM, Z);   // inner court
+
+	ArenaBreachAt(5, 1, 2, Z, R);
+	ArenaBreachAt(10, 1, 2, Z, R);
+	ArenaBreachAt(1, 7, 0, Z, R);
+	ArenaBreachAt(1, 11, 0, Z, R);
+	ArenaBreachAt(14, 7, 1, Z, R);
+	ArenaBreachAt(14, 11, 1, Z, R);
+	ArenaBreachAt(6, 14, 3, Z, R);
+	ArenaBreachAt(9, 14, 3, Z, R);
+
+	ArenaGateAt(2, 3, 3, 750, Z);     // south -> west
+	ArenaGateAt(13, 3, 3, 750, Z);    // south -> east
+	ArenaGateAt(3, 13, 1, 1000, Z);   // west -> north
+	ArenaGateAt(11, 13, 1, 1000, Z);  // north -> east
+	ArenaGateAt(7, 3, 3, 2000, Z);    // south -> court
+	ArenaGateAt(8, 12, 2, 1250, Z);   // north -> court
+	ArenaWalls(EStyle::Stone, EStyle::Metal, Z);
+
+	ArenaSpotAt(7, 1, 2, EDHStation::WallWeapon, 500, Z, EDHWeaponId::Pistol);
+	ArenaSpotAt(8, 1, 2, EDHStation::WallWeapon, 500, Z, EDHWeaponId::M45);
+	ArenaSpotAt(5, 3, 3, EDHStation::WallWeapon, 1000, Z, EDHWeaponId::CoachGun);
+	ArenaSpotAt(10, 3, 3, EDHStation::WallWeapon, 1000, Z, EDHWeaponId::Mac);
+	ArenaSpotAt(1, 2, 0, EDHStation::Crate, 950, Z);
+	ArenaSpotAt(14, 2, 1, EDHStation::Boost, 2000, Z, EDHWeaponId::None, EDHBoost::Sprinter);
+	ArenaSpotAt(1, 5, 0, EDHStation::WallWeapon, 1200, Z, EDHWeaponId::Shotgun);
+	ArenaSpotAt(3, 6, 1, EDHStation::WallWeapon, 1250, Z, EDHWeaponId::HandCannon);
+	ArenaSpotAt(3, 9, 1, EDHStation::WallWeapon, 1500, Z, EDHWeaponId::SMG);
+	ArenaSpotAt(1, 13, 0, EDHStation::Boost, 3000, Z, EDHWeaponId::None, EDHBoost::QuickHands);
+	ArenaSpotAt(14, 5, 1, EDHStation::WallWeapon, 1800, Z, EDHWeaponId::AK);
+	ArenaSpotAt(12, 6, 0, EDHStation::WallWeapon, 2200, Z, EDHWeaponId::M4A4);
+	ArenaSpotAt(12, 9, 0, EDHStation::WallWeapon, 1600, Z, EDHWeaponId::Burst);
+	ArenaSpotAt(14, 13, 1, EDHStation::Boost, 2500, Z, EDHWeaponId::None, EDHBoost::Tough);
+	ArenaSpotAt(4, 14, 3, EDHStation::WallWeapon, 2400, Z, EDHWeaponId::AutoShotgun);
+	ArenaSpotAt(11, 14, 3, EDHStation::WallWeapon, 2000, Z, EDHWeaponId::DMR);
+	ArenaSpotAt(5, 12, 2, EDHStation::Boost, 1500, Z, EDHWeaponId::None, EDHBoost::SecondChance);
+	ArenaSpotAt(11, 7, 1, EDHStation::Forge, 5000, Z);
+	ArenaSpotAt(4, 8, 0, EDHStation::WallWeapon, 3000, Z, EDHWeaponId::LMG);
+
+	auto Lamp = [&](int32 X, int32 Y, float DX, float DY)
+	{
+		AddArenaLamp(ArenaCell(X, Y, Z) - FVector(DX, DY, 0.f) * (Module * 0.5f - 120.f), FVector(DX, DY, 0.f).GetSafeNormal());
+	};
+	Lamp(1, 1, 1.f, 1.f);
+	Lamp(14, 1, -1.f, 1.f);
+	Lamp(1, 14, 1.f, -1.f);
+	Lamp(14, 14, -1.f, -1.f);
+	Lamp(4, 4, 1.f, 1.f);
+	Lamp(11, 11, -1.f, -1.f);
+	Lamp(4, 11, 1.f, -1.f);
+
+	// the court: the command post in the middle, sandbags, a searchlight
+	const FVector Mid(0.f, 0.f, Z);
+	AddBox(ConcreteISM, Mid + FVector(0.f, 0.f, 150.f), FVector(520.f, 520.f, 300.f));
+	AddBox(MilitaryISM, Mid + FVector(0.f, 0.f, 320.f), FVector(560.f, 560.f, 40.f));
+	AddProp(EDHProp::Antenna, Mid + FVector(150.f, 150.f, 340.f), 0.f);
+	AddProp(EDHProp::FlagStand, Mid + FVector(-160.f, -160.f, 340.f), 0.f);
+	AddProp(EDHProp::Flag, Mid + FVector(-160.f, -160.f, 400.f), 30.f);
+	for (int32 s = 0; s < 4; ++s)
+	{
+		const float Yaw = s * 90.f + 45.f;
+		AddBox(MilitaryISM, Mid + FRotator(0.f, Yaw, 0.f).Vector() * 620.f + FVector(0.f, 0.f, 55.f), FVector(110.f, 300.f, 110.f), Yaw);
+	}
+	AddProp(EDHProp::Searchlight, ArenaCell(10, 5, Z), 225.f);
+	AddProp(EDHProp::AmmoCrate, ArenaCell(5, 10, Z), 20.f);
+	AddProp(EDHProp::AmmoCrate, ArenaCell(5, 10, Z) + FVector(0.f, 90.f, 0.f), -10.f);
+
+	// the trenches: sandbag walls to duck behind, crates and drums
+	auto Sandbags = [&](int32 X, int32 Y, float Yaw, float Len)
+	{
+		AddBox(MilitaryISM, ArenaCell(X, Y, Z) + FVector(0.f, 0.f, 55.f), FVector(110.f, Len, 110.f), Yaw);
+	};
+	Sandbags(3, 2, 0.f, 250.f);
+	Sandbags(12, 2, 0.f, 250.f);
+	Sandbags(2, 10, 90.f, 250.f);
+	Sandbags(13, 10, 90.f, 250.f);
+	Sandbags(7, 13, 0.f, 250.f);
+	AddProp(EDHProp::BigBox, ArenaCell(11, 1, Z) + FVector(80.f, -60.f, 0.f), 0.f);
+	AddProp(EDHProp::Barrel, ArenaCell(4, 1, Z) + FVector(-60.f, -100.f, 0.f), 0.f);
+	AddProp(EDHProp::Barrel, ArenaCell(4, 1, Z) + FVector(20.f, -110.f, 0.f), 0.f);
+	AddProp(EDHProp::JerseyBarrier, ArenaCell(2, 12, Z), 90.f);
+	AddProp(EDHProp::JerseyBarrier, ArenaCell(13, 12, Z), 90.f);
+	AddProp(EDHProp::Missile, ArenaCell(10, 13, Z) + FVector(0.f, 80.f, 0.f), 0.f);
+	AddProp(EDHProp::DestroyedBarrel, ArenaCell(6, 2, Z) + FVector(0.f, 60.f, 0.f), 0.f);
+	AddFire(ArenaCell(6, 2, Z + 85.f) + FVector(0.f, 60.f, 0.f), 60.f, 2500.f);
+
+	for (const FVector2D& Off : { FVector2D(-250.f, -120.f), FVector2D(250.f, -120.f), FVector2D(-250.f, 150.f), FVector2D(250.f, 150.f) })
+	{
+		PlayerSpawnSpots.Add((ArenaCell(7, 2, Z + 100.f) + ArenaCell(8, 2, Z + 100.f)) * 0.5f + FVector(Off.X, Off.Y, 0.f));
+	}
 }

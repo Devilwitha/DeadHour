@@ -722,7 +722,15 @@ void ADHHordeDirector::BeginArena(ADHCityGenerator* InCity, const TArray<ADHAren
 	{
 		ArenaBreaches.Add(B);
 	}
-	GateOpen.Init(false, InCity ? InCity->GetArena().Gates.Num() : 0);
+	// a doorway without a price is open from the start
+	GateOpen.Reset();
+	if (InCity)
+	{
+		for (const ADHCityGenerator::FArenaGate& G : InCity->GetArena().Gates)
+		{
+			GateOpen.Add(G.Price <= 0);
+		}
+	}
 	// nothing roams the city in Last Stand
 	for (const TWeakObjectPtr<ADHZombie>& W : Zombies)
 	{
@@ -742,7 +750,7 @@ void ADHHordeDirector::OpenGate(int32 Index)
 bool ADHHordeDirector::IsZoneOpen(int32 Zone) const
 {
 	const ADHCityGenerator* City = ArenaCity.Get();
-	if (!City || Zone < 0 || Zone > 3)
+	if (!City || Zone < 0 || Zone >= City->GetArena().NumZones)
 	{
 		return false;
 	}
@@ -814,10 +822,21 @@ FVector ADHHordeDirector::ArenaWaypoint(const FVector& From, const FVector& To, 
 		return L.Breaches.IsValidIndex(InOutBreach) ? Through(L.Breaches[InOutBreach].Center, L.Breaches[InOutBreach].Inward) : To;
 	}
 	InOutBreach = -1;
-	// inside: the first gate on the shortest way through open gates (four yards: a breadth-first search is tiny)
-	int32 Came[4] = { -1, -1, -1, -1 };  // gate used to reach each yard
-	bool bSeen[4] = { false, false, false, false };
-	int32 Queue[4] = { 0, 0, 0, 0 };
+	// inside: the first gate on the shortest way through open gates (a handful of yards: a breadth-first search is tiny)
+	constexpr int32 MaxZ = ADHCityGenerator::MaxArenaZones;
+	if (ZFrom >= MaxZ || ZTo >= MaxZ)
+	{
+		return To;
+	}
+	int32 Came[MaxZ];   // gate used to reach each yard
+	bool bSeen[MaxZ];
+	int32 Queue[MaxZ];
+	for (int32 i = 0; i < MaxZ; ++i)
+	{
+		Came[i] = -1;
+		bSeen[i] = false;
+		Queue[i] = 0;
+	}
 	int32 Head = 0, Tail = 0;
 	Queue[Tail++] = ZFrom;
 	bSeen[ZFrom] = true;
@@ -829,7 +848,7 @@ FVector ADHHordeDirector::ArenaWaypoint(const FVector& From, const FVector& To, 
 			if (!GateOpen.IsValidIndex(i) || !GateOpen[i]) continue;
 			const ADHCityGenerator::FArenaGate& G = L.Gates[i];
 			const int32 Next = G.ZoneA == Z ? G.ZoneB : G.ZoneB == Z ? G.ZoneA : -1;
-			if (Next >= 0 && Next < 4 && !bSeen[Next] && Tail < 4)
+			if (Next >= 0 && Next < MaxZ && !bSeen[Next] && Tail < MaxZ)
 			{
 				bSeen[Next] = true;
 				Came[Next] = i;
@@ -843,7 +862,7 @@ FVector ADHHordeDirector::ArenaWaypoint(const FVector& From, const FVector& To, 
 	}
 	// walk back from the goal to the gate that leaves our yard
 	int32 Z = ZTo;
-	for (int32 Steps = 0; Steps < 4 && Came[Z] >= 0; ++Steps)
+	for (int32 Steps = 0; Steps < MaxZ && Came[Z] >= 0; ++Steps)
 	{
 		const ADHCityGenerator::FArenaGate& G = L.Gates[Came[Z]];
 		const int32 Prev = G.ZoneA == Z ? G.ZoneB : G.ZoneA;

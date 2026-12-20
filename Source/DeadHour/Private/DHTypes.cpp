@@ -29,6 +29,11 @@ namespace DHData
 		{ EDHWeaponId::Slug,    TEXT("Shot-12 Slug"), EDHItem::AmmoShotgun, 105.f, 1.8f, 190.f, false, 8, 2.8f, 1, 2.6f, 0.30f, 3.00f, 0.70f, 12000.f, 68.f, 0.22f, 6000.f, FLinearColor(0.12f, 0.11f, 0.10f), 3 },
 		{ EDHWeaponId::M4A4,    TEXT("M4A4"),    EDHItem::AmmoRifle,  31.f, 2.1f, 800.f, true, 30, 2.0f,  1, 2.8f, 0.15f, 0.48f, 0.26f, 27000.f, 60.f, 0.21f, 5000.f, FLinearColor(0.11f, 0.10f, 0.08f) },
 		{ EDHWeaponId::M1982,   TEXT("M1982"),   EDHItem::AmmoShotgun,17.f, 1.5f, 70.f, false,  7, 3.2f,  8, 4.2f, 2.6f, 2.6f, 0.60f, 4200.f,  74.f, 0.22f, 6000.f, FLinearColor(0.20f, 0.14f, 0.08f) },
+		{ EDHWeaponId::CoachGun, TEXT("Coach Gun"), EDHItem::AmmoShotgun, 19.f, 1.4f, 220.f, false, 2, 2.0f, 10, 5.5f, 4.0f, 3.2f, 0.80f, 3000.f, 76.f, 0.20f, 6500.f, FLinearColor(0.30f, 0.17f, 0.07f) },
+		{ EDHWeaponId::HandCannon, TEXT("HC-50 Magnum"), EDHItem::AmmoPistol, 120.f, 2.5f, 160.f, false, 6, 2.2f, 1, 1.6f, 0.15f, 3.8f, 0.80f, 9000.f, 70.f, 0.16f, 4500.f, FLinearColor(0.25f, 0.22f, 0.18f), 2 },
+		{ EDHWeaponId::Burst,   TEXT("BR-3 Burst"), EDHItem::AmmoRifle, 38.f, 2.2f, 900.f, false, 30, 2.2f, 1, 2.4f, 0.12f, 0.35f, 0.20f, 28000.f, 60.f, 0.22f, 5000.f, FLinearColor(0.20f, 0.20f, 0.22f), 1, 3 },
+		{ EDHWeaponId::Shredder, TEXT("Shredder"), EDHItem::AmmoRifle, 24.f, 1.6f, 1400.f, true, 150, 5.5f, 1, 4.0f, 1.00f, 0.22f, 0.35f, 20000.f, 66.f, 0.45f, 7000.f, FLinearColor(0.12f, 0.12f, 0.12f) },
+		{ EDHWeaponId::Arc,     TEXT("Arc Caster"), EDHItem::AmmoCell, 600.f, 1.0f, 100.f, false, 8, 3.0f, 1, 0.8f, 0.10f, 1.80f, 0.40f, 6000.f, 70.f, 0.20f, 4000.f, FLinearColor(0.30f, 0.60f, 1.00f) },
 	};
 	static_assert(UE_ARRAY_COUNT(GWeapons) == (int32)EDHWeaponId::MAX, "Weapon table out of sync");
 
@@ -279,6 +284,9 @@ namespace DHData
 		{ TEXT("MP7"),                 650, EDHItem::None,          0, EDHWeaponId::SMG,         false, 1 },
 		{ TEXT("M870 Shotgun"),        750, EDHItem::None,          0, EDHWeaponId::Shotgun,     false, 1 },
 		{ TEXT("M1982 Shotgun"),       950, EDHItem::None,          0, EDHWeaponId::M1982,       false, 2 },
+		{ TEXT("Coach Gun"),           800, EDHItem::None,          0, EDHWeaponId::CoachGun,    false, 1 },
+		{ TEXT("HC-50 Magnum"),       1100, EDHItem::None,          0, EDHWeaponId::HandCannon,  false, 2 },
+		{ TEXT("BR-3 Burst"),         1500, EDHItem::None,          0, EDHWeaponId::Burst,       false, 3 },
 		{ TEXT("SMG-90"),             1000, EDHItem::None,          0, EDHWeaponId::P90,         false, 2 },
 		{ TEXT("M4 Carbine"),         1100, EDHItem::None,          0, EDHWeaponId::Rifle,       false, 2 },
 		{ TEXT("Shot-12 Slug"),       1250, EDHItem::None,          0, EDHWeaponId::Slug,        false, 3 },
@@ -419,10 +427,13 @@ namespace DHData
 		}
 		switch ((EDHMod)Value)
 		{
-		case EDHMod::PrismScope:  return Weapon != EDHWeaponId::Pistol && Weapon != EDHWeaponId::Mac && Weapon != EDHWeaponId::M45;
+		case EDHMod::PrismScope:  return Weapon != EDHWeaponId::Pistol && Weapon != EDHWeaponId::Mac && Weapon != EDHWeaponId::M45
+			&& Weapon != EDHWeaponId::HandCannon && Weapon != EDHWeaponId::CoachGun;
 		case EDHMod::SniperScope: return Weapon == EDHWeaponId::Rifle || Weapon == EDHWeaponId::Sniper || Weapon == EDHWeaponId::AK || Weapon == EDHWeaponId::Val
 			|| Weapon == EDHWeaponId::GL || Weapon == EDHWeaponId::DMR || Weapon == EDHWeaponId::M4A4;
-		case EDHMod::Suppressor:  return Weapon != EDHWeaponId::LMG;
+		case EDHMod::Suppressor:  return Weapon != EDHWeaponId::LMG && Weapon != EDHWeaponId::Shredder && Weapon != EDHWeaponId::Arc && Weapon != EDHWeaponId::CoachGun;
+		// two barrels stay two barrels, and the Arc Caster's cells are what they are
+		case EDHMod::ExtendedMag: return Weapon != EDHWeaponId::CoachGun && Weapon != EDHWeaponId::Arc;
 		default:                  return true;
 		}
 	}
@@ -572,6 +583,12 @@ namespace DHData
 		case EDHItem::Pickaxe:       return TEXT("Pickaxe");
 		case EDHItem::WeaponM4A4:    return TEXT("M4A4");
 		case EDHItem::WeaponM1982:   return TEXT("M1982 Shotgun");
+		case EDHItem::WeaponCoachGun:   return TEXT("Coach Gun");
+		case EDHItem::WeaponHandCannon: return TEXT("HC-50 Magnum");
+		case EDHItem::WeaponBurst:      return TEXT("BR-3 Burst");
+		case EDHItem::WeaponShredder:   return TEXT("Shredder");
+		case EDHItem::WeaponArc:        return TEXT("Arc Caster");
+		case EDHItem::AmmoCell:         return TEXT("Arc Cells");
 		default:                     return TEXT("?");
 		}
 	}
@@ -585,6 +602,7 @@ namespace DHData
 		switch (Item)
 		{
 		case EDHItem::AmmoRifle: case EDHItem::AmmoSMG: case EDHItem::AmmoShotgun: case EDHItem::AmmoPistol: case EDHItem::AmmoSniper: case EDHItem::Ammo40mm:
+		case EDHItem::AmmoCell:
 			return 1;
 		case EDHItem::Bandage: case EDHItem::Medkit: case EDHItem::Antibiotics:
 			return 2;
@@ -605,7 +623,9 @@ namespace DHData
 		{
 			const FDHWeaponDef& W = GetWeapon(Weapon);
 			const FString Dmg = W.Pellets > 1 ? FString::Printf(TEXT("%dx%d"), W.Pellets, FMath::RoundToInt(W.Damage)) : FString::Printf(TEXT("%d"), FMath::RoundToInt(W.Damage));
-			return FString::Printf(TEXT("%s damage, %d rounds, %s - uses %s"), *Dmg, W.MagSize, W.bAutomatic ? TEXT("full auto") : TEXT("semi auto"), *ItemName(W.AmmoItem));
+			const FString Mode = W.Id == EDHWeaponId::Arc ? TEXT("leaps to 6 more infected") : W.Burst > 1 ? FString::Printf(TEXT("%d-round bursts"), W.Burst)
+				: W.bAutomatic ? TEXT("full auto") : TEXT("semi auto");
+			return FString::Printf(TEXT("%s damage, %d rounds, %s - uses %s"), *Dmg, W.MagSize, *Mode, *ItemName(W.AmmoItem));
 		}
 		if (IsMelee(Item))
 		{
@@ -682,7 +702,26 @@ namespace DHData
 		case EDHItem::WeaponSlug:    return EDHWeaponId::Slug;
 		case EDHItem::WeaponM4A4:    return EDHWeaponId::M4A4;
 		case EDHItem::WeaponM1982:   return EDHWeaponId::M1982;
+		case EDHItem::WeaponCoachGun:   return EDHWeaponId::CoachGun;
+		case EDHItem::WeaponHandCannon: return EDHWeaponId::HandCannon;
+		case EDHItem::WeaponBurst:      return EDHWeaponId::Burst;
+		case EDHItem::WeaponShredder:   return EDHWeaponId::Shredder;
+		case EDHItem::WeaponArc:        return EDHWeaponId::Arc;
 		default:                     return EDHWeaponId::None;
+		}
+	}
+
+	uint8 FactorySkin(EDHWeaponId Id)
+	{
+		// the guns that share a model with another one wear a finish of their own (1 gold, 2 rust red, 3 blackout)
+		switch (Id)
+		{
+		case EDHWeaponId::CoachGun:   return 2;
+		case EDHWeaponId::HandCannon: return 1;
+		case EDHWeaponId::Burst:      return 3;
+		case EDHWeaponId::Shredder:   return 2;
+		case EDHWeaponId::Arc:        return 1;
+		default:                      return 0;
 		}
 	}
 
@@ -707,6 +746,11 @@ namespace DHData
 		case EDHWeaponId::Slug:    return EDHItem::WeaponSlug;
 		case EDHWeaponId::M4A4:    return EDHItem::WeaponM4A4;
 		case EDHWeaponId::M1982:   return EDHItem::WeaponM1982;
+		case EDHWeaponId::CoachGun:   return EDHItem::WeaponCoachGun;
+		case EDHWeaponId::HandCannon: return EDHItem::WeaponHandCannon;
+		case EDHWeaponId::Burst:      return EDHItem::WeaponBurst;
+		case EDHWeaponId::Shredder:   return EDHItem::WeaponShredder;
+		case EDHWeaponId::Arc:        return EDHItem::WeaponArc;
 		default:                   return EDHItem::None;
 		}
 	}
@@ -877,5 +921,30 @@ void FDHWeaponMods::Set(EDHModSlot Slot, uint8 Value)
 	case EDHModSlot::Skin:        Skin = Value; break;
 	case EDHModSlot::Tier:        Tier = Value; break;
 	default: break;
+	}
+}
+
+namespace DHArenaMap
+{
+	FString Name(uint8 Map)
+	{
+		switch (Map)
+		{
+		case Factory: return TEXT("DIE FABRIK");
+		case OldTown: return TEXT("DIE ALTSTADT");
+		case Bunker:  return TEXT("DER BUNKER");
+		default:      return TEXT("DER HOF");
+		}
+	}
+
+	FString Info(uint8 Map)
+	{
+		switch (Map)
+		{
+		case Factory: return TEXT("Laderampe, Lager, eine lange Werkhalle, Buero und Kesselhaus");
+		case OldTown: return TEXT("Ein Marktplatz mit vier Gassen, sie kommen von allen Seiten");
+		case Bunker:  return TEXT("Ein Ring aus Graeben um einen sicheren Innenhof");
+		default:      return TEXT("Vier Hoefe im Quadrat, die Tore kosten Punkte");
+		}
 	}
 }

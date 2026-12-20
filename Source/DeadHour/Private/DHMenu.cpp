@@ -170,6 +170,8 @@ void FDHUserSettings::Load()
 	GConfig->GetBool(Section, TEXT("Tips"), bTips, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("Difficulty"), Difficulty, GGameUserSettingsIni);
 	Difficulty = FMath::Clamp(Difficulty, 0, 3);
+	GConfig->GetInt(Section, TEXT("LastArena"), LastArena, GGameUserSettingsIni);
+	LastArena = FMath::Clamp(LastArena, 0, DHArenaMap::Count - 1);
 	GConfig->GetInt(Section, TEXT("StarterKit"), StarterKit, GGameUserSettingsIni);
 	StarterKit = FMath::Clamp(StarterKit, 0, DHKit::Count - 1);
 	GConfig->GetInt(Section, TEXT("TipsSeen"), TipsSeen, GGameUserSettingsIni);
@@ -230,6 +232,7 @@ void FDHUserSettings::Save() const
 	GConfig->SetBool(Section, TEXT("DamageNumbers"), bDamageNumbers, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("Tips"), bTips, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Difficulty"), Difficulty, GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("LastArena"), LastArena, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("StarterKit"), StarterKit, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("TipsSeen"), TipsSeen, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("GfxView"), GfxView, GGameUserSettingsIni);
@@ -365,15 +368,15 @@ void SDHMenu::Construct(const FArguments& InArgs)
 		AddFocus(EDHMenuPage::Main, LastFocusable);
 		MainButtons->AddSlot().AutoHeight().Padding(0, 6)[SoloButton];
 	}
-	// Last Stand: waves of infected in the walled yard (it leaves a saved run alone), alone or as a LAN host
-	// (friends come in with BEITRETEN)
+	// Last Stand: waves of infected in a walled arena (it leaves a saved run alone), alone or as a LAN host
+	// (friends come in with BEITRETEN); the map page comes first
 	MainButtons->AddSlot().AutoHeight().Padding(0, 6)
 	[
 		SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, 0, 6, 0)[MakeButton(LOCTEXT("Waves", "WELLEN SOLO"),
-			FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuWaves(); return FReply::Handled(); }))]
+			FOnClicked::CreateLambda([this]() { Click(); bMapsHost = false; ShowPage(EDHMenuPage::Maps); return FReply::Handled(); }))]
 		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(6, 0, 0, 0)[MakeButton(LOCTEXT("WavesHost", "WELLEN HOSTEN"),
-			FOnClicked::CreateLambda([this]() { Click(); if (Owner.IsValid()) Owner->MenuWavesHost(); return FReply::Handled(); }))]
+			FOnClicked::CreateLambda([this]() { Click(); bMapsHost = true; ShowPage(EDHMenuPage::Maps); return FReply::Handled(); }))]
 	];
 	// difficulty of a new run (tap to change): the city behind the menu takes it right away
 	MainButtons->AddSlot().AutoHeight().Padding(0, 6, 0, 0)[MakeButton(
@@ -615,6 +618,23 @@ void SDHMenu::Construct(const FArguments& InArgs)
 			]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 16, 0, 0)[SettingsBack];
+
+	// Last Stand's arenas: the one played last gets the focus first
+	TSharedRef<SVerticalBox> MapBox = SNew(SVerticalBox);
+	for (uint8 Map = 0; Map < DHArenaMap::Count; ++Map)
+	{
+		TSharedRef<SWidget> MapButton = MakeButton(FText::FromString(DHArenaMap::Name(Map)),
+			FOnClicked::CreateLambda([this, Map]() { Click(); StartWaves(Map); return FReply::Handled(); }), Map == S.LastArena);
+		AddPreferredFocus(EDHMenuPage::Maps, LastFocusable, [Map]() { return FDHUserSettings::Get().LastArena == Map; });
+		MapBox->AddSlot().AutoHeight().Padding(0, Map == 0 ? 0 : 6, 0, 0)[MapButton];
+		MapBox->AddSlot().AutoHeight().Padding(16, 3, 0, 0)
+		[
+			SNew(STextBlock).Text(FText::FromString(DHArenaMap::Info(Map))).Font(Font(12, false)).ColorAndOpacity(FLinearColor(0.75f, 0.75f, 0.75f))
+		];
+	}
+	TSharedRef<SWidget> MapsBack = MakeButton(LOCTEXT("MapsBack", "ZURUECK"), FOnClicked::CreateLambda([this]() { Click(); return Back(); }));
+	AddFocus(EDHMenuPage::Maps, LastFocusable);
+	MapBox->AddSlot().AutoHeight().Padding(0, 16, 0, 0)[MapsBack];
 
 	TSharedRef<SWidget> ConnectButton = MakeButton(LOCTEXT("Connect", "VERBINDEN"), FOnClicked::CreateLambda([this]()
 	{
@@ -952,6 +972,7 @@ void SDHMenu::Construct(const FArguments& InArgs)
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[MakePanel(LOCTEXT("OverT", "DU BIST TOT"), LOCTEXT("OverSub", "Die Stadt hat dich erwischt."), OverBox, 520.f)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("StatsT", "STATISTIK"), LOCTEXT("StatsSub", "Alle Spiele auf diesem Geraet, solo und online."), StatsBox, 560.f)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("KitT", "AUSRUESTUNG"), LOCTEXT("KitSub", "Womit beginnst du den Lauf? Weitere schaltest du ueber die Statistik frei."), KitBox, 600.f)]
+			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("MapsT", "KARTE WAEHLEN"), LOCTEXT("MapsSub", "Wellen-Modus: Wo haeltst du stand? Beim Hosten spielen alle auf dieser Karte."), MapBox, 560.f)]
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(24.f)
 		[
@@ -1264,7 +1285,7 @@ FReply SDHMenu::Back()
 	{
 		ShowPage(SettingsReturn);
 	}
-	else if (CurrentPage == EDHMenuPage::Join)
+	else if (CurrentPage == EDHMenuPage::Join || CurrentPage == EDHMenuPage::Maps)
 	{
 		ShowPage(EDHMenuPage::Main);
 	}
@@ -1414,6 +1435,25 @@ void SDHMenu::PlayAgain()
 		return;
 	}
 	StartNew(EKitThen::Restart);
+}
+
+void SDHMenu::StartWaves(uint8 Map)
+{
+	FDHUserSettings& S = FDHUserSettings::Get();
+	S.LastArena = Map;
+	S.Save();
+	if (!Owner.IsValid())
+	{
+		return;
+	}
+	if (bMapsHost)
+	{
+		Owner->MenuWavesHost(Map);
+	}
+	else
+	{
+		Owner->MenuWaves(Map);
+	}
 }
 
 void SDHMenu::StartNew(EKitThen Then)

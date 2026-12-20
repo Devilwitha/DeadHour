@@ -79,6 +79,8 @@ struct DEADHOUR_API FDHUserSettings
 	FString LastAddress = TEXT("127.0.0.1");
 	/** EDHDifficulty of the next new run (and of a hosted server). */
 	int32 Difficulty = 1;
+	/** Last Stand: the arena picked last (DHArenaMap). */
+	int32 LastArena = 0;
 	/** DHKit picked for the next new run (used only while it is unlocked). */
 	int32 StarterKit = 0;
 	/** Best solo run. */
@@ -110,7 +112,7 @@ struct DEADHOUR_API FDHUserSettings
 };
 
 /** Order = order of the pages in the widget switcher. */
-enum class EDHMenuPage : uint8 { Main, Pause, Settings, Join, Perks, Shop, GameOver, Stats, Kit, Count };
+enum class EDHMenuPage : uint8 { Main, Pause, Settings, Join, Perks, Shop, GameOver, Stats, Kit, Maps, Count };
 
 /** Code-only menu (no UMG assets): main, pause, settings, join-by-IP, perk pick, trader and game over. */
 class DEADHOUR_API SDHMenu : public SCompoundWidget
@@ -127,7 +129,7 @@ public:
 	/** Main menu, or a page opened from it (join, settings): the game has not started yet. */
 	bool IsOverMainMenu() const
 	{
-		return CurrentPage == EDHMenuPage::Main || CurrentPage == EDHMenuPage::Join
+		return CurrentPage == EDHMenuPage::Main || CurrentPage == EDHMenuPage::Join || CurrentPage == EDHMenuPage::Maps
 			|| (CurrentPage == EDHMenuPage::Settings && SettingsReturn == EDHMenuPage::Main)
 			|| (CurrentPage == EDHMenuPage::Stats && StatsReturn == EDHMenuPage::Main)
 			|| (CurrentPage == EDHMenuPage::Kit && KitReturn == EDHMenuPage::Main);
@@ -211,5 +213,8 @@ private:
 	bool bConfirmDaily = false;
 	/** Game over: the same kind of run again (the daily run after a daily run). */
 	void PlayAgain();
+	/** Last Stand's map page: hosting for friends (else alone). */
+	bool bMapsHost = false;
+	void StartWaves(uint8 Map);
 	FText RunInfo;
 };

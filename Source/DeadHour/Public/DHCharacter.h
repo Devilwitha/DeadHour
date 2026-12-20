@@ -369,6 +369,11 @@ protected:
 	// ---------------- RPCs ----------------
 	UFUNCTION(Server, Reliable) void ServerFire(FVector_NetQuantize Start, FVector_NetQuantizeNormal Dir, float Spread, int32 Seed);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastFireFX(FVector_NetQuantize Start, FVector_NetQuantize End);
+	/** The Arc Caster's bolt for everyone: from the muzzle through each body it leapt to. */
+	UFUNCTION(NetMulticast, Unreliable) void MulticastArcFX(const TArray<FVector_NetQuantize>& Points);
+	/** Server: the Arc Caster's bolt leaps on from First (hit for Damage) to the nearest infected it can see, a
+	 *  little weaker each time; returns the kills. */
+	int32 ArcLeap(AActor* First, const FVector& FirstPoint, float Damage, const FVector& Dir);
 	UFUNCTION(Server, Reliable) void ServerReload();
 	UFUNCTION(Server, Reliable) void ServerSelectSlot(uint8 Slot);
 	UFUNCTION(Server, Reliable) void ServerSetSprint(bool bNew);
@@ -408,6 +413,8 @@ private:
 	void TickAutoFire(float Now);
 	bool bAimToggled = false;
 	float LastFireTime = -100.f;
+	/** Rounds left of the burst under way (BR-3). */
+	int32 BurstLeft = 0;
 	float ServerLastFireTime = -100.f;
 	float LastMeleeTime = -100.f;
 	float ServerLastMeleeTime = -100.f;

@@ -114,15 +114,17 @@ public:
 	void MenuContinue();
 	/** Today's daily run (replaces a saved run). */
 	void MenuDaily();
-	/** Last Stand: the wave mode in the walled yard (leaves a saved run alone). */
-	void MenuWaves();
+	/** Last Stand: the wave mode in the walled arena (leaves a saved run alone); Map: its floor plan (DHArenaMap). */
+	void MenuWaves(uint8 Map);
 	/** Last Stand as a LAN host: friends join with BEITRETEN and the host's address (it shows on the HUD). */
-	void MenuWavesHost();
+	void MenuWavesHost(uint8 Map);
 	/** Game over in Last Stand: once more. Solo starts over; a host takes everyone along to a fresh yard; a client
 	 *  waits for the host (false: nothing happens here). */
 	bool MenuWavesAgain();
 	/** Last Stand, game over, joined a host: the host decides whether it goes on. */
 	bool IsWaitingForHost() const;
+	/** Floor plan of the arena in this world (DHArenaMap; the first one when there is none). */
+	uint8 CurrentArenaMap() const;
 	/** Main menu: difficulty of a new run, applied to the fresh city behind the menu. */
 	void MenuSetDifficulty(int32 Level);
 	/** DHKit this player starts a run with: the menu's pick (if unlocked) for a local player, the join URL's for a

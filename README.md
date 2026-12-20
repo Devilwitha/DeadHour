@@ -53,9 +53,18 @@ Test-Läufe spielen auf Normal, `-DHDiff=0` bis `3` wählt eine Stufe.
 
 ## Letzte Stellung (Wellen-Modus)
 
-*WELLEN SOLO* im Hauptmenü startet einen eigenen Modus, die Letzte Stellung: Statt des Tageszyklus kommen die Infizierten in Wellen, und du verteidigst einen ummauerten Hof. Ein gespeicherter Lauf bleibt dabei unberührt. In Tests startet `-DHWaves` den Modus, die Karten-URL dazu ist `/Engine/Maps/Entry?nomenu?waves`.
+*WELLEN SOLO* im Hauptmenü startet einen eigenen Modus, die Letzte Stellung: Statt des Tageszyklus kommen die Infizierten in Wellen, und du verteidigst einen ummauerten Bereich. Ein gespeicherter Lauf bleibt dabei unberührt. In Tests startet `-DHWaves` den Modus, die Karten-URL dazu ist `/Engine/Maps/Entry?nomenu?waves`.
 
-**Der Hof:** Der mittlere Block der Stadt (Militär) wird zur Arena. Steinmauern, zwei Stockwerke hoch, umschließen ein Quadrat von 56 m. Innere Wände teilen es in vier Höfe, die Stadt dahinter bleibt als Kulisse. Du startest im Südwest-Hof. Jeder Hof hat zwei Breschen in der Außenmauer, durch die die Infizierten klettern.
+**Karten:** *WELLEN SOLO* und *WELLEN HOSTEN* öffnen zuerst die Seite *KARTE WAEHLEN*. Die zuletzt gespielte Karte ist hervorgehoben (gespeichert als `LastArena`). Jede Karte wird im mittleren Block der Stadt gebaut, die Stadt dahinter bleibt als Kulisse. Die Fläche ist ein Raster aus 16 × 16 Feldern zu 3,5 m (56 m im Quadrat). Mauern, zwei Stockwerke hoch, entstehen überall dort, wo zwei Bereiche oder ein Bereich und draußen aneinanderstoßen. Über Breschen und Toren bleibt oben ein Sturz stehen.
+
+| Karte | Aufbau | Start |
+|---|---|---|
+| *DER HOF* | Steinmauern um vier gleich große Höfe, je zwei Breschen in der Außenmauer. Tore 750 und 1000 | Südwest-Hof |
+| *DIE FABRIK* | Laderampe, Lager, eine lange Maschinenhalle mit Maschinen und Dachträgern, Büros und Kesselhaus. Außen Stein, innen Blech. 10 Breschen, Tore 750 bis 1250. Büros und Kesselhaus verbindet ein offener Durchgang. Schmiede im Kesselhaus | Laderampe |
+| *DIE ALTSTADT* | Gassen um einen großen Marktplatz mit Brunnen, Sonnenschirmen und Bäumen, im Norden ein Kirchhof mit Grabsteinen. Außen Stein, innen Holz. 12 Breschen, Tore 750 bis 1250. *Sprinter* steht frei am Brunnen | Südgasse |
+| *DER BUNKER* | Ein Ring aus vier Gräben um einen Innenhof mit Kommandoposten, Sandsäcken und Suchscheinwerfer. Außen Stein, innen Blech. 8 Breschen, nur die Gräben haben welche. Tore 750 bis 2000, in den Innenhof kommst du nur durch Tore. Dort hängt das M249 LMG (3000) | Südgraben |
+
+In Tests wählt `-DHArena=N` die Karte, die URL-Option dazu ist `?arena=N` (0 Hof, 1 Fabrik, 2 Altstadt, 3 Bunker). Beim Hosten spielen alle auf der Karte des Hosts, und *Nochmal* bleibt auf derselben Karte.
 
 **Breschen:** Fünf Bretter sperren jede Bresche. Die Infizierten reißen sie ab (zwei Schläge eines Shamblers je Brett) und kommen dann durch. Vor einer Bresche nagelst du mit *[F]* (am Handy USE) ein Brett wieder an, für 10 Punkte je Brett. Durch die Lücke kommst nur du nicht hinaus, Schüsse gehen durch die Bretter.
 
@@ -64,15 +73,15 @@ Test-Läufe spielen auf Normal, `-DHDiff=0` bis `3` wählt eine Stufe.
 **Kaufen mit *[F]*:**
 | Station | Preis | Was sie tut |
 |---|---|---|
-| Waffe an der Wand | 500 bis 2400 | Pistolen im Start-Hof, stärkere Waffen weiter hinten. Gekauft kommt sie in einen freien Platz, sonst ersetzt sie die Waffe in der Hand. Hast du sie schon, gibt es für den halben Preis Munition (sechs Magazine) |
-| Tor | 750 / 1000 | Öffnet den nächsten Hof. Damit kommen auch dessen Breschen ins Spiel |
+| Waffe an der Wand | 500 bis 3000 | Pistolen im Start-Bereich, stärkere Waffen weiter hinten. Gekauft kommt sie in einen freien Platz, sonst ersetzt sie die Waffe in der Hand. Hast du sie schon, gibt es für den halben Preis Munition (sechs Magazine) |
+| Tor | 750 bis 2000 | Öffnet den nächsten Bereich. Damit kommen auch dessen Breschen ins Spiel |
 | Glückskiste | 950 | Würfelt 3 Sekunden lang eine zufällige Waffe, die du nicht hast. Danach liegt sie 9 Sekunden zum Nehmen bereit |
 | Stärkung | 1500 bis 3000 | *Tough* (60 % Schaden), *Quick Hands* (halb so lange nachladen), *Sprinter* (15 % schneller), *Second Chance* (ein tödlicher Treffer lässt dich einmal mit voller Gesundheit stehen) |
 | Schmiede | 5000 | Rüstet die Waffe in der Hand auf Stufe 3 auf: mehr Schaden, größeres Magazin, schneller |
 
-**Wellen:** Nach 15 Sekunden kommt Welle 1, zwischen den Wellen sind 20 Sekunden Pause. Eine Welle hat 5 + 2,5 × W + 0,15 × W² Infizierte, mit mehr Spielern mehr, je nach Schwierigkeit. Sie kommen einzeln: in Welle 1 alle 2 Sekunden einer, jede Welle 5 % schneller (höchstens alle 0,35 s, mit jedem Spieler mehr ein Viertel schneller). Gleichzeitig unterwegs sind höchstens 24 (am Handy 20). Das Tempo steigt langsam: In Welle 1 und 2 gehen alle (1,05 bis 1,45 m/s). Ab Welle 3 trabt ein wachsender Teil (2 bis 2,5 m/s), ab Welle 6 rennen die ersten (3,5 bis 4,1 m/s). Ab Welle 15 rennen vier von fünf. Auch die Schnellsten sind langsamer als ein Überlebender im Gehen (4,3 m/s). Die Spezial-Infizierten kommen später als nachts dazu: Bloater ab Welle 5, Armored ab 7, Spitter ab 8, Screamer ab 9, Leaper ab 10, Brutes ab 12 (Leaper und Screamer sind hier ein Fünftel langsamer). Jede fünfte Welle bringt nur die Schnellen: In Welle 5 rennt die Hälfte, der Rest trabt, ab Welle 15 rennen alle, ab Welle 10 sind Leaper dabei. Jede zehnte bringt zusätzlich ein Rudel Brutes. Die Bosse passen nicht durch die Breschen. Die Infizierten werden jede Welle zäher, so wie sonst jede Nacht. Sie spawnen vor den Breschen offener Höfe, je näher an dir, desto öfter. Dann laufen sie durch die Bresche und über offene Tore zu dir. Wer 20 Sekunden festhängt oder am Ende einer Welle trödelt, klettert anderswo neu herein.
+**Wellen:** Nach 15 Sekunden kommt Welle 1, zwischen den Wellen sind 20 Sekunden Pause. Eine Welle hat 5 + 2,5 × W + 0,15 × W² Infizierte, mit mehr Spielern mehr, je nach Schwierigkeit. Sie kommen einzeln: in Welle 1 alle 2 Sekunden einer, jede Welle 5 % schneller (höchstens alle 0,35 s, mit jedem Spieler mehr ein Viertel schneller). Gleichzeitig unterwegs sind höchstens 24 (am Handy 20). Das Tempo steigt langsam: In Welle 1 und 2 gehen alle (1,05 bis 1,45 m/s). Ab Welle 3 trabt ein wachsender Teil (2 bis 2,5 m/s), ab Welle 6 rennen die ersten (3,5 bis 4,1 m/s). Ab Welle 15 rennen vier von fünf. Auch die Schnellsten sind langsamer als ein Überlebender im Gehen (4,3 m/s). Die Spezial-Infizierten kommen später als nachts dazu: Bloater ab Welle 5, Armored ab 7, Spitter ab 8, Screamer ab 9, Leaper ab 10, Brutes ab 12 (Leaper und Screamer sind hier ein Fünftel langsamer). Jede fünfte Welle bringt nur die Schnellen: In Welle 5 rennt die Hälfte, der Rest trabt, ab Welle 15 rennen alle, ab Welle 10 sind Leaper dabei. Jede zehnte bringt zusätzlich ein Rudel Brutes. Die Bosse passen nicht durch die Breschen. Die Infizierten werden jede Welle zäher, so wie sonst jede Nacht. Sie spawnen vor den Breschen offener Bereiche, je näher an dir, desto öfter. Dann laufen sie durch die Bresche und über offene Tore zu dir. Wer 20 Sekunden festhängt oder am Ende einer Welle trödelt, klettert anderswo neu herein.
 
-**Power-ups:** Infizierte lassen keine Beute fallen. Stattdessen hinterlässt ein Infizierter, den ein Überlebender im Hof erledigt, mit 3 % Chance ein Power-up, spätestens nach 30 Kills ohne eins. Es gibt höchstens vier pro Welle und nie zweimal hintereinander dasselbe. Das Power-up schwebt leuchtend über dem Boden, sein Name steht darüber. Wer hineinläuft, nimmt es für alle. Nach 26 Sekunden ist es weg, in den letzten sechs blinkt es.
+**Power-ups:** Infizierte lassen keine Beute fallen. Stattdessen hinterlässt ein Infizierter, den ein Überlebender innerhalb der Mauern erledigt, mit 3 % Chance ein Power-up, spätestens nach 30 Kills ohne eins. Es gibt höchstens vier pro Welle und nie zweimal hintereinander dasselbe. Das Power-up schwebt leuchtend über dem Boden, sein Name steht darüber. Wer hineinläuft, nimmt es für alle. Nach 26 Sekunden ist es weg, in den letzten sechs blinkt es.
 | Power-up | Wirkung |
 |---|---|
 | *AMMO CACHE* (grün) | Ersatzmunition beider Waffen voll und vier Granaten, für alle |
@@ -116,9 +125,9 @@ Laufende Power-ups stehen mit ihren Sekunden unter der Wellen-Anzeige.
 
 | Ab Nacht | Waffen |
 |---|---|
-| 1 | SMG-11 ($450), MP7 ($650), M870 ($750) |
-| 2 | M45A1 ($550), M1982 ($950), SMG-90 ($1000), M4 Carbine ($1100) |
-| 3 | Shot-12 Slug ($1250), KA-5C ($1300), M4A4 ($1450), Shot-12 ($1400), M249 LMG ($1800) |
+| 1 | SMG-11 ($450), MP7 ($650), M870 ($750), Coach Gun ($800) |
+| 2 | M45A1 ($550), M1982 ($950), SMG-90 ($1000), M4 Carbine ($1100), HC-50 Magnum ($1100) |
+| 3 | Shot-12 Slug ($1250), KA-5C ($1300), M4A4 ($1450), Shot-12 ($1400), BR-3 Burst ($1500), M249 LMG ($1800) |
 | 4 | KA Val ($1500), R700 ($1600), Mk11 DMR ($1700), KA-5C GL ($2000) |
 
 Ab Nacht 2 verkauft der Händler außerdem **Claymores** (2 Stück für $300) und **Geschütztürme** ($1200), siehe unten.
@@ -130,6 +139,16 @@ Ab Nacht 2 verkauft der Händler außerdem **Claymores** (2 Stück für $300) un
 **KA-5C GL:** Die KA-5C mit einem 40-mm-Granatwerfer unter dem Lauf. Mit der Granatentaste (**G**, Gamepad **LB**) feuerst du statt einer Handgranate eine 40-mm-Granate. Sie fliegt fast gerade, zündet beim Aufprall und reißt alles im Umkreis von gut 4 m mit. Unter 3 m ist sie noch nicht scharf und trifft nur als Blindgänger. 40-mm-Granaten kauft der Händler ab Nacht 3 (3 Stück für $300), sie liegen auch in Militärkisten. Unter den Lauf passt kein Laser mehr.
 
 **Durchschuss:** Mk11 DMR (halbautomatisch, mit Prism-Visier ab Werk), R700 und Shot-12 Slug schießen durch Körper. Die Kugel geht durch einen Zombie (beim Slug durch bis zu drei) und trifft den nächsten dahinter, mit 70 % Schaden je Körper. Wände, Autos und Barrikaden halten sie auf. Die **M45A1** ist eine schwere .45-Pistole mit 7 Schuss, die schon in Kisten und Kofferräumen liegen kann.
+
+**Fünf weitere Waffen:** Sie nutzen die Modelle vorhandener Waffen, mit eigener Lackierung ab Werk (Gold, Rostrot oder Schwarz) und eigenem Verhalten.
+
+| Waffe | Modell | Munition | Was sie besonders macht | Herkunft |
+|---|---|---|---|---|
+| Coach Gun (rostrot) | M870 | Schrot | Doppelflinte, 2 Schuss, 10 Schrote zu je 19 Schaden, sehr breite Streuung, harter Rückstoß. Kein Schalldämpfer, kein Prism, kein großes Magazin | Händler ab Nacht 1, Waffenständer, selten in Verstecken, Wand der Letzten Stellung (1000) |
+| HC-50 Magnum (gold) | M45A1 | Pistole | 120 Schaden, 6 Schuss, geht durch bis zu zwei Körper | Händler ab Nacht 2, Waffenständer, Wand (1250) |
+| BR-3 Burst (schwarz) | M4 Carbine | 5,56 | Jeder Abzug feuert einen Feuerstoß aus drei Schuss (38 Schaden, durch einen Körper) | Händler ab Nacht 3, Waffenständer, Abwurf, Wand (1600) |
+| Shredder (rostrot) | M249 LMG | 5,56 | 150 Schuss im Gurt, 1400 Schuss pro Minute, streut stark, lädt 5,5 s nach. Kein Schalldämpfer | Versorgungsabwurf, Glückskiste |
+| Arc Caster (gold, Red Dot) | SMG-90 | Arc Cells | Ein Blitz mit 600 Schaden springt vom Getroffenen auf bis zu sechs weitere Infizierte im Umkreis von 7 m, die er sehen kann, mit 70 % Schaden je Sprung. 8 Schuss, Donnergeräusch. Kein Schalldämpfer, kein großes Magazin | Versorgungsabwurf, Glückskiste |
 
 **Granaten und Wurfwaffen:** **G** wirft, was gerade gewählt ist, **H** wechselt zur nächsten Sorte, die du dabeihast (im Inventar geht es auch mit *SELECT*). Das HUD zeigt die Sorte und wie viele du noch hast.
 
@@ -424,7 +443,7 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 
 | Token | Wirkung |
 |---|---|
-| `rifle` (Standard), `smg`, `shotgun`, `pistol`, `sniper`, `ak`, `val`, `p90`, `mac`, `shot12`, `lmg`, `gl`, `m45`, `dmr`, `slug`, `m4a4`, `m1982` | Waffe (dazu 6 40-mm-Granaten). Sind in einer Serie schon beide Plätze belegt, ersetzt die genannte Waffe die zweite |
+| `rifle` (Standard), `smg`, `shotgun`, `pistol`, `sniper`, `ak`, `val`, `p90`, `mac`, `shot12`, `lmg`, `gl`, `m45`, `dmr`, `slug`, `m4a4`, `m1982`, `coach`, `hc50`, `br3`, `shredder`, `arc` | Waffe (dazu 6 40-mm-Granaten). Sind in einer Serie schon beide Plätze belegt, ersetzt die genannte Waffe die zweite |
 | `reddot`, `prism`, `scope`, `supp`, `laser`, `tier1` bis `tier3` | Anbauteile und Upgrade-Stufe |
 | `ads`, `fire` | Zielt dauerhaft / schießt jede Sekunde |
 | `cash`, `levelup`, `perks`, `shop` | +$5000 / zwei Level / Perk-Auswahl öffnen / zum nächsten Händler und Shop öffnen |
@@ -464,10 +483,13 @@ Auf dem PC zeigt `DeadHour.exe -touch` die Touch-Oberfläche. Mit `-touch -faket
 | `gallery0`, `gallery1` … | Stellt die Static Meshes dieser Gruppe aus `-DHGallery=/Game/a/SM_A+/Game/b/SM_B\|/Game/c/SM_C` in einer Reihe vor dich (die vorige Gruppe verschwindet), um Modelle anzusehen, bevor sie in die Stadt kommen |
 | `walk20`, `stairs20`, `roof20`, `look20` (beliebige Nummer) | Stellt dich ins Erdgeschoss des 20. begehbaren Gebäudes / vor die Tür seines Treppenhauses / auf sein Dach / schwebt draußen und schaut es an. Die Liste der Gebäude steht mit `-LogCmds="LogTemp Verbose"` im Log |
 | `roamers` | Lässt die Zombies wie `live` in Ruhe und schreibt jede Sekunde ins Log, wie viele Streuner unterwegs sind, wie nah der nächste ist, wie viele dir näher als 22 m sind und wie viele auf dich zulaufen. Mit `god` stirbst du dabei nicht |
-| `wave0`, `wave7`, `wavelog`, `autokill` | Letzte Stellung (`-DHWaves`): `wave0` hält die Wellen an und räumt die Höfe leer (für Bilder), `wave7` startet sofort Welle 7. `wavelog` schreibt jede Sekunde Welle, Rest, Pause, Infizierte drinnen und draußen, Bretter je Bresche, Punkte und Gesundheit ins Log. `autokill` erledigt zweimal pro Sekunde den nächsten Infizierten im Umkreis von 9 m mit einem Treffer und einem Kill. In diesem Modus bleiben die Zombies immer da |
+| `wave0`, `wave7`, `wavelog`, `autokill` | Letzte Stellung (`-DHWaves`): `wave0` hält die Wellen an und räumt die Arena leer (für Bilder), `wave7` startet sofort Welle 7. `wavelog` schreibt jede Sekunde Welle, Rest, Pause, Infizierte drinnen und draußen, Bretter je Bresche, Punkte und Gesundheit ins Log. `autokill` erledigt zweimal pro Sekunde den nächsten Infizierten im Umkreis von 9 m mit einem Treffer und einem Kill. In diesem Modus bleiben die Zombies immer da |
 | `stand-1400_-1400_45`, `cam-4600_-4600_3000_0_0_0` | Stellt dich auf X, Y mit Blick in Richtung Yaw / lässt dich bei X, Y, Z schweben, den Blick auf den zweiten Punkt |
 | `powerup0` … `powerup4` | Letzte Stellung: das Power-up (0 Ammo Cache, 1 Killshot, 2 Double Score, 3 Shockwave, 4 Board Up) 2,5 m vor dir auf den Boden, mit `fwd250` danach läufst du hinein. `wavelog` zeigt dazu das mittlere Tempo der Infizierten (`pace`, cm/s) und die Restzeit von Killshot und Double Score |
 | `killothers`, `killall`, `again` | Letzte Stellung zu zweit: Die anderen Spieler fallen / alle fallen (Überrannt) / der Knopf *Nochmal* auf dem Endbildschirm (der Host nimmt alle mit, ein Client wartet). Nach dem Neustart läuft `-DHSeq` beim nächsten Schritt weiter. Test mit Host (`/Engine/Maps/Entry?listen?nomenu?waves`) und Client (`127.0.0.1`) auf einem PC |
+| `gunarc`, `guncoach`, `gunhc50`, `gunbr3`, `gunshredder`, `gunm870`, `gunm45`, `gunlmg` | Letzte Stellung: gibt dir die Waffe, als hättest du sie an der Wand gekauft (in die Hand, Munition voll), das Log nennt das Magazin |
+| `shoot`, `shoot3`, `shootd54` (beliebige Zahl), `aimnear` | Ein Schuss / drei Schuss im Sekundenabstand / ein Schuss nach 5,4 s (Zehntelsekunden, für ein Bild mitten im Schuss), das Log nennt den Rest im Magazin. `aimnear` zielt auf die Brust des nächsten Infizierten; da es vor dem Spawn von `zoo` läuft, gehört es in den Schritt danach (z. B. `gunarc,zoo,near>a;aimnear,shootd54>b`) |
+| `mappage` | Öffnet im Hauptmenü die Seite *KARTE WAEHLEN* |
 | `opengates`, `opengate0`, `use`, `repair`, `boardsoff` | Öffnet alle Tore der Arena / nur das erste / benutzt die nächste Station (kauft, wenn die Punkte reichen; `cash` gibt 5000) / reißt an der nächsten Bresche ein Brett ab und nagelt es wieder an / reißt alle Bretter ab |
 | `turn90`, `tilt-20`, `fwd300`, `lift280`, `run25` | Nach dem Teleport: dreht die Kamera um 90°, neigt sie, versetzt dich 3 m nach vorne oder 2,8 m nach oben, läuft 2,5 s geradeaus (z. B. eine Treppe hoch) |
 | `kit`, `invscreen`, `mapscreen` | Viele Items aller Arten ins Inventar / öffnet das Inventar / öffnet die Karte |
@@ -704,7 +726,7 @@ Die Einstellungen werden in `Config/DefaultGame.ini` gespeichert, die du committ
 | `DHPickup` | Beute, die Zombies fallen lassen |
 | `DHDamageTypes` | Schadensarten für Nahkampf und Explosionen |
 | `DHEditorLibrary` | Editor-Helfer für Skripte, z. B. Sockets an Skeletal Meshes setzen |
-| `DHCityGenerator` | Prozedurale Stadt aus instanzierten Meshes, für Letzte Stellung mit der Arena im mittleren Block (`BuildArena`: Mauern, Höfe, Breschen, Tore, Stationen) |
+| `DHCityGenerator` | Prozedurale Stadt aus instanzierten Meshes, für Letzte Stellung mit der Arena im mittleren Block (`BuildArena` wählt die Karte, `BuildArenaYard` / `Factory` / `OldTown` / `Bunker` legen Bereiche auf ein 16 × 16-Raster, `ArenaWalls` zieht die Mauern an den Grenzen, dazu Breschen, Tore und Stationen) |
 | `DHArena` | Letzte Stellung: Stationen zum Kaufen (`ADHArenaStation`: Wandwaffe, Tor, Glückskiste, Stärkung, Schmiede) und die Breschen mit Brettern (`ADHArenaBreach`) |
 | `DHEnvironment` | Sonne und Mond, Himmel, Nebel (bei der Horde rot), Stimmung der Nacht-Events, Wetter: Wolken, Regen mit Dach-Maske, Nebelschwaden, Blitz und Donner, Regen- und Wind-Geräusch |
 | `DHHUD` | Canvas-HUD, Touch-Layout (Feuer-Cluster, Item-Leiste) und das Waffen-Editor-Panel. In `DHHUDScreens.cpp` stehen Inventar, Karte und Minimap |

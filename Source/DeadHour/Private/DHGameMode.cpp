@@ -86,7 +86,10 @@ void ADHGameMode::StartPlay()
 			FMath::RandInit(Seed);
 			FMath::SRandInit(Seed);
 		}
-		City->SetArena(bWaves);
+		// Last Stand's floor plan: "?arena=N" from the menu, "-DHArena=N" in tests
+		int32 Map = UGameplayStatics::GetIntOption(OptionsString, TEXT("arena"), 0);
+		FParse::Value(FCommandLine::Get(), TEXT("DHArena="), Map);
+		City->SetArena(bWaves, (uint8)FMath::Clamp(Map, 0, DHArenaMap::Count - 1));
 		City->ServerGenerate(Seed);
 		if (Director)
 		{
@@ -994,6 +997,10 @@ void ADHGameMode::BeginWaves()
 	for (int32 i = 0; i < L.Gates.Num(); ++i)
 	{
 		const ADHCityGenerator::FArenaGate& G = L.Gates[i];
+		if (G.Price <= 0)
+		{
+			continue;   // an open doorway: nothing to buy
+		}
 		ADHArenaStation::Spawn(GetWorld(), EDHStation::Gate, FTransform(G.Normal.Rotation(), G.Center), G.Price, EDHWeaponId::None, EDHBoost::Tough, i);
 	}
 	for (const ADHCityGenerator::FArenaSpot& S : L.Spots)
@@ -1019,7 +1026,7 @@ void ADHGameMode::BeginWaves()
 	// a host waits longer for the first wave: friends have time to join (or to come back after a restart)
 	WaveTimer = GetNetMode() == NM_ListenServer ? 30.f : 15.f;
 	GS->WaveBreak = WaveTimer;
-	UE_LOG(LogTemp, Log, TEXT("Waves: Last Stand in the arena (%d breaches, %d gates, %d stations)"), Breaches.Num(), L.Gates.Num(), L.Spots.Num());
+	UE_LOG(LogTemp, Log, TEXT("Waves: Last Stand in %s (%d breaches, %d gates, %d stations)"), *DHArenaMap::Name(L.Map), Breaches.Num(), L.Gates.Num(), L.Spots.Num());
 }
 
 void ADHGameMode::StartNextWave()
@@ -1054,7 +1061,8 @@ void ADHGameMode::StartNextWave()
 		: GS->Wave % 5 == 0 ? TEXT("The fast ones, all at once. Watch the breaches.")
 		: GS->Wave == 1 ? TEXT("They come through the breaches. [F] / USE at a breach nails a board back up.")
 		: FString::Printf(TEXT("%d infected are coming."), Count);
-	GS->MulticastBanner(FString::Printf(TEXT("WAVE %d"), GS->Wave), Sub, FLinearColor(1.f, 0.15f, 0.1f));
+	const FString Title = GS->Wave == 1 && City ? FString::Printf(TEXT("WAVE 1 - %s"), *DHArenaMap::Name(City->GetArena().Map)) : FString::Printf(TEXT("WAVE %d"), GS->Wave);
+	GS->MulticastBanner(Title, Sub, FLinearColor(1.f, 0.15f, 0.1f));
 	GS->MulticastHordeStart();
 	UE_LOG(LogTemp, Log, TEXT("Waves: wave %d, %d infected, %d players"), GS->Wave, Count, Players);
 }
@@ -1192,8 +1200,7 @@ void ADHGameMode::ArenaZombieDied(const FVector& Feet, AController* Killer)
 		return;
 	}
 	// only inside the walls (one outside could not be reached), at most four a wave
-	const float Inner = 2800.f - 120.f;
-	if (FMath::Abs(Feet.X) > Inner || FMath::Abs(Feet.Y) > Inner || PowerUpsThisWave >= 4)
+	if (!City || City->GetArena().ZoneOf(Feet) < 0 || PowerUpsThisWave >= 4)
 	{
 		return;
 	}
