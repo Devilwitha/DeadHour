@@ -1132,7 +1132,12 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 	{
 		Mods.Optic = EDHMod::PrismScope;
 	}
-	Char->Inventory->Add(EDHItem::Grenade, 5);
+	// the campaign keeps its own kit unless a step names a gun
+	const bool bKeepKit = ADHGameState::IsCampaign(this) && Weapon == EDHWeaponId::Rifle && !Parts.Contains(TEXT("rifle"));
+	if (!bKeepKit)
+	{
+		Char->Inventory->Add(EDHItem::Grenade, 5);
+	}
 	if (Parts.Contains(TEXT("throwables")))
 	{
 		Char->Inventory->Add(EDHItem::Molotov, 3);
@@ -1567,6 +1572,145 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		else if (P.StartsWith(TEXT("wave")) && P.RightChop(4).IsNumeric() && WaveGM)
 		{
 			WaveGM->DebugWave(FCString::Atoi(*P.RightChop(4)));
+		}
+		// the campaign: "cnext" chapter done, "cwipe" all down, "cskip" no more waiting (gate, rescue), "cmob" a mob,
+		// "cnoend" nothing ends the chapter (screenshots), "downme" this survivor goes down
+		else if ((P == TEXT("cnext") || P == TEXT("cwipe") || P == TEXT("cskip") || P == TEXT("cmob") || P == TEXT("cnoend") || P == TEXT("crescue") || P == TEXT("cwatch") || P == TEXT("czap")) && WaveGM)
+		{
+			WaveGM->DebugCampaign(P.RightChop(1));
+		}
+		else if (P == TEXT("downme"))
+		{
+			const bool bDown = Char->GoDown();
+			UE_LOG(LogTemp, Log, TEXT("DHTest downme: %s"), bDown ? TEXT("down") : TEXT("not down"));
+		}
+		else if (City && City->IsCampaign() && (P.StartsWith(TEXT("croute")) || P == TEXT("cgate") || P == TEXT("cend") || P == TEXT("cradio") || P == TEXT("cover") || P == TEXT("cfront")))
+		{
+			// "croute40": on the route 40 % of the way, looking along it; "cgate": in front of the alarm gate;
+			// "cend": inside the end room, facing its door; "cradio": at the radio; "cover": high over the middle of
+			// the route looking down; "cfront": 6 m out of the start room's door, looking back at it
+			const ADHCityGenerator::FCampaignLayout& L = City->GetCampaign();
+			auto Stand = [this, Char](const FVector& At, float Yaw)
+			{
+				Char->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+				const bool bMoved = Char->TeleportTo(FVector(At.X, At.Y, 140.f), FRotator(0.f, Yaw, 0.f));
+				ClientSetRotation(FRotator(-5.f, Yaw, 0.f));
+				return bMoved;
+			};
+			bool bOk = true;
+			if (P.StartsWith(TEXT("croute")))
+			{
+				const float S = L.Length * FMath::Clamp(FCString::Atof(*P.RightChop(6)) / 100.f, 0.f, 1.f);
+				bOk = Stand(L.PointAt(S), L.DirAt(S).Rotation().Yaw);
+			}
+			else if (P == TEXT("cgate") && L.GateS >= 0.f)
+			{
+				const FVector D = L.DirAt(L.GateS);
+				bOk = Stand(L.PointAt(L.GateS) - D * 500.f, D.Rotation().Yaw);
+			}
+			else if (P == TEXT("cend"))
+			{
+				const FVector F = L.EndDoor.GetRotation().GetForwardVector();
+				bOk = Stand(L.EndBox.GetCenter() + F * 150.f, F.Rotation().Yaw);
+			}
+			else if (P == TEXT("cradio"))
+			{
+				for (TActorIterator<ADHArenaStation> It(GetWorld()); It; ++It)
+				{
+					if (It->Kind == EDHStation::Radio)
+					{
+						const FVector F = It->GetActorForwardVector();
+						bOk = Stand(It->GetActorLocation() + F * 150.f, (-F).Rotation().Yaw);
+					}
+				}
+			}
+			else if (P == TEXT("cfront"))
+			{
+				const FVector F = L.StartDoor.GetRotation().GetForwardVector();
+				bOk = Stand(L.StartDoor.GetLocation() + F * 600.f, (-F).Rotation().Yaw);
+			}
+			else if (P == TEXT("cover"))
+			{
+				const FVector Mid = L.PointAt(L.Length * 0.5f);
+				FBox Span(ForceInit);
+				for (const FVector& V : L.Route)
+				{
+					Span += V;
+				}
+				const float Up = FMath::Max(Span.GetSize().X, Span.GetSize().Y) * 0.9f + 3000.f;
+				Char->GetCharacterMovement()->SetMovementMode(MOVE_Flying);
+				Char->GetCharacterMovement()->StopMovementImmediately();
+				const FVector Eye = Span.GetCenter() + FVector(-Up * 0.35f, 0.f, Up);
+				Char->TeleportTo(Eye, FRotator::ZeroRotator, false, true);
+				ClientSetRotation((Span.GetCenter() - Eye).Rotation());
+				(void)Mid;
+			}
+			UE_LOG(LogTemp, Log, TEXT("DHTest %s: %s"), *P, bOk ? TEXT("ok") : TEXT("blocked"));
+		}
+		else if (P == TEXT("crevive"))
+		{
+			// "crevive": beside the nearest teammate on the ground, helping them up
+			ADHCharacter* Down = nullptr;
+			for (TActorIterator<ADHCharacter> It(GetWorld()); It; ++It)
+			{
+				if (*It != Char && It->bDowned && !It->bDead)
+				{
+					Down = *It;
+				}
+			}
+			if (Down)
+			{
+				const FVector At = Down->GetActorLocation() + FVector(120.f, 0.f, 40.f);
+				Char->TeleportTo(At, FRotator(0.f, 180.f, 0.f));
+				Char->BeginRevive(Down);
+			}
+			UE_LOG(LogTemp, Log, TEXT("DHTest crevive: %s"), Down ? *Down->GetName() : TEXT("nobody down"));
+		}
+		else if (P == TEXT("cuse") || P == TEXT("cusedoor"))
+		{
+			// "cuse": the nearest station, whatever it is (doors, the gate, the radio, a crate); "cusedoor": the
+			// nearest safe room door
+			ADHArenaStation* Best = nullptr;
+			float BestDist = 600.f;
+			for (TActorIterator<ADHArenaStation> It(GetWorld()); It; ++It)
+			{
+				const float D = FVector::Dist(It->GetActorLocation(), Char->GetActorLocation());
+				if (D < BestDist && !It->IsHidden() && (P == TEXT("cuse") || It->Kind == EDHStation::SafeDoor))
+				{
+					BestDist = D;
+					Best = *It;
+				}
+			}
+			if (Best)
+			{
+				Best->Use(Char);
+			}
+			UE_LOG(LogTemp, Log, TEXT("DHTest cuse: %s at %.1f m"), Best ? *UEnum::GetValueAsString(Best->Kind) : TEXT("nothing"), BestDist / 100.f);
+		}
+		else if (P == TEXT("clog"))
+		{
+			// once a second: what the chapter is doing
+			TWeakObjectPtr<ADHCharacter> WeakChar = Char;
+			FTimerHandle Handle;
+			GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this, WeakChar]()
+			{
+				const ADHGameState* LogGS = GetWorld()->GetGameState<ADHGameState>();
+				if (!LogGS || !LogGS->bCampaign)
+				{
+					return;
+				}
+				int32 Horde = 0, Roam = 0, Near = 0;
+				for (TActorIterator<ADHZombie> It(GetWorld()); It; ++It)
+				{
+					if (It->bDead) continue;
+					(It->IsHorde() ? Horde : Roam)++;
+					Near += WeakChar.IsValid() && FVector::Dist(It->GetActorLocation(), WeakChar->GetActorLocation()) < 2000.f ? 1 : 0;
+				}
+				UE_LOG(LogTemp, Log, TEXT("DHTest camp: stage %d, %.0f / %.0f m, timer %.0f, infected %d hunting %d roaming (%d within 20 m), health %.0f%s"),
+					LogGS->Stage, LogGS->RouteProgress / 100.f, LogGS->RouteLength / 100.f, LogGS->StageTimer, Horde, Roam, Near,
+					WeakChar.IsValid() ? WeakChar->Survival->Health : 0.f,
+					WeakChar.IsValid() && WeakChar->bDowned ? *FString::Printf(TEXT(" DOWN %.0f"), WeakChar->DownHealth) : TEXT(""));
+			}), 1.f, true);
 		}
 		else if (P.StartsWith(TEXT("gun")) && P.Len() > 3)
 		{
@@ -2435,6 +2579,12 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 			ADHAirdrop::Drop(GetWorld(), Ground);
 		}
 	}
+	if (bKeepKit)
+	{
+		Char->ForceNetUpdate();
+		GetWorldTimerManager().ClearTimer(CheatTimer);
+		return;
+	}
 	Char->Inventory->Add(EDHItem::AmmoRifle, 120);
 	Char->Inventory->Add(EDHItem::AmmoPistol, 120);
 	Char->Inventory->Add(EDHItem::AmmoShotgun, 40);
@@ -2461,7 +2611,7 @@ void ADHPlayerController::ServerCheatTest_Implementation(const FString& Spec)
 		}
 	}
 	Char->ForceNetUpdate();
-	if (bZoo || bGoreFly || bDummies || Parts.Contains(TEXT("gore")) || Parts.Contains(TEXT("live")) || Parts.Contains(TEXT("roamers")) || Parts.Contains(TEXT("basetest")) || ADHGameState::IsWaves(this))
+	if (bZoo || bGoreFly || bDummies || Parts.Contains(TEXT("gore")) || Parts.Contains(TEXT("live")) || Parts.Contains(TEXT("roamers")) || Parts.Contains(TEXT("basetest")) || ADHGameState::IsWaves(this) || ADHGameState::IsCampaign(this))
 	{
 		// an earlier step's clean-up must not take this step's infected away
 		GetWorldTimerManager().ClearTimer(CheatTimer);
@@ -2734,6 +2884,10 @@ void ADHPlayerController::RunClientTest()
 	if (Spec.Contains(TEXT("mappage")))
 	{
 		OpenMenu(EDHMenuPage::Maps);
+	}
+	if (Spec.Contains(TEXT("camppage")))
+	{
+		OpenMenu(EDHMenuPage::Campaign);
 	}
 	if (Spec.Contains(TEXT("statspage")))
 	{
@@ -3134,6 +3288,27 @@ void ADHPlayerController::MenuWavesHost(uint8 Map)
 {
 	CloseMenu();
 	ConsoleCommand(FString::Printf(TEXT("open /Engine/Maps/Entry?listen?nomenu?waves?arena=%d"), Map));
+}
+
+void ADHPlayerController::MenuCampaign(uint8 Campaign, uint8 Chapter, bool bHost)
+{
+	CloseMenu();
+	const FString Options = FString::Printf(TEXT("campaign=%d?chapter=%d"), Campaign, Chapter);
+	if (bHost)
+	{
+		ConsoleCommand(TEXT("open /Engine/Maps/Entry?listen?nomenu?") + Options);
+	}
+	else
+	{
+		ClientTravel(TEXT("/Engine/Maps/Entry?nomenu?") + Options, TRAVEL_Absolute);
+	}
+}
+
+void ADHPlayerController::ClientCampaignDone_Implementation(uint8 Campaign)
+{
+	FDHUserSettings& S = FDHUserSettings::Get();
+	S.CampaignDone |= 1 << Campaign;
+	S.Save();
 }
 
 uint8 ADHPlayerController::CurrentArenaMap() const

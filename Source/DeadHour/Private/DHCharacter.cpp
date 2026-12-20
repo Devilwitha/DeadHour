@@ -278,6 +278,11 @@ void ADHCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(ADHCharacter, bFlashlightOn);
 	DOREPLIFETIME(ADHCharacter, bDead);
 	DOREPLIFETIME(ADHCharacter, Boosts);
+	DOREPLIFETIME(ADHCharacter, bDowned);
+	DOREPLIFETIME(ADHCharacter, DownHealth);
+	DOREPLIFETIME(ADHCharacter, DownCount);
+	DOREPLIFETIME(ADHCharacter, Reviver);
+	DOREPLIFETIME(ADHCharacter, ReviveStart);
 }
 
 // ============================================================================
@@ -535,7 +540,7 @@ void ADHCharacter::JumpPressed()
 		ScreenUseSelected(); // gamepad A
 		return;
 	}
-	if (!bDead && !bEditorOpen)
+	if (!bDead && !bEditorOpen && !bDowned)
 	{
 		if (bIsCrouched) UnCrouch();
 		Jump();
@@ -554,7 +559,7 @@ void ADHCharacter::SprintPressed()
 		bHoldBreath = true; // in the scope sprint holds your breath
 		return;
 	}
-	if (bDead || IsPanelOpen() || Survival->Stamina < 10.f)
+	if (bDead || bDowned || IsPanelOpen() || Survival->Stamina < 10.f)
 	{
 		return;
 	}
@@ -591,7 +596,7 @@ void ADHCharacter::StopSprintInternal()
 
 void ADHCharacter::CrouchPressed()
 {
-	if (bDead)
+	if (bDead || bDowned)
 	{
 		return;
 	}
@@ -653,7 +658,9 @@ void ADHCharacter::UpdateMoveSpeed()
 	if (bSprinting) Speed = SprintSpeed * (1.f + 0.12f * GetPerk(EDHPerk::Marathon));
 	if (bAiming)    Speed = AimWalkSpeed;
 	if (HasBoost(EDHBoost::Sprinter)) Speed *= 1.15f;
-	GetCharacterMovement()->MaxWalkSpeed = Speed;
+	// down on the ground: nowhere to go until someone helps you up
+	GetCharacterMovement()->MaxWalkSpeed = bDowned ? 0.f : Speed;
+	GetCharacterMovement()->MaxWalkSpeedCrouched = bDowned ? 0.f : 230.f;
 }
 
 void ADHCharacter::ServerSetSprint_Implementation(bool bNew)
@@ -728,6 +735,10 @@ void ADHCharacter::Tick(float DeltaSeconds)
 		{
 			bSprinting = false;
 			UpdateMoveSpeed();
+		}
+		if (bDowned && !bDead)
+		{
+			TickDowned(DeltaSeconds);
 		}
 	}
 
@@ -2592,13 +2603,42 @@ void ADHCharacter::ServerUseItem_Implementation(EDHItem Item)
 	{
 		return;
 	}
+	const bool bCampaignGame = ADHGameState::IsCampaign(this);
+	if (bDowned)
+	{
+		// on the ground only a medkit helps, and it takes a while to patch yourself up
+		if (Item != EDHItem::Medkit || Reviver)
+		{
+			Inventory->Add(Item, 1);
+			return;
+		}
+		const AGameStateBase* ReviveGS = GetWorld()->GetGameState();
+		Reviver = this;
+		ReviveStart = ReviveGS ? ReviveGS->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
+		ForceNetUpdate();
+		MulticastFoley(DHFoley::Medical);
+		if (ADHPlayerController* PC = Cast<ADHPlayerController>(GetController()))
+		{
+			PC->ClientNotify(TEXT("Du verbindest dich selbst..."), FLinearColor(0.6f, 1.f, 0.6f));
+		}
+		return;
+	}
 	FString Msg;
 	switch (Item)
 	{
 	case EDHItem::Food:        Survival->Eat(45.f);   Msg = TEXT("Ate canned food"); break;
 	case EDHItem::Water:       Survival->Drink(50.f); Msg = TEXT("Drank water"); break;
 	case EDHItem::Bandage:     Survival->StopBleeding(); Survival->Heal(15.f); Msg = TEXT("Bandaged - bleeding stopped"); break;
-	case EDHItem::Medkit:      Survival->StopBleeding(); Survival->Heal(60.f); Msg = TEXT("Used medkit"); break;
+	case EDHItem::Medkit:
+		Survival->StopBleeding();
+		// a campaign's medkit patches up most of what is missing, and the next time down is not the last
+		Survival->Heal(bCampaignGame ? FMath::Max(60.f, 0.8f * (Survival->MaxHealth - Survival->Health)) : 60.f);
+		if (bCampaignGame)
+		{
+			DownCount = 0;
+		}
+		Msg = TEXT("Used medkit");
+		break;
 	case EDHItem::Antibiotics: Survival->Cure(); Msg = TEXT("Infection cured"); break;
 	case EDHItem::RawMeat:
 		Survival->Eat(15.f);
@@ -2630,6 +2670,21 @@ void ADHCharacter::TickInteractTrace()
 	FocusedTrader = nullptr;
 	FocusedPiece = nullptr;
 	FocusedStation = nullptr;
+	// a campaign: a downed teammate close by is helped up first
+	FocusedDowned = nullptr;
+	if (!bDowned && ADHGameState::IsCampaign(this))
+	{
+		float BestDown = FMath::Square(200.f);
+		for (TActorIterator<ADHCharacter> It(GetWorld()); It; ++It)
+		{
+			const float D = FVector::DistSquared(It->GetActorLocation(), GetActorLocation());
+			if (*It != this && It->bDowned && !It->bDead && !It->Reviver && D < BestDown)
+			{
+				BestDown = D;
+				FocusedDowned = *It;
+			}
+		}
+	}
 	// the chest screen closes when you walk away from the chest
 	if (Screen == EDHScreen::Chest && (!OpenChest.IsValid() || FVector::Dist(OpenChest->GetActorLocation(), GetActorLocation()) > 450.f))
 	{
@@ -2672,8 +2727,13 @@ void ADHCharacter::TickInteractTrace()
 
 void ADHCharacter::InteractPressed()
 {
-	if (bDead)
+	if (bDead || bDowned)
 	{
+		return;
+	}
+	if (FocusedDowned && !bEditorOpen && Screen == EDHScreen::None)
+	{
+		ServerRevive(FocusedDowned);
 		return;
 	}
 	if (bEditorOpen)
@@ -3817,6 +3877,16 @@ float ADHCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
 	{
 		return 0.f;
 	}
+	// a campaign is played together: no friendly fire
+	if (ADHGameState::IsCampaign(this))
+	{
+		const APawn* FromPawn = DamageCauser ? (Cast<APawn>(DamageCauser) ? Cast<APawn>(DamageCauser) : DamageCauser->GetInstigator()) : nullptr;
+		const APawn* ByOther = EventInstigator && EventInstigator != GetController() ? EventInstigator->GetPawn() : nullptr;
+		if ((FromPawn && FromPawn != this && FromPawn->IsA<ADHCharacter>()) || (ByOther && ByOther->IsA<ADHCharacter>()))
+		{
+			return 0.f;
+		}
+	}
 	float Applied = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 	ADHPlayerController* PC = Cast<ADHPlayerController>(GetController());
 	ADHPlayerState* PS = GetPlayerState<ADHPlayerState>();
@@ -3831,7 +3901,7 @@ float ADHCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
 		Applied -= Soak;
 	}
 	// Second Wind: once per night a deadly hit leaves you standing
-	if (PS && Applied >= Survival->Health && GetPerk(EDHPerk::SecondWind) > 0 && !PS->bSecondWindUsed)
+	if (!bDowned && PS && Applied >= Survival->Health && GetPerk(EDHPerk::SecondWind) > 0 && !PS->bSecondWindUsed)
 	{
 		PS->bSecondWindUsed = true;
 		Applied = FMath::Max(0.f, Survival->Health - 40.f);
@@ -3840,7 +3910,7 @@ float ADHCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
 		if (PC) PC->ClientNotify(TEXT("SECOND WIND!"), FLinearColor(0.4f, 1.f, 0.6f));
 	}
 	// Last Stand's Second Chance: a deadly hit uses it up and leaves you on your feet with full health
-	if (Applied >= Survival->Health && HasBoost(EDHBoost::SecondChance))
+	if (!bDowned && Applied >= Survival->Health && HasBoost(EDHBoost::SecondChance))
 	{
 		Boosts &= ~(1 << (uint8)EDHBoost::SecondChance);
 		Applied = 0.f;
@@ -3886,6 +3956,17 @@ float ADHCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
 			LastHitCause = (uint8)EDHDeathCause::Unknown;
 		}
 	}
+	// down already: what hits them now takes the last of them
+	if (bDowned)
+	{
+		DownHealth = FMath::Max(0.f, DownHealth - Applied);
+		if (DownHealth <= 0.f)
+		{
+			Survival->Health = 0.f;
+			Die(EventInstigator);
+		}
+		return Applied;
+	}
 	Survival->ApplyDamage(Applied, EventInstigator);
 	return Applied;
 }
@@ -3897,6 +3978,8 @@ void ADHCharacter::Die(AController* Killer)
 		return;
 	}
 	bDead = true;
+	bDowned = false;
+	Reviver = nullptr;
 	bSprinting = false;
 	bAiming = false;
 	bReloading = false;
@@ -3928,7 +4011,7 @@ void ADHCharacter::Die(AController* Killer)
 			}
 		}
 	}
-	if (Drop.Num() > 0 && !ADHGameState::IsWaves(this)) // Last Stand: the fallen come back with a pistol, nothing to pick up
+	if (Drop.Num() > 0 && !ADHGameState::IsArcade(this)) // Last Stand and the campaign: nothing to pick up from the fallen
 	{
 		ADHLootContainer::SpawnBag(GetWorld(), GetActorLocation() - FVector(0.f, 0.f, 70.f), Drop);
 	}
@@ -3945,6 +4028,210 @@ void ADHCharacter::Die(AController* Killer)
 	OnRep_Dead();
 	SetLifeSpan(15.f);
 	DetachFromControllerPendingDestroy();
+}
+
+// ---------------- Campaign ----------------
+
+void ADHCharacter::CampaignStartKit()
+{
+	Survival->ResetVitals();
+	Inventory->Items.Reset();
+	Inventory->Add(EDHItem::Knife, 1);
+	MeleeItem = EDHItem::Knife;
+	SelectedThrowable = EDHItem::Grenade;
+	Slots[0] = EDHWeaponId::Pistol;
+	Slots[1] = EDHWeaponId::None;
+	Mods[0] = FactoryMods(EDHWeaponId::Pistol);
+	Mods[1] = FDHWeaponMods();
+	MagAmmo[0] = DHData::GetWeapon(EDHWeaponId::Pistol).MagSize;
+	MagAmmo[1] = 0;
+	ActiveSlot = 0;
+	Inventory->Add(EDHItem::AmmoPistol, 60);
+	Boosts = 0;
+	bDowned = false;
+	DownCount = 0;
+	DownHealth = 0.f;
+	Reviver = nullptr;
+	ApplyPerks();
+	Survival->Heal(1000.f);
+	UpdateMoveSpeed();
+	ApplyWeaponVisuals();
+}
+
+void ADHCharacter::CampaignGiveWeapon(EDHWeaponId Id)
+{
+	if (Id == EDHWeaponId::None)
+	{
+		return;
+	}
+	if (Slots[0] == Id || Slots[1] == Id)
+	{
+		ArenaRefillAmmo(Id);
+		return;
+	}
+	// a sidearm in the first slot, a long gun in the second (the one there is left on the table)
+	const int32 Slot = ADHArenaStation::IsSidearm(Id) ? 0 : 1;
+	Slots[Slot] = Id;
+	Mods[Slot] = FactoryMods(Id);
+	MagAmmo[Slot] = DHData::ApplyMods(DHData::GetWeapon(Id), Mods[Slot]).MagSize;
+	ActiveSlot = Slot;
+	bReloading = false;
+	GetWorldTimerManager().ClearTimer(ReloadTimer);
+	ArenaRefillAmmo(Id);
+	ApplyWeaponVisuals();
+	ForceNetUpdate();
+}
+
+bool ADHCharacter::CampaignRefill()
+{
+	bool bAny = false;
+	for (int32 i = 0; i < 2; ++i)
+	{
+		if (Slots[i] != EDHWeaponId::None)
+		{
+			bAny |= ArenaRefillAmmo(Slots[i]);
+		}
+	}
+	return bAny;
+}
+
+bool ADHCharacter::GoDown()
+{
+	if (!HasAuthority() || bDead || bDowned || !ADHGameState::IsCampaign(this) || DownCount >= 2)
+	{
+		return false;
+	}
+	bDowned = true;
+	++DownCount;
+	DownHealth = DownMax;
+	Reviver = nullptr;
+	bSprinting = false;
+	bAiming = false;
+	Survival->Health = 1.f;
+	Survival->StopBleeding();
+	// the sidearm in hand
+	for (uint8 i = 0; i < 2; ++i)
+	{
+		if (ADHArenaStation::IsSidearm(Slots[i]) && ActiveSlot != i)
+		{
+			ActiveSlot = i;
+			bReloading = false;
+			GetWorldTimerManager().ClearTimer(ReloadTimer);
+			ApplyWeaponVisuals();
+			break;
+		}
+	}
+	OnRep_Downed();
+	ForceNetUpdate();
+	if (ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>())
+	{
+		const FString Who = GetPlayerState() ? GetPlayerState()->GetPlayerName() : TEXT("Ein Ueberlebender");
+		GS->MulticastAnnounce(DownCount >= 2 ? FString::Printf(TEXT("%s ist am Boden - noch einmal und es ist vorbei!"), *Who) : FString::Printf(TEXT("%s ist am Boden - helft ihm auf!"), *Who), FLinearColor(1.f, 0.35f, 0.25f));
+	}
+	UE_LOG(LogTemp, Log, TEXT("Campaign: %s down (%d)"), GetPlayerState() ? *GetPlayerState()->GetPlayerName() : TEXT("?"), DownCount);
+	return true;
+}
+
+void ADHCharacter::GetUp(float NewHealth)
+{
+	if (!bDowned || bDead)
+	{
+		return;
+	}
+	bDowned = false;
+	DownHealth = 0.f;
+	Reviver = nullptr;
+	Survival->Health = FMath::Clamp(NewHealth, 1.f, Survival->MaxHealth);
+	OnRep_Downed();
+	ForceNetUpdate();
+	UE_LOG(LogTemp, Log, TEXT("Campaign: %s back up"), GetPlayerState() ? *GetPlayerState()->GetPlayerName() : TEXT("?"));
+}
+
+float ADHCharacter::GetReviveAlpha() const
+{
+	if (!bDowned || !Reviver)
+	{
+		return 0.f;
+	}
+	const AGameStateBase* GS = GetWorld()->GetGameState();
+	const float Now = GS ? GS->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
+	return FMath::Clamp((Now - ReviveStart) / (Reviver == this ? SelfReviveTime : ReviveTime), 0.f, 1.f);
+}
+
+void ADHCharacter::OnRep_Downed()
+{
+	UpdateMoveSpeed();
+	if (IsLocallyControlled())
+	{
+		if (bDowned)
+		{
+			StopSprintInternal();
+			bAimToggled = false;
+			Crouch();
+		}
+		else
+		{
+			UnCrouch();
+		}
+	}
+}
+
+void ADHCharacter::TickDowned(float DeltaSeconds)
+{
+	if (ADHCharacter* By = Reviver.Get())
+	{
+		const bool bSelf = By == this;
+		if (!bSelf && (By->bDead || By->bDowned || FVector::Dist(By->GetActorLocation(), GetActorLocation()) > 230.f))
+		{
+			Reviver = nullptr;   // walked away or went down themselves
+		}
+		else if (GetReviveAlpha() >= 1.f)
+		{
+			if (bSelf)
+			{
+				DownCount = 0;   // the medkit
+			}
+			GetUp(bSelf ? 40.f : 30.f);
+			if (!bSelf)
+			{
+				if (ADHPlayerController* ByPC = Cast<ADHPlayerController>(By->GetController()))
+				{
+					ByPC->ClientNotify(FString::Printf(TEXT("Du hast %s aufgeholfen"), GetPlayerState() ? *GetPlayerState()->GetPlayerName() : TEXT("ihm")), FLinearColor(0.6f, 1.f, 0.6f));
+				}
+			}
+			return;
+		}
+	}
+	if (!Reviver)
+	{
+		// bleeding out: about 100 s on your own
+		DownHealth = FMath::Max(0.f, DownHealth - 3.f * DeltaSeconds);
+		if (DownHealth <= 0.f)
+		{
+			Survival->bBleeding = true;
+			LastHitTime = -100.f;
+			Survival->Health = 0.f;
+			Die(nullptr);
+		}
+	}
+}
+
+void ADHCharacter::ServerRevive_Implementation(ADHCharacter* Target)
+{
+	BeginRevive(Target);
+}
+
+void ADHCharacter::BeginRevive(ADHCharacter* Target)
+{
+	if (!Target || Target == this || bDead || bDowned || !Target->bDowned || Target->bDead || Target->Reviver || FVector::Dist(Target->GetActorLocation(), GetActorLocation()) > 230.f)
+	{
+		return;
+	}
+	const AGameStateBase* GS = GetWorld()->GetGameState();
+	Target->Reviver = this;
+	Target->ReviveStart = GS ? GS->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
+	Target->ForceNetUpdate();
+	MulticastFoley(DHFoley::Medical);
 }
 
 void ADHCharacter::OnRep_Dead()

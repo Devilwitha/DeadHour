@@ -741,6 +741,11 @@ void ADHZombie::Think()
 		{
 			Goal = Arena->ArenaWaypoint(MyLoc, Goal, ArenaBreach);
 		}
+		// a campaign: along the route's streets (the side streets are walled off)
+		else if (Arena && Arena->IsCampaign())
+		{
+			Goal = Arena->CampaignWaypoint(MyLoc, Goal);
+		}
 		Desired = (Goal - MyLoc).GetSafeNormal2D();
 		bHasNoise = false;
 		ThinkSpecial(Now, BestDist, BestDist < 3000.f && CanSee(Best), Desired);

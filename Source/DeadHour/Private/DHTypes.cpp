@@ -948,3 +948,92 @@ namespace DHArenaMap
 		}
 	}
 }
+
+namespace DHCampaign
+{
+	namespace
+	{
+		constexpr uint32 Bit(EDHZombieType T) { return 1u << (uint32)T; }
+		constexpr uint8 Clear = 0, Cloudy = 1, Rain = 2, Storm = 3, Fog = 4;
+		// ADHCityGenerator::EDistrict
+		constexpr uint8 Military = 0, Residential = 2, Construction = 4, Park = 5, Hospital = 6, GasStation = 7, Police = 8, Shops = 9;
+
+		const FChapter GChapters[Count][Chapters] =
+		{
+			{
+				{ TEXT("DIE VORSTADT"), TEXT("Der Funk sagt: Evakuierung am Stuetzpunkt im Zentrum, morgen frueh. Bis dahin sind es vier Viertel."),
+					4101, 16.2f, Cloudy, Residential, Bit(EDHZombieType::Leaper) | Bit(EDHZombieType::Bloater), EDHZombieType::Brute,
+					EDHWeaponId::SMG, EDHWeaponId::Rifle, true },
+				{ TEXT("DIE EINKAUFSSTRASSE"), TEXT("Regen ueber den Laeden. Die Schaufenster sind leer, die Strasse ist es nicht."),
+					4207, 17.3f, Rain, Shops, Bit(EDHZombieType::Leaper) | Bit(EDHZombieType::Bloater) | Bit(EDHZombieType::Spitter), EDHZombieType::Boss,
+					EDHWeaponId::Mac, EDHWeaponId::AK, true },
+				{ TEXT("DIE BAUSTELLE"), TEXT("Nebel zwischen den Kraenen. Von hier aus sieht man schon die Lichter des Stuetzpunkts."),
+					4313, 7.2f, Fog, Construction, Bit(EDHZombieType::Leaper) | Bit(EDHZombieType::Bloater) | Bit(EDHZombieType::Spitter) | Bit(EDHZombieType::Screamer) | Bit(EDHZombieType::Armored), EDHZombieType::Boss,
+					EDHWeaponId::P90, EDHWeaponId::AutoShotgun, true },
+				{ TEXT("DER STUETZPUNKT"), TEXT("Der Stuetzpunkt ist verlassen, das Funkgeraet geht noch. Ruft den Hubschrauber und haltet durch."),
+					4419, 8.1f, Storm, Military, Bit(EDHZombieType::Leaper) | Bit(EDHZombieType::Bloater) | Bit(EDHZombieType::Spitter) | Bit(EDHZombieType::Screamer) | Bit(EDHZombieType::Armored), EDHZombieType::Boss,
+					EDHWeaponId::M4A4, EDHWeaponId::LMG, false },
+			},
+			{
+				{ TEXT("DIE TANKSTELLE"), TEXT("Ein Polizeifunk wiederholt sich: Die Wache hat noch Strom und einen Sender. Sie liegt hinter der Tankstelle."),
+					5103, 7.6f, Fog, GasStation, Bit(EDHZombieType::Leaper) | Bit(EDHZombieType::Spitter), EDHZombieType::Brute,
+					EDHWeaponId::SMG, EDHWeaponId::Rifle, true },
+				{ TEXT("DIE POLIZEIWACHE"), TEXT("Ein Gewitter zieht auf. Wer den Sender erreicht, kann Hilfe zum Krankenhaus bestellen."),
+					5211, 15.6f, Storm, Police, Bit(EDHZombieType::Leaper) | Bit(EDHZombieType::Spitter) | Bit(EDHZombieType::Bloater), EDHZombieType::Boss,
+					EDHWeaponId::Mac, EDHWeaponId::M4A4, true },
+				{ TEXT("DER PARK"), TEXT("Die Antwort kam: Ein Panzerwagen holt Ueberlebende am Krankenhaus ab. Der kuerzeste Weg fuehrt durch den Park."),
+					5317, 17.2f, Clear, Park, Bit(EDHZombieType::Leaper) | Bit(EDHZombieType::Spitter) | Bit(EDHZombieType::Bloater) | Bit(EDHZombieType::Screamer) | Bit(EDHZombieType::Armored), EDHZombieType::Boss,
+					EDHWeaponId::P90, EDHWeaponId::Sniper, true },
+				{ TEXT("DAS KRANKENHAUS"), TEXT("Das Krankenhaus. Funkt den Panzerwagen an und haltet die Strasse, bis er da ist."),
+					5421, 16.4f, Rain, Hospital, Bit(EDHZombieType::Leaper) | Bit(EDHZombieType::Spitter) | Bit(EDHZombieType::Bloater) | Bit(EDHZombieType::Screamer) | Bit(EDHZombieType::Armored), EDHZombieType::Matriarch,
+					EDHWeaponId::M4A4, EDHWeaponId::Shredder, false },
+			},
+		};
+	}
+
+	FString Name(int32 Campaign)
+	{
+		return Campaign == 1 ? TEXT("FUNKSTILLE") : TEXT("LETZTER FLUG");
+	}
+
+	FString Tagline(int32 Campaign)
+	{
+		return Campaign == 1 ? TEXT("Ueber die Polizeiwache zum Krankenhaus, wo ein Panzerwagen wartet")
+			: TEXT("Quer durch die Stadt zum Stuetzpunkt, der letzte Hubschrauber fliegt morgen frueh");
+	}
+
+	const FChapter& GetChapter(int32 Campaign, int32 Chapter)
+	{
+		return GChapters[FMath::Clamp(Campaign, 0, Count - 1)][FMath::Clamp(Chapter, 0, Chapters - 1)];
+	}
+
+	uint8 RescueKind(int32 Campaign)
+	{
+		return Campaign == 1 ? 1 : 0;
+	}
+
+	const TCHAR* BotName(int32 Index)
+	{
+		static const TCHAR* Names[] = { TEXT("MARA"), TEXT("JONAS"), TEXT("VIKTOR") };
+		return Names[FMath::Abs(Index) % UE_ARRAY_COUNT(Names)];
+	}
+}
+
+namespace DHStage
+{
+	FString Objective(uint8 Stage, bool bFinale)
+	{
+		switch (Stage)
+		{
+		case SafeRoom:    return TEXT("Ruestet euch aus und oeffnet die Tuer");
+		case Travel:      return bFinale ? TEXT("Erreicht das Funkgeraet") : TEXT("Erreicht den naechsten Schutzraum");
+		case Alarm:       return TEXT("Alarm! Haltet durch, bis das Tor oben ist");
+		case Holdout:     return TEXT("Haltet durch, bis die Rettung da ist");
+		case Rescue:      return TEXT("Die Rettung ist da - steigt ein!");
+		case ChapterDone: return TEXT("Geschafft");
+		case Escaped:     return TEXT("Entkommen");
+		case Wiped:       return TEXT("Alle gefallen");
+		default:          return FString();
+		}
+	}
+}

@@ -202,6 +202,9 @@ void ADHCityGenerator::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(ADHCityGenerator, Seed);
 	DOREPLIFETIME(ADHCityGenerator, bArena);
 	DOREPLIFETIME(ADHCityGenerator, ArenaMap);
+	DOREPLIFETIME(ADHCityGenerator, bCampaign);
+	DOREPLIFETIME(ADHCityGenerator, CampaignId);
+	DOREPLIFETIME(ADHCityGenerator, ChapterId);
 }
 
 float ADHCityGenerator::GetHalfExtent() const
@@ -2807,6 +2810,10 @@ void ADHCityGenerator::BuildGeometry()
 	{
 		BuildArena();
 	}
+	else if (bCampaign)
+	{
+		BuildCampaign();
+	}
 	for (int32 i = 0; i < WalkIns.Num(); ++i)
 	{
 		UE_LOG(LogTemp, Verbose, TEXT("City: walk-in %d at %s, %.0f x %.0f x %.0f"), i, *WalkIns[i].Xform.GetLocation().ToString(), WalkIns[i].Size.X, WalkIns[i].Size.Y, WalkIns[i].Size.Z);
@@ -2827,6 +2834,11 @@ void ADHCityGenerator::SpawnGameplayActors()
 		WorkbenchSpots.Reset();
 		BarrelSpots.Reset();
 		InteriorFloors.Reset();
+	}
+	// a campaign chapter: no workbenches and traders (nothing is bought), the containers stay
+	if (bCampaign)
+	{
+		WorkbenchSpots.Reset();
 	}
 	for (const FLootSpot& Spot : LootSpots)
 	{

@@ -77,6 +77,25 @@ public:
 	/** True in a Last Stand game (false without a game state). */
 	static bool IsWaves(const UObject* WorldContext);
 
+	// ---------------- Campaign ("?campaign=C?chapter=N") ----------------
+	/** The game is a chapter of a campaign: from a safe room along a route through the city to the next one. */
+	UPROPERTY(Replicated, BlueprintReadOnly) bool bCampaign = false;
+	UPROPERTY(Replicated) uint8 CampaignId = 0;
+	UPROPERTY(Replicated) uint8 ChapterId = 0;
+	/** What the survivors are up to (DHStage). */
+	UPROPERTY(Replicated) uint8 Stage = 0;
+	/** How far the survivor in front got along the route, and how long it is (cm). */
+	UPROPERTY(Replicated) float RouteProgress = 0.f;
+	UPROPERTY(Replicated) float RouteLength = 0.f;
+	/** Where they are heading: the end room's door, the gate, the radio, the rescue. */
+	UPROPERTY(Replicated) FVector_NetQuantize Objective = FVector::ZeroVector;
+	/** Seconds left: until the alarm gate is up, until the rescue comes, until the chapter starts over. */
+	UPROPERTY(Replicated) float StageTimer = 0.f;
+	/** True in a campaign (false without a game state). */
+	static bool IsCampaign(const UObject* WorldContext);
+	/** Last Stand or a campaign: no hunger or thirst, no building, no bags of loot from the dead. */
+	static bool IsArcade(const UObject* WorldContext);
+
 	bool IsNight() const { return TimeOfDay >= 19.5f || TimeOfDay < 5.5f; }
 	/** Weather: 0 dry .. 1 downpour (fills rain barrels and waters the planters). */
 	UPROPERTY(Replicated, BlueprintReadOnly) float Rain = 0.f;

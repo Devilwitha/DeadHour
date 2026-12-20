@@ -317,6 +317,19 @@ enum class EDHStation : uint8
 	Boost,
 	/** The forge: makes the gun in your hands stronger. */
 	Forge,
+	// ---- Campaign (free, nothing is bought) ----
+	/** A gun lying on a table: take it (into the main slot; pistols into the side slot). */
+	GunTable,
+	/** A pile of ammo boxes: spare ammo of both guns full, as often as you like. */
+	AmmoPile,
+	/** The steel door of a safe room: opens and shuts. Shut with everyone inside, the chapter is done. */
+	SafeDoor,
+	/** A rolling gate across the road: opening it sets off the alarm, and it takes a while to go up. */
+	AlarmGate,
+	/** The finale's radio: calls the rescue, then the infected come from everywhere. */
+	Radio,
+	/** Supplies to take once (a medkit, a molotov...): Item, as many as Price says. */
+	ItemCrate,
 };
 
 /** Last Stand: boosts from the injectors in the arena; lost when you go down. */
@@ -770,6 +783,71 @@ namespace DHArenaMap
 	DEADHOUR_API FString Name(uint8 Map);
 	/** One line on what it is like. */
 	DEADHOUR_API FString Info(uint8 Map);
+}
+
+/** Campaign: two stories of four chapters each, played through the city from a safe room to the next one; the
+ *  fourth chapter is the finale (call the rescue, hold out, get away). */
+namespace DHCampaign
+{
+	constexpr int32 Count = 2;
+	constexpr int32 Chapters = 4;
+	/** One chapter: the city of Seed, the time and weather it is played in, the district it heads for (a
+	 *  ADHCityGenerator::EDistrict), the infected it brings and how the rescue comes (finale only). */
+	struct FChapter
+	{
+		const TCHAR* Title = TEXT("");
+		/** What the survivors know at its start (the banner under the title). */
+		const TCHAR* Intro = TEXT("");
+		int32 Seed = 1;
+		float Hour = 12.f;
+		uint8 Weather = 0;
+		uint8 District = 0;
+		/** Bit per EDHZombieType of the specials the director sends. */
+		uint32 Specials = 0;
+		/** The big one that comes once on the way (Brute or Boss), and in the finale twice. */
+		EDHZombieType Tank = EDHZombieType::Brute;
+		/** The second gun on offer in the start room (beside the SMG-11 and the M870), and the better one halfway. */
+		EDHWeaponId StartGun = EDHWeaponId::SMG;
+		EDHWeaponId MidGun = EDHWeaponId::Rifle;
+		/** Chapters 1-3: a gate halfway that sets off the alarm. */
+		bool bAlarmGate = true;
+	};
+	/** "LETZTER FLUG". */
+	DEADHOUR_API FString Name(int32 Campaign);
+	/** One line on what it is about. */
+	DEADHOUR_API FString Tagline(int32 Campaign);
+	DEADHOUR_API const FChapter& GetChapter(int32 Campaign, int32 Chapter);
+	/** 0 helicopter, 1 armored truck. */
+	DEADHOUR_API uint8 RescueKind(int32 Campaign);
+	inline bool IsFinale(int32 Chapter) { return Chapter == Chapters - 1; }
+	/** The bots that fill the team up to four: their names. */
+	DEADHOUR_API const TCHAR* BotName(int32 Index);
+}
+
+/** Campaign: what the survivors are up to (ADHGameState::Stage). */
+namespace DHStage
+{
+	enum : uint8
+	{
+		/** In the start room, the door still shut: nothing comes yet. */
+		SafeRoom,
+		/** On the way. */
+		Travel,
+		/** The alarm gate is going up, the infected come running. */
+		Alarm,
+		/** Finale: the rescue is on its way, hold out. */
+		Holdout,
+		/** Finale: the rescue is here, get in. */
+		Rescue,
+		/** Everyone inside the end room with the door shut: on to the next chapter. */
+		ChapterDone,
+		/** Got away in the finale. */
+		Escaped,
+		/** Everybody down: the chapter starts over. */
+		Wiped,
+	};
+	/** The line under the chapter's name on the HUD. */
+	DEADHOUR_API FString Objective(uint8 Stage, bool bFinale);
 }
 
 enum class EDHShape : uint8 { Cube, Cylinder, Sphere };

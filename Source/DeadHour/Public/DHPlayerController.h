@@ -118,6 +118,10 @@ public:
 	void MenuWaves(uint8 Map);
 	/** Last Stand as a LAN host: friends join with BEITRETEN and the host's address (it shows on the HUD). */
 	void MenuWavesHost(uint8 Map);
+	/** A campaign from this chapter on, alone or as a LAN host. */
+	void MenuCampaign(uint8 Campaign, uint8 Chapter, bool bHost);
+	/** A campaign was played through to its rescue: remembered on this device. */
+	UFUNCTION(Client, Reliable) void ClientCampaignDone(uint8 Campaign);
 	/** Game over in Last Stand: once more. Solo starts over; a host takes everyone along to a fresh yard; a client
 	 *  waits for the host (false: nothing happens here). */
 	bool MenuWavesAgain();

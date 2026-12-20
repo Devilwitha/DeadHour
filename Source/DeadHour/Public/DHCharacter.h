@@ -262,6 +262,38 @@ public:
 	/** The arena station or breach in front of you. */
 	ADHArenaStation* GetFocusedStation() const { return FocusedStation; }
 	ADHArenaBreach* GetFocusedBreach() const { return FocusedBreach; }
+
+	// ---------------- Campaign ----------------
+	/** Server: a pistol, a knife and some pistol ammo (everyone starts a campaign with it). */
+	void CampaignStartKit();
+	/** Server: a gun taken from a table, full: a sidearm into the first slot, any other gun into the second. */
+	void CampaignGiveWeapon(EDHWeaponId Id);
+	/** Server: spare ammo of both guns full; false when it was full already. */
+	bool CampaignRefill();
+	/** Down but not out (campaign): on the ground with the sidearm, bleeding out, until someone helps them up. */
+	UPROPERTY(ReplicatedUsing = OnRep_Downed) bool bDowned = false;
+	/** What is left of a downed survivor (DownMax when they go down, it bleeds away; hits take it too). */
+	UPROPERTY(Replicated) float DownHealth = 0.f;
+	/** How often they went down since the last medkit: the third time kills. */
+	UPROPERTY(Replicated) uint8 DownCount = 0;
+	/** Who is helping them up (themselves with a medkit), since when (server time). */
+	UPROPERTY(Replicated) TObjectPtr<ADHCharacter> Reviver = nullptr;
+	UPROPERTY(Replicated) float ReviveStart = 0.f;
+	static constexpr float DownMax = 300.f;
+	static constexpr float ReviveTime = 4.f;
+	static constexpr float SelfReviveTime = 6.f;
+	/** Server: down instead of dead; false when it would be the third time (then they die). */
+	bool GoDown();
+	/** Server: back on their feet with this much health. */
+	void GetUp(float NewHealth);
+	/** 0..1 how far helping them up has got (0 while nobody does). */
+	float GetReviveAlpha() const;
+	/** The downed teammate close in front of you: [F] helps them up. */
+	ADHCharacter* GetFocusedDowned() const { return FocusedDowned; }
+	/** Server: this one starts helping Target up (close enough, nobody else at it already). */
+	void BeginRevive(ADHCharacter* Target);
+	/** Standing on their own feet: alive and not down. */
+	bool IsStanding() const { return !bDead && !bDowned; }
 	/** Server: called by survival component / damage when health hits zero. */
 	void Die(AController* Killer);
 
@@ -365,6 +397,9 @@ protected:
 	UFUNCTION() void OnRep_Flashlight();
 	UFUNCTION() void OnRep_Dead();
 	UFUNCTION() void OnRep_Boosts() { UpdateMoveSpeed(); }
+	UFUNCTION() void OnRep_Downed();
+	/** Server: bleeding out and being helped up. */
+	void TickDowned(float DeltaSeconds);
 
 	// ---------------- RPCs ----------------
 	UFUNCTION(Server, Reliable) void ServerFire(FVector_NetQuantize Start, FVector_NetQuantizeNormal Dir, float Spread, int32 Seed);
@@ -474,6 +509,8 @@ private:
 	UPROPERTY() ADHBuildable* FocusedPiece = nullptr;
 	UPROPERTY() ADHArenaStation* FocusedStation = nullptr;
 	UPROPERTY() ADHArenaBreach* FocusedBreach = nullptr;
+	UPROPERTY() ADHCharacter* FocusedDowned = nullptr;
+	UFUNCTION(Server, Reliable) void ServerRevive(ADHCharacter* Target);
 	UFUNCTION(Server, Reliable) void ServerUseStation(ADHArenaStation* Target);
 	UFUNCTION(Server, Reliable) void ServerRepairBreach(ADHArenaBreach* Target);
 	UFUNCTION(Server, Reliable) void ServerUsePiece(ADHBuildable* Target);

@@ -43,6 +43,14 @@ void ADHGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(ADHGameState, Cloud);
 	DOREPLIFETIME(ADHGameState, Mist);
 	DOREPLIFETIME(ADHGameState, bWaves);
+	DOREPLIFETIME(ADHGameState, bCampaign);
+	DOREPLIFETIME(ADHGameState, CampaignId);
+	DOREPLIFETIME(ADHGameState, ChapterId);
+	DOREPLIFETIME(ADHGameState, Stage);
+	DOREPLIFETIME(ADHGameState, RouteProgress);
+	DOREPLIFETIME(ADHGameState, RouteLength);
+	DOREPLIFETIME(ADHGameState, Objective);
+	DOREPLIFETIME(ADHGameState, StageTimer);
 	DOREPLIFETIME(ADHGameState, Wave);
 	DOREPLIFETIME(ADHGameState, WaveLeft);
 	DOREPLIFETIME(ADHGameState, WaveBreak);
@@ -55,6 +63,20 @@ bool ADHGameState::IsWaves(const UObject* WorldContext)
 	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
 	const ADHGameState* GS = World ? World->GetGameState<ADHGameState>() : nullptr;
 	return GS && GS->bWaves;
+}
+
+bool ADHGameState::IsCampaign(const UObject* WorldContext)
+{
+	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	const ADHGameState* GS = World ? World->GetGameState<ADHGameState>() : nullptr;
+	return GS && GS->bCampaign;
+}
+
+bool ADHGameState::IsArcade(const UObject* WorldContext)
+{
+	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	const ADHGameState* GS = World ? World->GetGameState<ADHGameState>() : nullptr;
+	return GS && (GS->bWaves || GS->bCampaign);
 }
 
 void ADHGameState::Tick(float DeltaSeconds)

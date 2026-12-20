@@ -88,6 +88,8 @@ struct DEADHOUR_API FDHUserSettings
 	int32 BestScore = 0;
 	/** Last Stand: the furthest wave reached. */
 	int32 BestWave = 0;
+	/** Campaign: a bit for every campaign played through to its rescue. */
+	int32 CampaignDone = 0;
 	/** Best daily run of the most recent day played (YYYYMMDD). */
 	int32 DailyDate = 0;
 	int32 DailyBestNight = 0;
@@ -112,7 +114,7 @@ struct DEADHOUR_API FDHUserSettings
 };
 
 /** Order = order of the pages in the widget switcher. */
-enum class EDHMenuPage : uint8 { Main, Pause, Settings, Join, Perks, Shop, GameOver, Stats, Kit, Maps, Count };
+enum class EDHMenuPage : uint8 { Main, Pause, Settings, Join, Perks, Shop, GameOver, Stats, Kit, Maps, Campaign, Count };
 
 /** Code-only menu (no UMG assets): main, pause, settings, join-by-IP, perk pick, trader and game over. */
 class DEADHOUR_API SDHMenu : public SCompoundWidget
@@ -129,7 +131,7 @@ public:
 	/** Main menu, or a page opened from it (join, settings): the game has not started yet. */
 	bool IsOverMainMenu() const
 	{
-		return CurrentPage == EDHMenuPage::Main || CurrentPage == EDHMenuPage::Join || CurrentPage == EDHMenuPage::Maps
+		return CurrentPage == EDHMenuPage::Main || CurrentPage == EDHMenuPage::Join || CurrentPage == EDHMenuPage::Maps || CurrentPage == EDHMenuPage::Campaign
 			|| (CurrentPage == EDHMenuPage::Settings && SettingsReturn == EDHMenuPage::Main)
 			|| (CurrentPage == EDHMenuPage::Stats && StatsReturn == EDHMenuPage::Main)
 			|| (CurrentPage == EDHMenuPage::Kit && KitReturn == EDHMenuPage::Main);
@@ -216,5 +218,8 @@ private:
 	/** Last Stand's map page: hosting for friends (else alone). */
 	bool bMapsHost = false;
 	void StartWaves(uint8 Map);
+	/** The campaign page: hosting for friends (else alone). */
+	bool bCampaignHost = false;
+	void StartCampaign(uint8 Campaign, uint8 Chapter);
 	FText RunInfo;
 };

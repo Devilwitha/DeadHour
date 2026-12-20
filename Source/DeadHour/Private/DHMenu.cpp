@@ -135,6 +135,7 @@ void FDHUserSettings::Load()
 	GConfig->GetInt(Section, TEXT("BestNight"), BestNight, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("BestScore"), BestScore, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("BestWave"), BestWave, GGameUserSettingsIni);
+	GConfig->GetInt(Section, TEXT("CampaignDone"), CampaignDone, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("DailyDate"), DailyDate, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("DailyBestNight"), DailyBestNight, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("DailyBestScore"), DailyBestScore, GGameUserSettingsIni);
@@ -208,6 +209,7 @@ void FDHUserSettings::Save() const
 	GConfig->SetInt(Section, TEXT("BestNight"), BestNight, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("BestScore"), BestScore, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("BestWave"), BestWave, GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("CampaignDone"), CampaignDone, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("DailyDate"), DailyDate, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("DailyBestNight"), DailyBestNight, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("DailyBestScore"), DailyBestScore, GGameUserSettingsIni);
@@ -370,6 +372,10 @@ void SDHMenu::Construct(const FArguments& InArgs)
 	}
 	// Last Stand: waves of infected in a walled arena (it leaves a saved run alone), alone or as a LAN host
 	// (friends come in with BEITRETEN); the map page comes first
+	// the campaign: two stories of four chapters from one safe room to the next (alone or hosted, on its page)
+	MainButtons->AddSlot().AutoHeight().Padding(0, 6, 0, 0)[MakeButton(LOCTEXT("Campaign", "KAMPAGNE  (2 Geschichten, je 4 Kapitel)"),
+		FOnClicked::CreateLambda([this]() { Click(); ShowPage(EDHMenuPage::Campaign); return FReply::Handled(); }))];
+	AddFocus(EDHMenuPage::Main, LastFocusable);
 	MainButtons->AddSlot().AutoHeight().Padding(0, 6)
 	[
 		SNew(SHorizontalBox)
@@ -635,6 +641,46 @@ void SDHMenu::Construct(const FArguments& InArgs)
 	TSharedRef<SWidget> MapsBack = MakeButton(LOCTEXT("MapsBack", "ZURUECK"), FOnClicked::CreateLambda([this]() { Click(); return Back(); }));
 	AddFocus(EDHMenuPage::Maps, LastFocusable);
 	MapBox->AddSlot().AutoHeight().Padding(0, 16, 0, 0)[MapsBack];
+
+	// the campaigns: from the start, or from any chapter; alone or hosted for friends
+	TSharedRef<SVerticalBox> CampaignBox = SNew(SVerticalBox);
+	CampaignBox->AddSlot().AutoHeight()[MakeButton(
+		TAttribute<FText>::CreateLambda([this]() { return bCampaignHost ? LOCTEXT("CampHost", "SPIELART: HOSTEN (LAN, bis 4)") : LOCTEXT("CampSolo", "SPIELART: SOLO"); }),
+		FOnClicked::CreateLambda([this]() { Click(); bCampaignHost = !bCampaignHost; return FReply::Handled(); }))];
+	AddFocus(EDHMenuPage::Campaign, LastFocusable);
+	for (uint8 Camp = 0; Camp < DHCampaign::Count; ++Camp)
+	{
+		CampaignBox->AddSlot().AutoHeight().Padding(0, 14, 0, 0)[MakeButton(
+			TAttribute<FText>::CreateLambda([Camp]() { return FText::FromString(DHCampaign::Name(Camp) + ((FDHUserSettings::Get().CampaignDone & (1 << Camp)) ? TEXT("   (GESCHAFFT)") : TEXT(""))); }),
+			FOnClicked::CreateLambda([this, Camp]() { Click(); StartCampaign(Camp, 0); return FReply::Handled(); }), Camp == 0)];
+		AddFocus(EDHMenuPage::Campaign, LastFocusable);
+		CampaignBox->AddSlot().AutoHeight().Padding(16, 3, 0, 4)
+		[
+			SNew(STextBlock).Text(FText::FromString(DHCampaign::Tagline(Camp))).Font(Font(12, false)).ColorAndOpacity(FLinearColor(0.75f, 0.75f, 0.75f)).AutoWrapText(true)
+		];
+		// the chapters, two to a row (any of them can be started on its own)
+		for (uint8 First = 0; First < DHCampaign::Chapters; First += 2)
+		{
+			TSharedRef<SHorizontalBox> Chapters = SNew(SHorizontalBox);
+			for (uint8 Chap = First; Chap < FMath::Min<uint8>(First + 2, DHCampaign::Chapters); ++Chap)
+			{
+				FString Short = DHCampaign::GetChapter(Camp, Chap).Title;
+				Short.RemoveFromStart(TEXT("DIE "));
+				Short.RemoveFromStart(TEXT("DER "));
+				Short.RemoveFromStart(TEXT("DAS "));
+				Chapters->AddSlot().FillWidth(1.f).Padding(Chap == First ? 0 : 3, 0, Chap == First ? 3 : 0, 0)
+				[
+					MakeButton(FText::FromString(FString::Printf(TEXT("%d  %s"), Chap + 1, *Short)),
+						FOnClicked::CreateLambda([this, Camp, Chap]() { Click(); StartCampaign(Camp, Chap); return FReply::Handled(); }))
+				];
+				AddFocus(EDHMenuPage::Campaign, LastFocusable);
+			}
+			CampaignBox->AddSlot().AutoHeight().Padding(0, First == 0 ? 0 : 6, 0, 0)[Chapters];
+		}
+	}
+	TSharedRef<SWidget> CampaignBack = MakeButton(LOCTEXT("CampBack", "ZURUECK"), FOnClicked::CreateLambda([this]() { Click(); return Back(); }));
+	AddFocus(EDHMenuPage::Campaign, LastFocusable);
+	CampaignBox->AddSlot().AutoHeight().Padding(0, 16, 0, 0)[CampaignBack];
 
 	TSharedRef<SWidget> ConnectButton = MakeButton(LOCTEXT("Connect", "VERBINDEN"), FOnClicked::CreateLambda([this]()
 	{
@@ -973,6 +1019,7 @@ void SDHMenu::Construct(const FArguments& InArgs)
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("StatsT", "STATISTIK"), LOCTEXT("StatsSub", "Alle Spiele auf diesem Geraet, solo und online."), StatsBox, 560.f)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("KitT", "AUSRUESTUNG"), LOCTEXT("KitSub", "Womit beginnst du den Lauf? Weitere schaltest du ueber die Statistik frei."), KitBox, 600.f)]
 			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("MapsT", "KARTE WAEHLEN"), LOCTEXT("MapsSub", "Wellen-Modus: Wo haeltst du stand? Beim Hosten spielen alle auf dieser Karte."), MapBox, 560.f)]
+			+ SWidgetSwitcher::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90.f, 0.f)[MakePanel(LOCTEXT("CampT", "KAMPAGNE"), LOCTEXT("CampSub", "Von Schutzraum zu Schutzraum durch die Stadt. Wer faellt, dem hilft man auf ([F])."), CampaignBox, 720.f)]
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(24.f)
 		[
@@ -1285,7 +1332,7 @@ FReply SDHMenu::Back()
 	{
 		ShowPage(SettingsReturn);
 	}
-	else if (CurrentPage == EDHMenuPage::Join || CurrentPage == EDHMenuPage::Maps)
+	else if (CurrentPage == EDHMenuPage::Join || CurrentPage == EDHMenuPage::Maps || CurrentPage == EDHMenuPage::Campaign)
 	{
 		ShowPage(EDHMenuPage::Main);
 	}
@@ -1435,6 +1482,14 @@ void SDHMenu::PlayAgain()
 		return;
 	}
 	StartNew(EKitThen::Restart);
+}
+
+void SDHMenu::StartCampaign(uint8 Campaign, uint8 Chapter)
+{
+	if (Owner.IsValid())
+	{
+		Owner->MenuCampaign(Campaign, Chapter, bCampaignHost);
+	}
 }
 
 void SDHMenu::StartWaves(uint8 Map)

@@ -565,8 +565,9 @@ void ADHHUD::DrawHUD()
 			DrawVitals(C, W, H, S);
 			DrawWeaponInfo(C, W, H, S);
 			DrawPrompts(C, W, H, S);
+			DrawDowned(C, W, H, S);
 			DrawRewards(PC, W, H, S);
-			if (!GS || !GS->bWaves)
+			if (!GS || (!GS->bWaves && !GS->bCampaign))
 			{
 				DrawTips(C, PC, GS, W, H, S); // they are about looting and the day
 			}
@@ -595,14 +596,23 @@ void ADHHUD::DrawHUD()
 		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), 0.f, 0.f, W, H);
 		DrawCenteredText(TEXT("YOU DIED"), W * 0.5f, H * 0.42f, FLinearColor(0.9f, 0.1f, 0.1f), 3.f * S, true);
 		const bool bWaveMode = GS && GS->bWaves;
-		DrawCenteredText(bWaveMode ? (GetNetMode() == NM_Standalone ? TEXT("Overrun.") : TEXT("You are back when the wave is over - if anyone holds out."))
+		DrawCenteredText(GS && GS->bCampaign ? (GS->Stage == DHStage::Wiped ? TEXT("Alle gefallen - das Kapitel beginnt von vorn.") : TEXT("Du kommst gleich neben den anderen zurueck - wenn sie durchhalten."))
+			: bWaveMode ? (GetNetMode() == NM_Standalone ? TEXT("Overrun.") : TEXT("You are back when the wave is over - if anyone holds out."))
 			: GetNetMode() == NM_Standalone ? TEXT("The run is over.") : TEXT("Your gear is in a bag where you fell. Respawning..."),
 			W * 0.5f, H * 0.5f, FLinearColor::White, 1.4f * S);
 	}
 
+	const bool bEscaped = GS && GS->bCampaign && GS->Stage == DHStage::Escaped;
+	if (bEscaped)
+	{
+		DrawCampaignEnd(GS, W, H, S);
+	}
 	if (PC)
 	{
-		DrawBanner(PC, W, H, S);
+		if (!bEscaped)
+		{
+			DrawBanner(PC, W, H, S);
+		}
 		DrawNightReport(PC, W, H, S);
 		DrawMessages(PC, W, H, S);
 		if (bTouchLayout)
@@ -848,6 +858,11 @@ void ADHHUD::DrawTips(ADHCharacter* C, ADHPlayerController* PC, ADHGameState* GS
 
 void ADHHUD::DrawTopBar(ADHGameState* GS, float W, float S)
 {
+	if (GS->bCampaign)
+	{
+		DrawCampaignBar(GS, W, S);
+		return;
+	}
 	if (GS->bWaves)
 	{
 		// Last Stand: the wave, and what is left of it (or the break before the next)
@@ -951,6 +966,161 @@ const FString& ADHHUD::GetLanAddress()
 		UE_LOG(LogTemp, Log, TEXT("HUD: LAN address %s"), LanAddress.IsEmpty() ? TEXT("(none)") : *LanAddress);
 	}
 	return LanAddress;
+}
+
+void ADHHUD::DrawCampaignEnd(ADHGameState* GS, float W, float H, float S)
+{
+	const FLinearColor Green(0.45f, 1.f, 0.55f), Gold(1.f, 0.8f, 0.35f);
+	DrawRect(FLinearColor(0.01f, 0.015f, 0.02f, 0.86f), 0.f, 0.f, W, H);
+	DrawCenteredText(TEXT("ENTKOMMEN"), W * 0.5f, H * 0.22f, Green, 3.f * S, true);
+	DrawCenteredText(FString::Printf(TEXT("%s  -  GESCHAFFT"), *DHCampaign::Name(GS->CampaignId)), W * 0.5f, H * 0.32f, Gold, 1.5f * S, true);
+	DrawCenteredText(DHCampaign::RescueKind(GS->CampaignId) == 0 ? TEXT("Der Hubschrauber bringt euch raus aus der Stadt.")
+		: TEXT("Der Panzerwagen bringt euch raus aus der Stadt."), W * 0.5f, H * 0.39f, FLinearColor(0.85f, 0.85f, 0.85f), 1.1f * S);
+	// everyone who made it, with the infected they took down
+	float Y = H * 0.48f;
+	int32 Total = 0;
+	for (const APlayerState* Each : GS->PlayerArray)
+	{
+		const ADHPlayerState* PS = Cast<ADHPlayerState>(Each);
+		if (!PS)
+		{
+			continue;
+		}
+		Total += PS->ZombieKills;
+		const ADHCharacter* Pawn = Cast<ADHCharacter>(PS->GetPawn());
+		const bool bAlive = Pawn && !Pawn->bDead;
+		DrawCenteredText(FString::Printf(TEXT("%s   -   %d Infizierte%s"), *PS->GetPlayerName().Left(16), PS->ZombieKills, bAlive ? TEXT("") : TEXT("   (gefallen)")),
+			W * 0.5f, Y, bAlive ? FLinearColor(0.6f, 0.9f, 1.f) : FLinearColor(0.6f, 0.6f, 0.6f), 1.15f * S);
+		Y += 30.f * S;
+	}
+	DrawCenteredText(FString::Printf(TEXT("Zusammen: %d Infizierte"), Total), W * 0.5f, Y + 10.f * S, Gold, 1.15f * S);
+	DrawCenteredText(FString::Printf(TEXT("Zurueck zum Hauptmenue in %d s"), FMath::CeilToInt(GS->StageTimer)), W * 0.5f, H * 0.86f, FLinearColor(0.7f, 0.7f, 0.7f), 1.f * S);
+}
+
+void ADHHUD::DrawCampaignBar(ADHGameState* GS, float W, float S)
+{
+	const DHCampaign::FChapter& Def = DHCampaign::GetChapter(GS->CampaignId, GS->ChapterId);
+	const bool bFinale = DHCampaign::IsFinale(GS->ChapterId);
+	const FLinearColor Gold(1.f, 0.8f, 0.35f);
+	const bool bUrgent = GS->Stage == DHStage::Alarm || GS->Stage == DHStage::Holdout || GS->Stage == DHStage::Rescue || GS->Stage == DHStage::Wiped;
+	const FLinearColor Accent = bUrgent ? FLinearColor(1.f, 0.2f, 0.12f) : Gold;
+	DrawPanel(W * 0.5f - 280.f * S, 10.f * S, 560.f * S, 96.f * S, S, FLinearColor(Accent.R, Accent.G, Accent.B, 0.85f));
+	DrawCenteredText(FString::Printf(TEXT("%s  -  KAPITEL %d: %s"), *DHCampaign::Name(GS->CampaignId), GS->ChapterId + 1, Def.Title), W * 0.5f, 30.f * S, Gold, 1.25f * S, true);
+	FString Line = DHStage::Objective(GS->Stage, bFinale);
+	if (GS->StageTimer > 0.5f && (bUrgent || GS->Stage == DHStage::ChapterDone || GS->Stage == DHStage::Escaped))
+	{
+		Line += FString::Printf(TEXT("   %d s"), FMath::CeilToInt(GS->StageTimer));
+	}
+	const float Pulse = bUrgent ? 0.75f + 0.25f * FMath::Sin(GetWorld()->GetRealTimeSeconds() * 5.f) : 1.f;
+	DrawCenteredText(Line, W * 0.5f, 58.f * S, FLinearColor(1.f, 1.f, 1.f, Pulse), 1.1f * S);
+	// how far along the way: a bar with a tick for the gate
+	const float BX = W * 0.5f - 240.f * S, BW = 480.f * S, BY = 82.f * S, BH = 8.f * S;
+	const float Len = FMath::Max(1.f, GS->RouteLength);
+	DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.12f), BX, BY, BW, BH);
+	DrawRect(FLinearColor(Accent.R, Accent.G, Accent.B, 0.9f), BX, BY, BW * FMath::Clamp(GS->RouteProgress / Len, 0.f, 1.f), BH);
+	DrawText(FString::Printf(TEXT("%d m"), FMath::RoundToInt(FMath::Max(0.f, Len - GS->RouteProgress) / 100.f)), FLinearColor(0.85f, 0.85f, 0.85f), BX + BW + 8.f * S, BY - 6.f * S, GEngine->GetSmallFont(), 0.95f * S);
+
+	// the team: everyone's health, the ones down in red with what is left of them
+	struct FEntry { FString Text; FLinearColor Color; float Width; };
+	TArray<FEntry> Entries;
+	float Total = 0.f;
+	UFont* Font = GEngine->GetMediumFont();
+	const float Scale = 0.95f * S, Gap = 24.f * S;
+	const APlayerState* Mine = PlayerOwner ? PlayerOwner->PlayerState.Get() : nullptr;
+	for (const APlayerState* Each : GS->PlayerArray)
+	{
+		const ADHPlayerState* PS = Cast<ADHPlayerState>(Each);
+		if (!PS || Entries.Num() >= 4 || PS == Mine)
+		{
+			continue;
+		}
+		const ADHCharacter* Pawn = Cast<ADHCharacter>(PS->GetPawn());
+		const bool bDead = !Pawn || Pawn->bDead;
+		const bool bDown = Pawn && Pawn->bDowned;
+		FEntry E;
+		E.Text = bDead ? FString::Printf(TEXT("%s  TOT"), *PS->GetPlayerName().Left(10))
+			: bDown ? FString::Printf(TEXT("%s  AM BODEN %d"), *PS->GetPlayerName().Left(10), FMath::CeilToInt(Pawn->DownHealth / ADHCharacter::DownMax * 100.f))
+			: FString::Printf(TEXT("%s  %d"), *PS->GetPlayerName().Left(10), FMath::CeilToInt(Pawn->Survival->Health));
+		E.Color = bDead ? FLinearColor(0.6f, 0.6f, 0.6f) : bDown ? FLinearColor(1.f, 0.3f, 0.25f) : Pawn->Survival->Health < 40.f ? FLinearColor(1.f, 0.7f, 0.3f) : FLinearColor(0.6f, 0.9f, 1.f);
+		float TH = 0.f;
+		GetTextSize(E.Text, E.Width, TH, Font, Scale);
+		Total += E.Width + (Entries.Num() > 0 ? Gap : 0.f);
+		Entries.Add(E);
+	}
+	float Y = 126.f * S;
+	if (Entries.Num() > 0)
+	{
+		DrawRect(FLinearColor(0.02f, 0.025f, 0.035f, 0.55f), W * 0.5f - Total * 0.5f - 12.f * S, Y - 13.f * S, Total + 24.f * S, 26.f * S);
+		float X = W * 0.5f - Total * 0.5f;
+		for (const FEntry& E : Entries)
+		{
+			DrawText(E.Text, E.Color, X, Y - 10.f * S, Font, Scale);
+			X += E.Width + Gap;
+		}
+		Y += 30.f * S;
+	}
+	// the host's address while still in the start room
+	if (GetNetMode() == NM_ListenServer && GS->Stage == DHStage::SafeRoom)
+	{
+		const FString& Ip = GetLanAddress();
+		DrawCenteredText(Ip.IsEmpty() ? FString(TEXT("Hosting - no network address found (Wi-Fi on?)"))
+			: FString::Printf(TEXT("Hosting on %s  -  friends: BEITRETEN, then this address"), *Ip),
+			W * 0.5f, Y, FLinearColor(0.55f, 1.f, 0.6f), 0.95f * S);
+	}
+}
+
+void ADHHUD::DrawDowned(ADHCharacter* C, float W, float H, float S)
+{
+	const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
+	// once the chapter is over (everybody fell, or it is won) its own banner says it
+	if (!GS || !GS->bCampaign || GS->Stage == DHStage::Wiped || GS->Stage == DHStage::ChapterDone || GS->Stage == DHStage::Escaped)
+	{
+		return;
+	}
+	const FLinearColor Red(1.f, 0.25f, 0.2f);
+	auto Bar = [this, W, S](float Y, float Pct, const FLinearColor& Color, const FString& Label)
+	{
+		const float BW = 360.f * S, BH = 14.f * S;
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.55f), W * 0.5f - BW * 0.5f - 3.f * S, Y - 3.f * S, BW + 6.f * S, BH + 6.f * S);
+		DrawRect(Color, W * 0.5f - BW * 0.5f, Y, BW * FMath::Clamp(Pct, 0.f, 1.f), BH);
+		DrawCenteredText(Label, W * 0.5f, Y - 16.f * S, FLinearColor::White, 1.05f * S);
+	};
+	if (C->bDowned)
+	{
+		// the world goes red and dim at the edges, the life bleeds away under the crosshair
+		const float Pulse = 0.18f + 0.06f * FMath::Sin(GetWorld()->GetRealTimeSeconds() * 3.f);
+		DrawRect(FLinearColor(0.35f, 0.f, 0.f, Pulse), 0.f, 0.f, W, H);
+		DrawCenteredText(TEXT("AM BODEN"), W * 0.5f, H * 0.3f, Red, 2.2f * S, true);
+		const float Alpha = C->GetReviveAlpha();
+		if (Alpha > 0.f)
+		{
+			const bool bSelf = C->Reviver == C;
+			const FString Who = !bSelf && C->Reviver && C->Reviver->GetPlayerState() ? C->Reviver->GetPlayerState()->GetPlayerName() : FString();
+			Bar(H * 0.3f + 50.f * S, Alpha, FLinearColor(0.4f, 1.f, 0.5f), bSelf ? TEXT("Du verbindest dich...") : FString::Printf(TEXT("%s hilft dir auf..."), *Who));
+		}
+		else
+		{
+			const bool bMedkit = C->Inventory->GetCount(EDHItem::Medkit) > 0;
+			Bar(H * 0.3f + 50.f * S, C->DownHealth / ADHCharacter::DownMax, Red,
+				bMedkit ? (bTouchLayout ? TEXT("Warte auf Hilfe - oder HEAL: Medkit") : Key(TEXT("6")) + TEXT("Medkit - oder warte auf Hilfe")) : TEXT("Warte auf Hilfe - du verblutest"));
+		}
+		return;
+	}
+	// the last time down was the second: one more and it is over
+	if (C->DownCount >= 2 && !C->bDead)
+	{
+		DrawCenteredText(TEXT("Noch einmal am Boden, und du bist tot - ein Medkit hilft"), W * 0.5f, H - 210.f * S, FLinearColor(1.f, 0.5f, 0.4f, 0.85f), 1.f * S);
+	}
+	// helping someone up
+	for (TActorIterator<ADHCharacter> It(GetWorld()); It; ++It)
+	{
+		if (It->bDowned && It->Reviver == C)
+		{
+			Bar(H * 0.5f + 140.f * S, It->GetReviveAlpha(), FLinearColor(0.4f, 1.f, 0.5f),
+				FString::Printf(TEXT("Du hilfst %s auf - bleib bei ihm"), It->GetPlayerState() ? *It->GetPlayerState()->GetPlayerName() : TEXT("ihm")));
+			break;
+		}
+	}
 }
 
 void ADHHUD::DrawWaveTeam(ADHGameState* GS, float W, float Y, float S)
@@ -1189,6 +1359,44 @@ void ADHHUD::DrawVitals(ADHCharacter* C, float W, float H, float S)
 	};
 
 	const ADHGameState* VitalsGS = GetWorld()->GetGameState<ADHGameState>();
+	if (VitalsGS && VitalsGS->bCampaign)
+	{
+		// the campaign: health and stamina, and the medkits, bandages and throwables you carry
+		const float X = 24.f * S;
+		float Y = bTouchLayout ? 138.f * S : H - 150.f * S;
+		const float BW = (bTouchLayout ? 290.f : 300.f) * S;
+		if (C->bDowned)
+		{
+			DrawBar(X, Y, BW, 26.f * S, C->DownHealth / ADHCharacter::DownMax, FLinearColor(0.9f, 0.15f, 0.1f), TEXT("AM BODEN"), S);
+		}
+		else
+		{
+			const bool bLast = C->DownCount >= 2;
+			DrawBar(X, Y, BW, 26.f * S, V->Health / FMath::Max(1.f, V->MaxHealthRep), bLast ? FLinearColor(0.75f, 0.75f, 0.75f) : FLinearColor(0.75f, 0.1f, 0.1f),
+				FString::Printf(TEXT("HEALTH %d / %d"), FMath::CeilToInt(V->Health), FMath::RoundToInt(V->MaxHealthRep)), S);
+		}
+		Y += 30.f * S;
+		DrawBar(X, Y, BW, 10.f * S, V->Stamina / 100.f, FLinearColor(0.85f, 0.85f, 0.85f), TEXT(""), S);
+		Y += 18.f * S;
+		FString Kit;
+		const TPair<EDHItem, const TCHAR*> Shown[] = { { EDHItem::Medkit, TEXT("MEDKIT") }, { EDHItem::Bandage, TEXT("BANDAGE") }, { EDHItem::Grenade, TEXT("GRANATE") },
+			{ EDHItem::Molotov, TEXT("MOLOTOV") }, { EDHItem::Flashbang, TEXT("BLEND") }, { EDHItem::SmokeGrenade, TEXT("RAUCH") } };
+		for (const TPair<EDHItem, const TCHAR*>& It : Shown)
+		{
+			const int32 N = C->Inventory->GetCount(It.Key);
+			if (N > 0)
+			{
+				Kit += FString::Printf(TEXT("%s %d   "), It.Value, N);
+			}
+		}
+		if (!Kit.IsEmpty())
+		{
+			DrawText(Kit, FLinearColor(0.55f, 0.85f, 1.f), X, Y, GEngine->GetSmallFont(), 1.1f * S);
+			Y += 22.f * S;
+		}
+		TouchColumnBottom = Y;
+		return;
+	}
 	if (VitalsGS && VitalsGS->bWaves)
 	{
 		// Last Stand: no hunger, no thirst, no loot - health, stamina and the boosts you bought
@@ -1411,7 +1619,12 @@ void ADHHUD::DrawPromptText(const FString& Text, float X, float Y, const FLinear
 
 void ADHHUD::DrawPrompts(ADHCharacter* C, float W, float H, float S)
 {
-	if (const ADHArenaStation* Station = C->GetFocusedStation())
+	if (const ADHCharacter* Downed = C->GetFocusedDowned())
+	{
+		DrawPromptText(Key(TEXT("F")) + FString::Printf(TEXT("%s aufhelfen"), Downed->GetPlayerState() ? *Downed->GetPlayerState()->GetPlayerName() : TEXT("Ueberlebendem")),
+			W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(0.45f, 1.f, 0.55f), 1.3f * S);
+	}
+	else if (const ADHArenaStation* Station = C->GetFocusedStation())
 	{
 		DrawPromptText(Key(TEXT("F")) + Station->GetPrompt(C), W * 0.5f, H * 0.5f + 90.f * S, FLinearColor(1.f, 0.8f, 0.35f), 1.3f * S);
 	}
@@ -1647,7 +1860,12 @@ void ADHHUD::DrawTouchButtons(ADHCharacter* C, float W, float H, float S0)
 	const UDHInventoryComponent* Inv = C->Inventory;
 	const UDHSurvivalComponent* V = C->Survival;
 	const ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
-	const bool bWaveRow = GS && GS->bWaves; // Last Stand: nothing to eat, heal, build or carry
+	const bool bWaveRow = GS && (GS->bWaves || GS->bCampaign); // Last Stand: nothing to eat, heal, build or carry
+	if (GS && GS->bCampaign)
+	{
+		// the campaign: medkits and bandages (a medkit also gets you up when you are down)
+		Row.Add({ TEXT("Heal"), FString::Printf(TEXT("HEAL %d"), Inv->GetCount(EDHItem::Bandage) + Inv->GetCount(EDHItem::Medkit)), C->bDowned || V->Health < 40.f });
+	}
 	if (!bWaveRow)
 	{
 		Row.Add({ TEXT("Heal"), FString::Printf(TEXT("HEAL %d"), Inv->GetCount(EDHItem::Bandage) + Inv->GetCount(EDHItem::Medkit)), V->bBleeding || V->Health < 40.f });
@@ -1985,7 +2203,7 @@ void ADHHUD::DrawProgress(ADHCharacter* C, ADHPlayerController* PC, float W, flo
 
 	DrawPanel(X - 10.f * S, Y - 6.f * S, 300.f * S, 120.f * S, S, FLinearColor(1.f, 0.82f, 0.3f, 0.8f));
 	const ADHGameState* PointsGS = GetWorld()->GetGameState<ADHGameState>();
-	DrawText(PointsGS && PointsGS->bWaves ? FString::Printf(TEXT("%d PTS"), PS->Cash) : FString::Printf(TEXT("$%d"), PS->Cash), FLinearColor(1.f, 0.82f, 0.3f), X, Y, Large, 1.5f * S);
+	DrawText(PointsGS && PointsGS->bCampaign ? FString::Printf(TEXT("%d KILLS"), PS->ZombieKills) : PointsGS && PointsGS->bWaves ? FString::Printf(TEXT("%d PTS"), PS->Cash) : FString::Printf(TEXT("$%d"), PS->Cash), FLinearColor(1.f, 0.82f, 0.3f), X, Y, Large, 1.5f * S);
 	Y += 46.f * S;
 
 	// level + XP bar
@@ -2313,6 +2531,28 @@ void ADHHUD::FindBase()
 
 void ADHHUD::DrawWorldMarkers(ADHCharacter* C, ADHGameState* GS, float W, float H, float S)
 {
+	// the campaign: where to go, and teammates who are down
+	if (GS && GS->bCampaign)
+	{
+		const FVector Obj = GS->Objective;
+		if (!Obj.IsNearlyZero() && GS->Stage != DHStage::ChapterDone && GS->Stage != DHStage::Escaped && GS->Stage != DHStage::Wiped
+			&& FVector::DistSquared2D(Obj, C->GetActorLocation()) > FMath::Square(350.f))
+		{
+			const bool bFinale = DHCampaign::IsFinale(GS->ChapterId);
+			const TCHAR* Label = GS->Stage == DHStage::Rescue ? TEXT("RETTUNG") : GS->Stage == DHStage::SafeRoom ? TEXT("TUER")
+				: GS->Stage == DHStage::Alarm ? TEXT("TOR") : (bFinale ? TEXT("FUNKGERAET") : TEXT("SCHUTZRAUM"));
+			DrawMarker(Obj + FVector(0.f, 0.f, 200.f), Label, FLinearColor(1.f, 0.8f, 0.35f, 0.85f), W, H, S);
+		}
+		for (TActorIterator<ADHCharacter> It(GetWorld()); It; ++It)
+		{
+			if (*It != C && It->bDowned && !It->bDead)
+			{
+				const float Blink = 0.7f + 0.3f * FMath::Sin(GetWorld()->GetRealTimeSeconds() * 6.f);
+				DrawMarker(It->GetActorLocation() + FVector(0.f, 0.f, 80.f), FString::Printf(TEXT("%s - HILFE"), It->GetPlayerState() ? *It->GetPlayerState()->GetPlayerName().Left(10) : TEXT("?")),
+					FLinearColor(1.f, 0.3f, 0.25f, Blink), W, H, S);
+			}
+		}
+	}
 	// at dusk and in the horde: the way home, once you are more than 40 m out
 	if (GS && (GS->Phase == EDHPhase::Dusk || GS->Phase == EDHPhase::Horde))
 	{

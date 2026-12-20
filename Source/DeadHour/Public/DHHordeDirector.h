@@ -94,6 +94,27 @@ public:
 	/** Alive at once in a wave (fewer on phones). */
 	UPROPERTY(EditAnywhere, Category = "Waves") int32 WaveMaxAlive = 24;
 
+	// ---------------- Campaign ----------------
+	/** The infected come along this city's route: wanderers ahead, mobs from behind, specials, the big one. No
+	 *  roamers elsewhere, no wildlife, no bandits. */
+	void BeginCampaign(ADHCityGenerator* InCity);
+	bool IsCampaign() const { return CampaignCity.IsValid(); }
+	/** The survivors left the start room: from now on it sends them infected. */
+	void CampaignGo();
+	/** The alarm: they keep coming until EndCrescendo. */
+	void StartCrescendo();
+	void EndCrescendo();
+	/** The finale: from every street at once, the big one twice, for about Seconds (until CampaignStop). */
+	void StartFinale(float Seconds);
+	/** The chapter is over: nothing more comes. */
+	void CampaignStop() { bCampaignStopped = true; bCrescendo = false; bFinale = false; }
+	/** Where an infected at From heads next on its way to To: along the route's streets, not into a wall. */
+	FVector CampaignWaypoint(const FVector& From, const FVector& To) const;
+	/** Tests: a mob of Count right now. */
+	void CampaignMob(int32 Count);
+	/** Infected alive at once in a campaign (fewer on phones). */
+	UPROPERTY(EditAnywhere, Category = "Campaign") int32 CampaignMaxAlive = 40;
+
 protected:
 	int32 CurrentNight() const;
 	void TickAmbient();
@@ -130,6 +151,31 @@ protected:
 	bool SpawnAtBreach(EDHZombieType Type, float Speed = 0.f);
 	TWeakObjectPtr<ADHCityGenerator> ArenaCity;
 	TArray<TWeakObjectPtr<ADHArenaBreach>> ArenaBreaches;
+
+	void TickCampaign(float DeltaSeconds);
+	/** One infected near S along the route (Spread: how far off the middle of the street), out of sight. */
+	ADHZombie* SpawnOnRoute(float S, EDHZombieType Type, bool bHorde, float Spread = 450.f);
+	/** Where the survivors are along the route: the one in front, the one at the back (-1 without any). */
+	void SurvivorSpan(float& OutLead, float& OutRear) const;
+	/** The finale's streets: points down each open street from its crossing. */
+	TArray<FVector> FinaleEntries;
+	TWeakObjectPtr<ADHCityGenerator> CampaignCity;
+	bool bCampaignGo = false;
+	bool bCrescendo = false;
+	bool bFinale = false;
+	bool bCampaignStopped = false;
+	bool bTankSent = false;
+	float CommonTimer = 0.f;
+	float MobTimer = 0.f;
+	float SpecialTimer = 0.f;
+	/** A mob still to come in (Mob left, from where along the route). */
+	int32 MobLeft = 0;
+	float MobS = 0.f;
+	float StreamTimer = 0.f;
+	float FinaleStart = 0.f;
+	float FinaleLength = 150.f;
+	int32 FinaleTanks = 0;
+	float CampaignWatch = 0.f;
 	TArray<bool> GateOpen;
 	bool bWaveActive = false;
 	bool bRushWave = false;

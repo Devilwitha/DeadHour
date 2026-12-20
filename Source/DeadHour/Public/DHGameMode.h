@@ -90,6 +90,19 @@ public:
 	/** Tests: the next wave is wave N and starts now. */
 	void DebugWave(int32 N);
 
+	// ---------------- Campaign ("?campaign=C?chapter=N", "-DHCampaign=C -DHChapter=N") ----------------
+	bool IsCampaign() const { return bCampaign; }
+	/** The alarm gate was set off: the infected come running until it is up. */
+	void CampaignAlarm(class ADHArenaStation* Gate, ADHCharacter* By);
+	/** The finale's radio: the rescue is called. */
+	void CampaignRadio(ADHCharacter* By);
+	/** A safe room's door was opened or shut (Tag 0 the start room's, 1 the end room's). */
+	void CampaignDoor(int32 Tag, bool bOpen, ADHCharacter* By);
+	/** Tests: "next" (the chapter done now), "wipe", "skip" (the wait of the alarm gate or the rescue), "rescue". */
+	void DebugCampaign(const FString& What);
+	/** Where a survivor spawns who joins after the start: beside one of the living. */
+	bool CampaignJoinSpot(FVector& OutLocation, FRotator& OutRotation) const;
+
 protected:
 	static EDHPhase PhaseForTime(float Hours);
 	float HoursPerSecondFor(EDHPhase Phase) const;
@@ -154,4 +167,35 @@ protected:
 	void BeginWaves();
 	void TickWaves(float DeltaSeconds);
 	void StartNextWave();
+
+	// ---------------- Campaign ----------------
+	bool bCampaign = false;
+	uint8 CampaignId = 0;
+	uint8 ChapterId = 0;
+	bool bCampaignOver = false;
+	/** Counts down to the travel once the chapter is done or lost. */
+	float TravelTimer = 0.f;
+	bool bTravelNext = false;
+	/** When the stage started (the alarm, the holdout). */
+	float StageStart = 0.f;
+	float StageLength = 0.f;
+	TWeakObjectPtr<class ADHArenaStation> StartDoor;
+	TWeakObjectPtr<class ADHArenaStation> EndDoor;
+	TWeakObjectPtr<class ADHArenaStation> AlarmGate;
+	TWeakObjectPtr<class ADHArenaStation> RadioStation;
+	TWeakObjectPtr<class ADHRescueVehicle> Rescue;
+	/** Since when each fallen survivor has been dead (they come back beside the others after a while). */
+	TMap<TObjectKey<AController>, float> CampaignDeadSince;
+	bool bTravelled = false;
+	/** The finale: the rescue lands here. */
+	FVector RescueSpot = FVector::ZeroVector;
+	/** Someone has been in the chapter (until then nobody alive is no defeat). */
+	bool bCampaignSpawned = false;
+	void BeginCampaign();
+	void TickCampaign(float DeltaSeconds);
+	/** The chapter is done (bNext: on to the next one, with what everyone carries) or lost (the same one again). */
+	void CampaignEnd(bool bNext);
+	void CampaignTravel();
+	/** Survivors (players and bots) on the server; bLiving: only those not dead. */
+	TArray<ADHCharacter*> CampaignSurvivors(bool bLiving) const;
 };

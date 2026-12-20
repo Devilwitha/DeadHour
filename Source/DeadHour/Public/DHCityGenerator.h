@@ -100,6 +100,51 @@ public:
 	/** Filled while the arena is built, on every machine. */
 	const FArenaLayout& GetArena() const { return Arena; }
 
+	// ---------------- Campaign ----------------
+	/** Server, before ServerGenerate: this city is a chapter of a campaign (DHCampaign): a route through the streets
+	 *  from one safe room to the next, side streets barricaded. */
+	void SetCampaign(bool bOn, uint8 InCampaign, uint8 InChapter) { bCampaign = bOn; CampaignId = InCampaign; ChapterId = InChapter; }
+	bool IsCampaign() const { return bCampaign; }
+	/** Something the game mode puts along the route (a station of a campaign kind). */
+	struct FCampaignSpot { FTransform Xform; EDHStation Kind = EDHStation::GunTable; EDHWeaponId Weapon = EDHWeaponId::None; EDHItem Item = EDHItem::None; int32 Count = 1; int32 Tag = 0; };
+	struct FCampaignLayout
+	{
+		uint8 Campaign = 0;
+		uint8 Chapter = 0;
+		bool bFinale = false;
+		/** Street centre line from the start room's door to the end room's door (the finale: to its crossing). */
+		TArray<FVector> Route;
+		/** Distance along the route at each of its points. */
+		TArray<float> RouteS;
+		float Length = 0.f;
+		/** The crossings it runs through, in grid steps (for the map and the logs). */
+		TArray<FIntPoint> Nodes;
+		/** Safe rooms: what is inside (on the floor up to the ceiling), and the door (centre on the floor, X out of
+		 *  the room). The finale has no end room. */
+		FBox StartBox = FBox(ForceInit);
+		FBox EndBox = FBox(ForceInit);
+		FTransform StartDoor;
+		FTransform EndDoor;
+		/** Finale: the crossing where the rescue comes in (and the open street it comes along). */
+		FVector FinaleCenter = FVector::ZeroVector;
+		FVector RescueFrom = FVector::ForwardVector;
+		/** The alarm gate across the road, as a distance along the route (-1: none). */
+		float GateS = -1.f;
+		/** When the lead survivor gets this far, the big one comes. */
+		float TankS = 0.f;
+		TArray<FCampaignSpot> Spots;
+		/** Distance along the route of the point nearest to P; OutPoint gets that point, OutDist how far P is from it. */
+		float Project(const FVector& P, FVector* OutPoint = nullptr, float* OutDist = nullptr) const;
+		/** The route's point at a distance along it (clamped to its ends). */
+		FVector PointAt(float S) const;
+		/** Which way the route runs at S. */
+		FVector DirAt(float S) const;
+		/** Index of the route point the stretch around S starts at. */
+		int32 SegmentAt(float S) const;
+	};
+	/** Filled while a campaign chapter is built, on every machine. */
+	const FCampaignLayout& GetCampaign() const { return Campaign; }
+
 	UPROPERTY(EditAnywhere, Category = "City") int32 GridSize = 7;
 	UPROPERTY(EditAnywhere, Category = "City") float BlockSize = 4200.f;
 	UPROPERTY(EditAnywhere, Category = "City") float StreetWidth = 1400.f;
@@ -190,6 +235,32 @@ protected:
 	/** A street lamp that always works, its arm pointing along Out. */
 	void AddArenaLamp(const FVector& Base, const FVector& Out);
 
+	// ---- campaign (DHCityCampaign.cpp) ----
+	/** Picks the route of this chapter through the street grid and builds what goes with it: the safe rooms, the
+	 *  barricades across the side streets, the alarm gate, the supplies. */
+	void BuildCampaign();
+	/** Centre of the crossing of grid lines I and J on the street. */
+	FVector CampaignNode(int32 I, int32 J) const;
+	/** A safe room on the street at Center, its door in the wall towards Out (the room is 2 x 3 cells, the long side
+	 *  along Out); walls close the street beside it. Returns the inside box; OutDoor the door. */
+	FBox BuildSafeRoom(const FVector& Center, const FVector& Out, FTransform& OutDoor);
+	/** Removes every small instance (wrecks, barriers, lamps) whose centre lies in the box (the room and walls go
+	 *  there). */
+	void ClearBox(const FBox& Box);
+	/** While the campaign is built, ClearBox only notes its boxes; FlushClears then takes out every instance that was
+	 *  there before (not the campaign's own) in one go per mesh: many small removals right after the city went in
+	 *  can leave the GPU's instance culling reading stale data. */
+	void FlushClears();
+	bool bDeferClears = false;
+	TArray<FBox> PendingClears;
+	TMap<UInstancedStaticMeshComponent*, int32> ClearBase;
+	/** A light that is always on (safe rooms), on every machine that draws. */
+	void AddRoomLight(const FVector& At, const FLinearColor& Color, float Intensity);
+	/** A station spot on the asphalt, Side cm from the street's centre line at a distance S along the route, facing
+	 *  the centre line. */
+	FTransform CurbSpot(float S, float Side) const;
+	UPROPERTY(Transient) TArray<TObjectPtr<class UPointLightComponent>> RoomLights;
+
 	// ---- walk-in buildings ----
 	enum class EStyle : uint8 { Stone, Wood, Metal, Bare };
 	/** What a building is for: picks its loot and furniture. */
@@ -198,6 +269,9 @@ protected:
 	/** Last Stand: walls along every side where two yards (or a yard and the outside) meet, open where a breach or
 	 *  a gate is; posts where walls turn or end. Call once the rooms, breaches and gates are in. */
 	void ArenaWalls(EStyle Outer, EStyle Inner, float Z);
+	/** Campaign: a wall of pieces across the street at Center (facing along Normal), WidthCells wide; GapCell >= 0
+	 *  leaves that cell open. */
+	void BuildRoadWall(const FVector& Center, const FVector& Normal, int32 WidthCells, int32 GapCell, EStyle Style, FRandomStream& R);
 	struct FWalkIn
 	{
 		/** Footprint center on the ground. */
@@ -256,6 +330,11 @@ protected:
 	/** Which floor plan (DHArenaMap); replicates with the seed too. */
 	UPROPERTY(Replicated) uint8 ArenaMap = 0;
 	FArenaLayout Arena;
+	/** A campaign chapter (replicates with the seed, so clients build the route too). */
+	UPROPERTY(Replicated) bool bCampaign = false;
+	UPROPERTY(Replicated) uint8 CampaignId = 0;
+	UPROPERTY(Replicated) uint8 ChapterId = 0;
+	FCampaignLayout Campaign;
 
 	UPROPERTY(VisibleAnywhere) UInstancedStaticMeshComponent* GroundISM;
 	UPROPERTY(VisibleAnywhere) UInstancedStaticMeshComponent* RoadISM;

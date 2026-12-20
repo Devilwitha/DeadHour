@@ -18,6 +18,7 @@
 #include "DHMenu.h"
 #include "DHZombie.h"
 #include "DHArena.h"
+#include "DHCampaignActors.h"
 
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
@@ -26,6 +27,29 @@
 #include "TimerManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CoreDelegates.h"
+
+namespace
+{
+	/** Campaign: what a survivor carries into the next chapter (guns, medkits and throwables, health). */
+	struct FDHCarry
+	{
+		EDHWeaponId Slots[2] = { EDHWeaponId::None, EDHWeaponId::None };
+		TArray<FDHItemStack> Items;
+		float Health = 100.f;
+	};
+	/** Kept across the travel to the next chapter (and for a restart of it), by player name. */
+	TMap<FString, FDHCarry> GCarry;
+	int32 GCarryCampaign = -1;
+	int32 GCarryChapter = -1;
+	bool GCommandLineCampaignUsed = false;
+
+	FString CarryKey(const AController* C)
+	{
+		return C && C->PlayerState ? C->PlayerState->GetPlayerName() : FString();
+	}
+
+	const EDHItem GCarried[] = { EDHItem::Medkit, EDHItem::Bandage, EDHItem::Grenade, EDHItem::Molotov, EDHItem::Flashbang, EDHItem::SmokeGrenade };
+}
 
 ADHGameMode::ADHGameMode()
 {
@@ -51,7 +75,27 @@ void ADHGameMode::StartPlay()
 	// main menu "continue": the saved run's city, clock and survivor
 	// Last Stand: the wave mode in the walled arena (no saved run, no day)
 	bWaves = UGameplayStatics::HasOption(OptionsString, TEXT("waves")) || FParse::Param(FCommandLine::Get(), TEXT("DHWaves"));
-	if (GetNetMode() == NM_Standalone && UGameplayStatics::HasOption(OptionsString, TEXT("continue")) && !bWaves)
+	// a campaign chapter: "?campaign=C?chapter=N" from the menu and the travel between chapters, "-DHCampaign=C
+	// -DHChapter=N" in tests (only for the first chapter played: the travel's options win after that)
+	{
+		int32 Camp = -1, Chap = 0;
+		if (UGameplayStatics::HasOption(OptionsString, TEXT("campaign")))
+		{
+			Camp = UGameplayStatics::GetIntOption(OptionsString, TEXT("campaign"), 0);
+			Chap = UGameplayStatics::GetIntOption(OptionsString, TEXT("chapter"), 0);
+		}
+		else if (!GCommandLineCampaignUsed)
+		{
+			// only the first map: after the campaign the menu's map must not start it again
+			FParse::Value(FCommandLine::Get(), TEXT("DHCampaign="), Camp);
+			FParse::Value(FCommandLine::Get(), TEXT("DHChapter="), Chap);
+		}
+		GCommandLineCampaignUsed = true;
+		bCampaign = !bWaves && Camp >= 0;
+		CampaignId = (uint8)FMath::Clamp(Camp, 0, DHCampaign::Count - 1);
+		ChapterId = (uint8)FMath::Clamp(Chap, 0, DHCampaign::Chapters - 1);
+	}
+	if (GetNetMode() == NM_Standalone && UGameplayStatics::HasOption(OptionsString, TEXT("continue")) && !bWaves && !bCampaign)
 	{
 		Loaded = UDHSaveGame::LoadRun();
 	}
@@ -74,6 +118,13 @@ void ADHGameMode::StartPlay()
 			Daily = Loaded->DailyDate;
 		}
 		DailyDate = FMath::Max(0, Daily);
+		if (bCampaign)
+		{
+			// every chapter is played in its own city (-CitySeed still replays another one)
+			int32 Override = 0;
+			Seed = FParse::Value(FCommandLine::Get(), TEXT("CitySeed="), Override) && Override != 0 ? Override : DHCampaign::GetChapter(CampaignId, ChapterId).Seed;
+			DailyDate = 0;
+		}
 		if (Seed == 0)
 		{
 			Seed = FMath::RandRange(1, 999999);
@@ -90,6 +141,7 @@ void ADHGameMode::StartPlay()
 		int32 Map = UGameplayStatics::GetIntOption(OptionsString, TEXT("arena"), 0);
 		FParse::Value(FCommandLine::Get(), TEXT("DHArena="), Map);
 		City->SetArena(bWaves, (uint8)FMath::Clamp(Map, 0, DHArenaMap::Count - 1));
+		City->SetCampaign(bCampaign, CampaignId, ChapterId);
 		City->ServerGenerate(Seed);
 		if (Director)
 		{
@@ -144,6 +196,10 @@ void ADHGameMode::StartPlay()
 	if (bWaves)
 	{
 		BeginWaves();
+	}
+	else if (bCampaign)
+	{
+		BeginCampaign();
 	}
 	else if (GetNetMode() == NM_Standalone && !bTestRun)
 	{
@@ -201,7 +257,7 @@ void ADHGameMode::OnAppBackground()
 
 bool ADHGameMode::CanSaveRun() const
 {
-	if (GetNetMode() != NM_Standalone || bTestRun || Loaded || bWaves || !GetWorld())
+	if (GetNetMode() != NM_Standalone || bTestRun || Loaded || bWaves || bCampaign || !GetWorld())
 	{
 		return false;
 	}
@@ -354,7 +410,12 @@ void ADHGameMode::PostLogin(APlayerController* NewPlayer)
 	Super::PostLogin(NewPlayer);
 	if (ADHPlayerController* PC = Cast<ADHPlayerController>(NewPlayer))
 	{
-		PC->ClientNotify(bWaves ? TEXT("Last Stand: hold the yard, wave after wave. Points buy guns, gates and boosts.")
+		// the host's own player logs in before StartPlay has read the mode: read it from the options here too
+		const bool bWavesNow = bWaves || UGameplayStatics::HasOption(OptionsString, TEXT("waves")) || FParse::Param(FCommandLine::Get(), TEXT("DHWaves"));
+		const bool bCampaignNow = bCampaign || (!bWavesNow && (UGameplayStatics::HasOption(OptionsString, TEXT("campaign"))
+			|| (!GCommandLineCampaignUsed && FCString::Stristr(FCommandLine::Get(), TEXT("DHCampaign=")))));
+		PC->ClientNotify(bCampaignNow ? TEXT("Kampagne: zusammen bis zum naechsten Schutzraum. [F] hilft Gefallenen auf.")
+			: bWavesNow ? TEXT("Last Stand: hold the yard, wave after wave. Points buy guns, gates and boosts.")
 			: TEXT("Loot the city by day. Fortify at dusk. Survive the horde at midnight."), FLinearColor(1.f, 0.85f, 0.4f));
 	}
 }
@@ -403,6 +464,11 @@ void ADHGameMode::Tick(float DeltaSeconds)
 	if (bWaves)
 	{
 		TickWaves(DeltaSeconds);
+		return;
+	}
+	if (bCampaign)
+	{
+		TickCampaign(DeltaSeconds);
 		return;
 	}
 
@@ -608,6 +674,49 @@ void ADHGameMode::EnterPhase(EDHPhase NewPhase)
 void ADHGameMode::RestartPlayer(AController* NewPlayer)
 {
 	Super::RestartPlayer(NewPlayer);
+	if (bCampaign)
+	{
+		ADHCharacter* Char = NewPlayer ? Cast<ADHCharacter>(NewPlayer->GetPawn()) : nullptr;
+		if (!Char)
+		{
+			return;
+		}
+		Char->CampaignStartKit();
+		// what they brought from the last chapter (a restart of this one gives it to them again)
+		if (const FDHCarry* Carry = GCarry.Find(CarryKey(NewPlayer)))
+		{
+			for (int32 i = 1; i >= 0; --i)
+			{
+				Char->CampaignGiveWeapon(Carry->Slots[i]);
+			}
+			for (const FDHItemStack& Stack : Carry->Items)
+			{
+				Char->Inventory->Add(Stack.Item, Stack.Count);
+			}
+			Char->Survival->Health = FMath::Clamp(Carry->Health, 40.f, Char->Survival->MaxHealth);
+			Char->ActiveSlot = Char->Slots[1] != EDHWeaponId::None ? 1 : 0;
+			Char->OnRep_Weapons_Public();
+		}
+		bCampaignSpawned = true;
+		CampaignDeadSince.Remove(NewPlayer);
+		// once the others are on their way: beside one of them
+		const ADHGameState* GS = GetGameState<ADHGameState>();
+		FVector Loc;
+		FRotator Rot;
+		if (GS && GS->Stage != DHStage::SafeRoom && CampaignJoinSpot(Loc, Rot))
+		{
+			const FVector Fwd = Rot.Vector().GetSafeNormal2D();
+			const FVector Right(-Fwd.Y, Fwd.X, 0.f);
+			for (const FVector& Off : { -Fwd * 160.f, Right * 160.f, -Right * 160.f, Fwd * 160.f, -Fwd * 320.f })
+			{
+				if (Char->TeleportTo(Loc + Off, Rot))
+				{
+					break;
+				}
+			}
+		}
+		return;
+	}
 	if (bWaves)
 	{
 		ADHCharacter* Char = NewPlayer ? Cast<ADHCharacter>(NewPlayer->GetPawn()) : nullptr;
@@ -718,9 +827,14 @@ void ADHGameMode::OnPlayerKilled(AController* Victim, AController* Killer, ADHCh
 		Announce(FString::Printf(TEXT("%s %s"), *VictimName, VictimPawn ? *ADHPlayerController::DeathCauseText(VictimPawn->DeathCause, VictimPawn->DeathCauseName) : TEXT("died")), FLinearColor(0.8f, 0.8f, 0.8f));
 	}
 
-	if (bWaves)
+	if (bWaves || bCampaign)
 	{
-		// Last Stand: the dead come back when the wave is over; when nobody is left TickWaves ends the stand
+		// Last Stand: the dead come back when the wave is over; when nobody is left TickWaves ends the stand.
+		// The campaign: back beside the others after a while (TickCampaign), or in the next chapter
+		if (bCampaign && Victim)
+		{
+			CampaignDeadSince.Add(Victim, GetWorld()->GetTimeSeconds());
+		}
 		return;
 	}
 	if (IsSoloRun())
@@ -756,6 +870,24 @@ void ADHGameMode::OnZombieKilled(AController* Killer, EDHZombieType Type, bool b
 		return;
 	}
 	const FDHZombieDef& Def = DHData::GetZombie(Type);
+	if (bCampaign)
+	{
+		// the campaign keeps count, nothing is paid
+		PS->ZombieKills++;
+		PS->Headshots += bHeadshot ? 1 : 0;
+		PS->AddXP(FMath::RoundToInt(Def.XP * (bHeadshot ? 1.25f : 1.f)));
+		const bool bBig = Type == EDHZombieType::Boss || Type == EDHZombieType::Matriarch || Type == EDHZombieType::Brute;
+		if (bBig)
+		{
+			PS->BossKills += Type == EDHZombieType::Brute ? 0 : 1;
+			Announce(FString::Printf(TEXT("%s hat den %s erledigt"), *PS->GetPlayerName(), Def.Name), FLinearColor(1.f, 0.85f, 0.2f));
+		}
+		if (ADHPlayerController* PC = Cast<ADHPlayerController>(Killer))
+		{
+			PC->ClientKill((bHeadshot ? DHStat::Head : 0) | (bMelee ? DHStat::Melee : 0) | (bBlast ? DHStat::Blast : 0) | (Type == EDHZombieType::Boss || Type == EDHZombieType::Matriarch ? DHStat::Boss : 0));
+		}
+		return;
+	}
 	if (bWaves)
 	{
 		// Last Stand: points for the kill, more for a headshot, most with the knife; the tough ones pay extra
@@ -1334,4 +1466,538 @@ void ADHGameMode::DebugWave(int32 N)
 			It->Destroy();
 		}
 	}
+}
+
+// ---------------- Campaign ----------------
+
+TArray<ADHCharacter*> ADHGameMode::CampaignSurvivors(bool bLiving) const
+{
+	TArray<ADHCharacter*> Out;
+	for (TActorIterator<ADHCharacter> It(GetWorld()); It; ++It)
+	{
+		if (!bLiving || !It->bDead)
+		{
+			Out.Add(*It);
+		}
+	}
+	return Out;
+}
+
+bool ADHGameMode::CampaignJoinSpot(FVector& OutLocation, FRotator& OutRotation) const
+{
+	for (ADHCharacter* C : CampaignSurvivors(true))
+	{
+		if (C->IsStanding() && C->GetController())
+		{
+			OutLocation = C->GetActorLocation();
+			OutRotation = FRotator(0.f, C->GetActorRotation().Yaw, 0.f);
+			return true;
+		}
+	}
+	return false;
+}
+
+void ADHGameMode::BeginCampaign()
+{
+	ADHGameState* GS = GetGameState<ADHGameState>();
+	if (!City || !Director || !GS || !City->IsCampaign())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Campaign: no city to play it in"));
+		bCampaign = false;
+		return;
+	}
+	const ADHCityGenerator::FCampaignLayout& L = City->GetCampaign();
+	const DHCampaign::FChapter& Def = DHCampaign::GetChapter(CampaignId, ChapterId);
+	// what survivors carried belongs to the chapter it was meant for
+	if (GCarryCampaign != CampaignId || GCarryChapter != ChapterId)
+	{
+		GCarry.Reset();
+		GCarryCampaign = -1;
+		GCarryChapter = -1;
+	}
+	for (const ADHCityGenerator::FCampaignSpot& Spot : L.Spots)
+	{
+		ADHArenaStation* S = ADHArenaStation::Spawn(GetWorld(), Spot.Kind, Spot.Xform, Spot.Count, Spot.Weapon, EDHBoost::Tough, Spot.Tag, Spot.Item);
+		if (!S)
+		{
+			continue;
+		}
+		if (Spot.Kind == EDHStation::SafeDoor)
+		{
+			(Spot.Tag == 0 ? StartDoor : EndDoor) = S;
+		}
+		else if (Spot.Kind == EDHStation::AlarmGate)
+		{
+			AlarmGate = S;
+		}
+		else if (Spot.Kind == EDHStation::Radio)
+		{
+			RadioStation = S;
+		}
+	}
+	Director->BeginCampaign(City);
+	RescueSpot = L.FinaleCenter + (L.RescueFrom.IsNearlyZero() ? FVector::ZeroVector : L.RescueFrom * 650.f);
+
+	GS->bCampaign = true;
+	GS->CampaignId = CampaignId;
+	GS->ChapterId = ChapterId;
+	GS->Stage = DHStage::SafeRoom;
+	GS->RouteLength = L.Length;
+	GS->RouteProgress = 0.f;
+	GS->Objective = StartDoor.IsValid() ? StartDoor->GetActorLocation() : L.Route[0];
+	GS->StageTimer = 0.f;
+	// the chapter's hour and weather, held there; the infected are as tough as on night 1 + chapter
+	GS->DayNumber = 1 + ChapterId;
+	GS->Phase = EDHPhase::Dawn;
+	GS->TimeOfDay = Def.Hour;
+	GS->HoursPerSecond = 0.f;
+	GS->bBuildingAllowed = false;
+	GS->NightEvent = EDHNightEvent::None;
+	GS->HordeYaws.Reset();
+	AirdropHour = -1.f;
+	SetWeather((EDHWeather)Def.Weather, true);
+	WeatherUntil = 1e9f;
+	bCampaignOver = false;
+	bTravelled = false;
+	// the title once everyone has had a moment to look round
+	FTimerHandle Handle;
+	const FString Title = FString::Printf(TEXT("KAPITEL %d: %s"), ChapterId + 1, Def.Title);
+	const FString Intro = Def.Intro;
+	GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this, Title, Intro]()
+	{
+		if (ADHGameState* BannerGS = GetGameState<ADHGameState>())
+		{
+			BannerGS->MulticastBanner(Title, Intro, FLinearColor(1.f, 0.8f, 0.35f));
+		}
+	}), 2.5f, false);
+	UE_LOG(LogTemp, Log, TEXT("Campaign: %s, chapter %d (%s), %d stations, carry for %d"), *DHCampaign::Name(CampaignId), ChapterId + 1, Def.Title, L.Spots.Num(), GCarry.Num());
+}
+
+void ADHGameMode::TickCampaign(float DeltaSeconds)
+{
+	ADHGameState* GS = GetGameState<ADHGameState>();
+	if (!GS || !City)
+	{
+		return;
+	}
+	GS->HoursPerSecond = 0.f;
+	GS->PhaseTimeRemaining = 0.f;
+	const ADHCityGenerator::FCampaignLayout& L = City->GetCampaign();
+	const float Now = GetWorld()->GetTimeSeconds();
+	const TArray<ADHCharacter*> Living = CampaignSurvivors(true);
+	int32 Standing = 0;
+	// someone on the ground with a medkit (or already using it) can still get up alone
+	bool bCanSelfRevive = false;
+	for (const ADHCharacter* C : Living)
+	{
+		Standing += C->IsStanding() ? 1 : 0;
+		bCanSelfRevive |= C->bDowned && (C->Reviver == C || C->Inventory->Has(EDHItem::Medkit, 1));
+	}
+	GS->LivingPlayers = Living.Num();
+
+	if (bCampaignOver)
+	{
+		TravelTimer -= DeltaSeconds;
+		GS->StageTimer = FMath::Max(0.f, TravelTimer);
+		if (TravelTimer <= 0.f && !bTravelled)
+		{
+			bTravelled = true;
+			CampaignTravel();
+		}
+		return;
+	}
+
+	// how far the one in front got
+	float Lead = GS->RouteProgress;
+	for (const ADHCharacter* C : Living)
+	{
+		float Off = 0.f;
+		const float S = L.Project(C->GetActorLocation(), nullptr, &Off);
+		if (Off < 2500.f)
+		{
+			Lead = FMath::Max(Lead, S);
+		}
+	}
+	GS->RouteProgress = Lead;
+
+	// everybody down or dead (and no one can get up alone): the chapter starts over
+	if (bCampaignSpawned && Standing == 0 && !bCanSelfRevive)
+	{
+		CampaignEnd(false);
+		return;
+	}
+
+	// the fallen come back beside the others after 45 s (not while the finale's rescue is on its way)
+	if (Standing > 0 && GS->Stage != DHStage::Holdout && GS->Stage != DHStage::Rescue)
+	{
+		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		{
+			APlayerController* PC = It->Get();
+			const ADHCharacter* Pawn = PC ? Cast<ADHCharacter>(PC->GetPawn()) : nullptr;
+			if (!PC || (Pawn && !Pawn->bDead))
+			{
+				continue;
+			}
+			const float* Since = CampaignDeadSince.Find(PC);
+			if (Since && Now - *Since > 45.f)
+			{
+				PC->UnPossess();
+				RestartPlayer(PC);
+				Announce(FString::Printf(TEXT("%s ist wieder dabei"), *CarryKey(PC)), FLinearColor(0.6f, 0.9f, 1.f));
+			}
+		}
+	}
+
+	switch (GS->Stage)
+	{
+	case DHStage::SafeRoom:
+	{
+		GS->Objective = StartDoor.IsValid() ? StartDoor->GetActorLocation() : L.Route[0];
+		// someone stepped out: the director starts
+		for (const ADHCharacter* C : Living)
+		{
+			if (!L.StartBox.ExpandBy(FVector(30.f, 30.f, 0.f)).IsInsideXY(C->GetActorLocation()))
+			{
+				GS->Stage = DHStage::Travel;
+				Director->CampaignGo();
+				UE_LOG(LogTemp, Log, TEXT("Campaign: on the way"));
+				break;
+			}
+		}
+		break;
+	}
+	case DHStage::Travel:
+	{
+		if (AlarmGate.IsValid() && !AlarmGate->bOpen && Lead < L.GateS + 300.f)
+		{
+			GS->Objective = AlarmGate->GetActorLocation();
+		}
+		else if (L.bFinale)
+		{
+			GS->Objective = RadioStation.IsValid() ? RadioStation->GetActorLocation() : L.FinaleCenter;
+		}
+		else
+		{
+			GS->Objective = EndDoor.IsValid() ? EndDoor->GetActorLocation() : L.Route.Last();
+		}
+		// the end room's door shut with everyone on their feet inside: on to the next chapter
+		if (!L.bFinale && EndDoor.IsValid() && !EndDoor->bOpen && Standing > 0)
+		{
+			bool bAllIn = true;
+			for (const ADHCharacter* C : Living)
+			{
+				if (C->IsStanding() && !L.EndBox.IsInsideXY(C->GetActorLocation()))
+				{
+					bAllIn = false;
+					break;
+				}
+			}
+			if (bAllIn)
+			{
+				CampaignEnd(true);
+			}
+		}
+		break;
+	}
+	case DHStage::Alarm:
+		GS->StageTimer = AlarmGate.IsValid() ? FMath::Max(0.f, AlarmGate->RiseTime * (1.f - AlarmGate->GateAlpha())) : 0.f;
+		GS->Objective = AlarmGate.IsValid() ? AlarmGate->GetActorLocation() : GS->Objective;
+		if (!AlarmGate.IsValid() || AlarmGate->IsGateUp())
+		{
+			GS->Stage = DHStage::Travel;
+			GS->StageTimer = 0.f;
+			Director->EndCrescendo();
+			GS->MulticastBanner(TEXT("DAS TOR IST OBEN"), TEXT("Weiter - bevor noch mehr kommen!"), FLinearColor(0.6f, 0.9f, 1.f));
+			UE_LOG(LogTemp, Log, TEXT("Campaign: the gate is up"));
+		}
+		break;
+	case DHStage::Holdout:
+		GS->StageTimer = FMath::Max(0.f, StageStart + StageLength - Now);
+		GS->Objective = RadioStation.IsValid() ? RadioStation->GetActorLocation() : L.FinaleCenter;
+		if (GS->StageTimer <= 0.f)
+		{
+			// here it comes: down the open street (the helicopter from the sky)
+			const uint8 Kind = DHCampaign::RescueKind(CampaignId);
+			const FVector Dir = L.RescueFrom.IsNearlyZero() ? FVector(1.f, 0.f, 0.f) : L.RescueFrom;
+			const FVector From = Kind == 0 ? RescueSpot + Dir * 7000.f + FVector(0.f, 0.f, 3500.f) : RescueSpot + Dir * 6000.f;
+			Rescue = ADHRescueVehicle::Spawn(GetWorld(), Kind, From, FVector(RescueSpot.X, RescueSpot.Y, 0.f), 12.f);
+			GS->Stage = DHStage::Rescue;
+			GS->StageTimer = 0.f;
+			GS->MulticastBanner(TEXT("DIE RETTUNG IST DA"), Kind == 0 ? TEXT("Der Hubschrauber landet - alle in den Lichtkreis!") : TEXT("Der Panzerwagen haelt - alle in den Lichtkreis!"), FLinearColor(0.45f, 1.f, 0.55f));
+			UE_LOG(LogTemp, Log, TEXT("Campaign: the rescue comes"));
+		}
+		break;
+	case DHStage::Rescue:
+	{
+		GS->Objective = RescueSpot + FVector(0.f, 0.f, 150.f);
+		// everyone standing inside the ring: away
+		if (Rescue.IsValid() && Rescue->HasArrived())
+		{
+			bool bAllIn = Standing > 0;
+			for (const ADHCharacter* C : Living)
+			{
+				if (C->IsStanding() && FVector::Dist2D(C->GetActorLocation(), RescueSpot) > ADHRescueVehicle::ZoneRadius)
+				{
+					bAllIn = false;
+					break;
+				}
+			}
+			if (bAllIn)
+			{
+				CampaignEnd(true);
+			}
+		}
+		break;
+	}
+	default:
+		break;
+	}
+}
+
+void ADHGameMode::CampaignAlarm(ADHArenaStation* Gate, ADHCharacter* By)
+{
+	ADHGameState* GS = GetGameState<ADHGameState>();
+	if (!bCampaign || bCampaignOver || !GS || GS->Stage != DHStage::Travel)
+	{
+		return;
+	}
+	GS->Stage = DHStage::Alarm;
+	if (Director)
+	{
+		Director->StartCrescendo();
+	}
+	const FString Who = By && By->GetPlayerState() ? By->GetPlayerState()->GetPlayerName() : TEXT("Jemand");
+	GS->MulticastBanner(TEXT("ALARM!"), FString::Printf(TEXT("%s hat das Tor geoeffnet. Haltet durch, bis es oben ist!"), *Who), FLinearColor(1.f, 0.15f, 0.1f));
+	UE_LOG(LogTemp, Log, TEXT("Campaign: alarm (%s)"), *Who);
+}
+
+void ADHGameMode::CampaignRadio(ADHCharacter* By)
+{
+	ADHGameState* GS = GetGameState<ADHGameState>();
+	if (!bCampaign || bCampaignOver || !GS || (GS->Stage != DHStage::Travel && GS->Stage != DHStage::Alarm))
+	{
+		return;
+	}
+	GS->Stage = DHStage::Holdout;
+	StageStart = GetWorld()->GetTimeSeconds();
+	StageLength = 150.f;
+	if (Director)
+	{
+		Director->StartFinale(StageLength);
+	}
+	const FString Who = By && By->GetPlayerState() ? By->GetPlayerState()->GetPlayerName() : TEXT("Jemand");
+	GS->MulticastBanner(TEXT("FUNKSPRUCH"), DHCampaign::RescueKind(CampaignId) == 0
+		? TEXT("\"Hier Adler Eins - wir sind in zweieinhalb Minuten bei euch. Haltet durch!\"")
+		: TEXT("\"Konvoi an Ueberlebende: zweieinhalb Minuten. Haltet die Kreuzung!\""), FLinearColor(0.45f, 1.f, 0.55f));
+	UE_LOG(LogTemp, Log, TEXT("Campaign: radio (%s), the finale begins"), *Who);
+}
+
+void ADHGameMode::CampaignDoor(int32 Tag, bool bOpen, ADHCharacter* By)
+{
+	UE_LOG(LogTemp, Log, TEXT("Campaign: door %d %s"), Tag, bOpen ? TEXT("opened") : TEXT("shut"));
+}
+
+void ADHGameMode::CampaignEnd(bool bNext)
+{
+	ADHGameState* GS = GetGameState<ADHGameState>();
+	if (bCampaignOver || !GS)
+	{
+		return;
+	}
+	bCampaignOver = true;
+	bTravelNext = bNext;
+	if (Director)
+	{
+		Director->CampaignStop();
+	}
+	const DHCampaign::FChapter& Def = DHCampaign::GetChapter(CampaignId, ChapterId);
+	if (!bNext)
+	{
+		GS->Stage = DHStage::Wiped;
+		TravelTimer = 8.f;
+		GS->MulticastBanner(TEXT("ALLE GEFALLEN"), FString::Printf(TEXT("Kapitel %d beginnt von vorn."), ChapterId + 1), FLinearColor(1.f, 0.2f, 0.15f));
+		UE_LOG(LogTemp, Log, TEXT("Campaign: wiped in chapter %d"), ChapterId + 1);
+		return;
+	}
+	int32 Kills = 0;
+	for (APlayerState* Each : GS->PlayerArray)
+	{
+		if (const ADHPlayerState* PS = Cast<ADHPlayerState>(Each))
+		{
+			Kills += PS->ZombieKills;
+		}
+	}
+	if (DHCampaign::IsFinale(ChapterId))
+	{
+		GS->Stage = DHStage::Escaped;
+		TravelTimer = 14.f;
+		// on board: nothing reaches them any more
+		for (ADHCharacter* C : CampaignSurvivors(true))
+		{
+			C->SetCanBeDamaged(false);
+		}
+		GCarry.Reset();
+		GCarryCampaign = -1;
+		GCarryChapter = -1;
+		GS->MulticastBanner(TEXT("ENTKOMMEN"), FString::Printf(TEXT("Ihr habt %s ueberlebt.  %d Infizierte erledigt."), *DHCampaign::Name(CampaignId), Kills), FLinearColor(0.45f, 1.f, 0.55f));
+		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		{
+			if (ADHPlayerController* PC = Cast<ADHPlayerController>(It->Get()))
+			{
+				PC->ClientCampaignDone(CampaignId);
+			}
+		}
+		UE_LOG(LogTemp, Log, TEXT("Campaign: escaped, %s done (%d kills)"), *DHCampaign::Name(CampaignId), Kills);
+		return;
+	}
+	// what everyone in the end room carries goes along (whoever was left outside starts the next one fresh)
+	GCarry.Reset();
+	GCarryCampaign = CampaignId;
+	GCarryChapter = ChapterId + 1;
+	const ADHCityGenerator::FCampaignLayout& L = City->GetCampaign();
+	for (const ADHCharacter* C : CampaignSurvivors(true))
+	{
+		if (!C->IsStanding() || !L.EndBox.IsInsideXY(C->GetActorLocation()))
+		{
+			continue;
+		}
+		FDHCarry Carry;
+		Carry.Slots[0] = C->Slots[0];
+		Carry.Slots[1] = C->Slots[1];
+		for (const EDHItem Item : GCarried)
+		{
+			const int32 N = C->Inventory->GetCount(Item);
+			if (N > 0)
+			{
+				Carry.Items.Add(FDHItemStack(Item, N));
+			}
+		}
+		Carry.Health = C->Survival->Health;
+		const FString Key = CarryKey(C->GetController());
+		if (!Key.IsEmpty())
+		{
+			GCarry.Add(Key, Carry);
+		}
+	}
+	GS->Stage = DHStage::ChapterDone;
+	TravelTimer = 7.f;
+	const DHCampaign::FChapter& Next = DHCampaign::GetChapter(CampaignId, ChapterId + 1);
+	GS->MulticastBanner(TEXT("KAPITEL GESCHAFFT"), FString::Printf(TEXT("Weiter: Kapitel %d - %s"), ChapterId + 2, Next.Title), FLinearColor(0.6f, 0.9f, 1.f));
+	UE_LOG(LogTemp, Log, TEXT("Campaign: chapter %d done (%s), %d carry on"), ChapterId + 1, Def.Title, GCarry.Num());
+}
+
+void ADHGameMode::CampaignTravel()
+{
+	const bool bListen = GetNetMode() == NM_ListenServer;
+	if (bTravelNext && DHCampaign::IsFinale(ChapterId))
+	{
+		// the campaign is over: everyone back to the main menu (the joined players first)
+		APlayerController* Local = nullptr;
+		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		{
+			APlayerController* PC = It->Get();
+			if (PC && PC->IsLocalController())
+			{
+				Local = PC;
+			}
+			else if (PC)
+			{
+				PC->ClientTravel(TEXT("/Engine/Maps/Entry"), TRAVEL_Absolute);
+			}
+		}
+		if (Local)
+		{
+			TWeakObjectPtr<APlayerController> WeakLocal = Local;
+			FTimerHandle Handle;
+			GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [WeakLocal]()
+			{
+				if (WeakLocal.IsValid())
+				{
+					WeakLocal->ClientTravel(TEXT("/Engine/Maps/Entry"), TRAVEL_Absolute);
+				}
+			}), bListen ? 1.f : 0.01f, false);
+		}
+		return;
+	}
+	const int32 Next = bTravelNext ? ChapterId + 1 : ChapterId;
+	const FString URL = FString::Printf(TEXT("/Engine/Maps/Entry?%snomenu?campaign=%d?chapter=%d"), bListen ? TEXT("listen?") : TEXT(""), CampaignId, Next);
+	UE_LOG(LogTemp, Log, TEXT("Campaign: travel to %s"), *URL);
+	if (bListen)
+	{
+		GetWorld()->ServerTravel(URL, true);
+	}
+	else if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
+	{
+		PC->ClientTravel(URL, TRAVEL_Absolute);
+	}
+}
+
+void ADHGameMode::DebugCampaign(const FString& What)
+{
+	ADHGameState* GS = GetGameState<ADHGameState>();
+	if (!bCampaign || !GS || !City)
+	{
+		return;
+	}
+	const ADHCityGenerator::FCampaignLayout& L = City->GetCampaign();
+	if (What == TEXT("next"))
+	{
+		CampaignEnd(true);
+	}
+	else if (What == TEXT("wipe"))
+	{
+		CampaignEnd(false);
+	}
+	else if (What == TEXT("skip"))
+	{
+		// the wait of the alarm gate or of the rescue is over
+		if (GS->Stage == DHStage::Alarm && AlarmGate.IsValid())
+		{
+			AlarmGate->RiseStart -= AlarmGate->RiseTime;
+			AlarmGate->ForceNetUpdate();
+		}
+		StageStart -= StageLength;
+	}
+	else if (What == TEXT("mob"))
+	{
+		if (Director)
+		{
+			Director->CampaignMob(14);
+		}
+	}
+	else if (What == TEXT("rescue") || What == TEXT("watch"))
+	{
+		// everyone into the rescue ring beside the vehicle ("watch": 15 m away, looking at where it lands)
+		const FVector Dir = L.RescueFrom.IsNearlyZero() ? FVector(1.f, 0.f, 0.f) : L.RescueFrom;
+		const float Back = What == TEXT("watch") ? 1500.f : 480.f;
+		int32 n = 0;
+		for (ADHCharacter* C : CampaignSurvivors(true))
+		{
+			const FVector Side(-Dir.Y, Dir.X, 0.f);
+			const FVector At = RescueSpot - Dir * Back + Side * (n++ * 120.f - 60.f);
+			C->TeleportTo(FVector(At.X, At.Y, 140.f), FRotator(0.f, Dir.Rotation().Yaw, 0.f));
+			if (APlayerController* PC = Cast<APlayerController>(C->GetController()))
+			{
+				PC->ClientSetRotation(FRotator(What == TEXT("watch") ? 8.f : -5.f, Dir.Rotation().Yaw, 0.f));
+			}
+		}
+	}
+	else if (What == TEXT("zap"))
+	{
+		// screenshots: every infected gone, and no more come
+		if (Director)
+		{
+			Director->CampaignStop();
+		}
+		for (TActorIterator<ADHZombie> It(GetWorld()); It; ++It)
+		{
+			It->Destroy();
+		}
+	}
+	else if (What == TEXT("noend"))
+	{
+		// screenshots: nothing ends the chapter
+		bCampaignSpawned = false;
+	}
+	(void)L;
 }

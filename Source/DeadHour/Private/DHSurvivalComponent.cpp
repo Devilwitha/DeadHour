@@ -47,17 +47,36 @@ void UDHSurvivalComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 		return;
 	}
 
-	// Last Stand: no hunger or thirst, no bleeding out; health comes back a few seconds after the last hit
-	if (ADHGameState::IsWaves(Owner))
+	// Last Stand and the campaign: no hunger or thirst, no bleeding out; in Last Stand health comes back a few
+	// seconds after the last hit (in the campaign only medkits and bandages heal)
+	if (ADHGameState::IsArcade(Owner))
 	{
 		Hunger = 100.f;
 		Thirst = 100.f;
 		bBleeding = false;
 		bInfected = false;
 		const ADHCharacter* Char = Cast<ADHCharacter>(Owner);
-		if (Char && Owner->GetWorld()->GetTimeSeconds() - Char->LastHitTime > 4.f)
+		if (ADHGameState::IsWaves(Owner) && Char && Owner->GetWorld()->GetTimeSeconds() - Char->LastHitTime > 4.f)
 		{
 			Heal(20.f * DeltaTime);
+		}
+		if (!ADHGameState::IsWaves(Owner))
+		{
+			// stamina still runs out when sprinting, nothing else wears them down
+			if (bDrainStamina)
+			{
+				Stamina = FMath::Max(0.f, Stamina - 16.f * StaminaDrainScale * DeltaTime);
+				StaminaRegenDelay = 1.0f;
+			}
+			else if (StaminaRegenDelay > 0.f)
+			{
+				StaminaRegenDelay -= DeltaTime;
+			}
+			else
+			{
+				Stamina = FMath::Min(100.f, Stamina + 15.f * DeltaTime);
+			}
+			return;
 		}
 	}
 
@@ -117,6 +136,11 @@ bool UDHSurvivalComponent::ApplyDamage(float Amount, AController* InstigatedBy)
 	{
 		if (ADHCharacter* Char = Cast<ADHCharacter>(GetOwner()))
 		{
+			// a campaign: down first, dead the third time (GoDown leaves them 1 health)
+			if (Char->GoDown())
+			{
+				return false;
+			}
 			Char->Die(LastInstigator.Get());
 		}
 		return true;

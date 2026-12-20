@@ -41,8 +41,9 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
-	/** Server. Xform: on the floor, facing into its yard. GateIndex: which of the arena's gates it bars. */
-	static ADHArenaStation* Spawn(UWorld* World, EDHStation Kind, const FTransform& Xform, int32 Price, EDHWeaponId Weapon, EDHBoost Boost, int32 GateIndex = -1);
+	/** Server. Xform: on the floor, facing into its yard. GateIndex: which of the arena's gates it bars (a campaign
+	 *  safe door: 0 the start room's, 1 the end room's). Item: what a campaign crate hands out (Price of them). */
+	static ADHArenaStation* Spawn(UWorld* World, EDHStation Kind, const FTransform& Xform, int32 Price, EDHWeaponId Weapon, EDHBoost Boost, int32 GateIndex = -1, EDHItem Item = EDHItem::None);
 
 	/** What [F] does for Char right now ("Buy M870 - 1200"), empty when it does nothing for them. */
 	FString GetPrompt(const ADHCharacter* Char) const;
@@ -55,8 +56,27 @@ public:
 	UPROPERTY(ReplicatedUsing = OnRep_Look) EDHStation Kind = EDHStation::WallWeapon;
 	UPROPERTY(ReplicatedUsing = OnRep_Look) EDHWeaponId Weapon = EDHWeaponId::None;
 	UPROPERTY(ReplicatedUsing = OnRep_Look) EDHBoost Boost = EDHBoost::Tough;
-	UPROPERTY(Replicated) int32 Price = 0;
+	UPROPERTY(ReplicatedUsing = OnRep_Count) int32 Price = 0;
 	int32 GateIndex = -1;
+
+	// ---------------- Campaign ----------------
+	/** A crate's supplies. */
+	UPROPERTY(ReplicatedUsing = OnRep_Look) EDHItem Item = EDHItem::None;
+	/** A safe door standing open, the alarm gate going up (or up), the radio used. */
+	UPROPERTY(ReplicatedUsing = OnRep_Open) bool bOpen = false;
+	/** The alarm gate: when it started to go up (server time) and how long it takes. */
+	UPROPERTY(Replicated) float RiseStart = 0.f;
+	UPROPERTY(Replicated) float RiseTime = 40.f;
+	/** Server: the door opens or shuts (the game mode hears of it unless bQuiet). */
+	void SetOpen(bool bNew, ADHCharacter* By = nullptr, bool bQuiet = false);
+	/** The alarm gate is all the way up (the way is free). */
+	bool IsGateUp() const;
+	/** 0..1 how far the alarm gate is up. */
+	float GateAlpha() const;
+	/** Campaign: a sidearm goes into the first slot, everything else into the second. */
+	static bool IsSidearm(EDHWeaponId Id);
+	/** Campaign: how many of an item a survivor may carry (medkit 1, bandages 2, each throwable 2). */
+	static int32 CarryLimit(EDHItem Item);
 
 	/** The lucky crate: 0 waiting, 1 rolling, 2 offering CrateGun to CrateOwner. */
 	UPROPERTY(ReplicatedUsing = OnRep_Crate) uint8 CrateState = 0;
@@ -66,13 +86,20 @@ public:
 protected:
 	UFUNCTION() void OnRep_Look();
 	UFUNCTION() void OnRep_Crate();
+	UFUNCTION() void OnRep_Open();
+	UFUNCTION() void OnRep_Count();
+	/** Puts the door leaf / the gate where bOpen and the time say. */
+	void ApplyOpen();
+	/** Campaign stations: what Use does (false when it is none of them). */
+	bool UseCampaign(ADHCharacter* Char);
+	FString CampaignPrompt(const ADHCharacter* Char) const;
 	void ApplyLook();
 	/** Puts a gun model on the gun mount (None hides it). */
 	void ShowGun(EDHWeaponId Id);
 	/** Takes Amount points from Char's survivor; tells them if they do not have enough. */
 	bool Pay(ADHCharacter* Char, int32 Amount) const;
 	void Tell(ADHCharacter* Char, const FString& Text, const FLinearColor& Color) const;
-	UStaticMeshComponent* AddPart(const FVector& Center, const FVector& Size, const FLinearColor& Color);
+	UStaticMeshComponent* AddPart(const FVector& Center, const FVector& Size, const FLinearColor& Color, USceneComponent* Parent = nullptr);
 	void CrateTimeUp();
 	/** A purchase everyone nearby hears (0 a gun, 1 the gate or the forge, 2 an injector). */
 	UFUNCTION(NetMulticast, Unreliable) void MulticastSound(uint8 Which, FVector_NetQuantize At, float Radius);
@@ -81,6 +108,8 @@ protected:
 	/** What [F] looks at (and what a gate blocks with). */
 	UPROPERTY(VisibleAnywhere) UBoxComponent* Body;
 	UPROPERTY(VisibleAnywhere) USceneComponent* GunMount;
+	/** What moves: a safe door's leaf (turns on its hinge), the alarm gate (rises). */
+	UPROPERTY(VisibleAnywhere) USceneComponent* Leaf;
 	UPROPERTY(VisibleAnywhere) USkeletalMeshComponent* GunSkeletal;
 	UPROPERTY(VisibleAnywhere) UStaticMeshComponent* GunStatic;
 	UPROPERTY(VisibleAnywhere) UPointLightComponent* Glow;
@@ -93,6 +122,8 @@ protected:
 	float RollFlip = 0.f;
 	float RollStart = 0.f;
 	FTimerHandle CrateTimer;
+	/** A safe door's leaf: how far it has swung (0 shut, -100 open). */
+	float DoorYaw = 0.f;
 };
 
 /**

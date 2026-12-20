@@ -33,6 +33,7 @@ ADHHordeDirector::ADHHordeDirector()
 	HordeCap = 180;
 	AmbientPerPlayer = 9;   // with 6 a phone player could loot for minutes without meeting one; the night horde runs 60 at once
 	WaveMaxAlive = 20;
+	CampaignMaxAlive = 26;
 #endif
 }
 
@@ -553,6 +554,16 @@ void ADHHordeDirector::Tick(float DeltaSeconds)
 	{
 		GridTimer = 0.15f;
 		RebuildGrid();
+	}
+
+	if (IsCampaign())
+	{
+		TickCampaign(DeltaSeconds);
+		if (ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>())
+		{
+			GS->ZombiesAlive = Zombies.Num();
+		}
+		return;
 	}
 
 	if (IsArena())
@@ -1115,6 +1126,445 @@ void ADHHordeDirector::TickWave(float DeltaSeconds)
 		if (bStall)
 		{
 			LastWaveDeath = Now;
+		}
+	}
+}
+
+// ---------------- Campaign ----------------
+
+namespace
+{
+	bool IsBigOne(EDHZombieType T)
+	{
+		return T == EDHZombieType::Brute || T == EDHZombieType::Boss || T == EDHZombieType::Matriarch;
+	}
+
+	bool IsCommon(EDHZombieType T)
+	{
+		return T == EDHZombieType::Shambler || T == EDHZombieType::Runner;
+	}
+
+	/** Wanderers walk, a mob runs more often than not. */
+	EDHZombieType CommonType(bool bMob)
+	{
+		return FMath::FRand() < (bMob ? 0.55f : 0.25f) ? EDHZombieType::Runner : EDHZombieType::Shambler;
+	}
+}
+
+void ADHHordeDirector::BeginCampaign(ADHCityGenerator* InCity)
+{
+	CampaignCity = InCity;
+	bCampaignGo = false;
+	bCrescendo = false;
+	bFinale = false;
+	bCampaignStopped = false;
+	bTankSent = false;
+	CommonTimer = 0.f;
+	MobTimer = FMath::FRandRange(70.f, 100.f);
+	SpecialTimer = FMath::FRandRange(20.f, 30.f);
+	MobLeft = 0;
+	FinaleTanks = 0;
+	for (const TWeakObjectPtr<ADHZombie>& W : Zombies)
+	{
+		if (W.IsValid()) W->Destroy();
+	}
+	Zombies.Reset();
+	// the finale's crossing: the infected come down every street but the one the survivors came along
+	FinaleEntries.Reset();
+	if (InCity && InCity->GetCampaign().bFinale && InCity->GetCampaign().Route.Num() >= 2)
+	{
+		const ADHCityGenerator::FCampaignLayout& L = InCity->GetCampaign();
+		const FVector C = L.FinaleCenter;
+		const FVector Back = (L.Route[L.Route.Num() - 2] - C).GetSafeNormal2D();
+		for (const FVector& Dir : { FVector(1.f, 0.f, 0.f), FVector(-1.f, 0.f, 0.f), FVector(0.f, 1.f, 0.f), FVector(0.f, -1.f, 0.f) })
+		{
+			if (FVector::DotProduct(Dir, Back) < 0.7f)
+			{
+				FinaleEntries.Add(C + Dir * 3200.f);
+			}
+		}
+	}
+}
+
+void ADHHordeDirector::SurvivorSpan(float& OutLead, float& OutRear) const
+{
+	OutLead = -1.f;
+	OutRear = -1.f;
+	const ADHCityGenerator* City = CampaignCity.Get();
+	if (!City)
+	{
+		return;
+	}
+	const ADHCityGenerator::FCampaignLayout& L = City->GetCampaign();
+	float Rear = 1e9f;
+	for (TActorIterator<ADHCharacter> It(GetWorld()); It; ++It)
+	{
+		if (It->bDead) continue;
+		float Off = 0.f;
+		const float S = L.Project(It->GetActorLocation(), nullptr, &Off);
+		if (Off > 3000.f) continue;
+		OutLead = FMath::Max(OutLead, S);
+		Rear = FMath::Min(Rear, S);
+	}
+	OutRear = OutLead >= 0.f ? Rear : -1.f;
+}
+
+ADHZombie* ADHHordeDirector::SpawnOnRoute(float S, EDHZombieType Type, bool bHorde, float Spread)
+{
+	const ADHCityGenerator* City = CampaignCity.Get();
+	if (!City)
+	{
+		return nullptr;
+	}
+	const ADHCityGenerator::FCampaignLayout& L = City->GetCampaign();
+	if (L.Route.Num() < 2)
+	{
+		return nullptr;
+	}
+	S = FMath::Clamp(S, 300.f, FMath::Max(300.f, L.Length - 500.f));
+	const FVector P = L.PointAt(S);
+	const FVector D = L.DirAt(S);
+	const FVector Perp(-D.Y, D.X, 0.f);
+	TArray<const ADHCharacter*> Living;
+	for (TActorIterator<ADHCharacter> It(GetWorld()); It; ++It)
+	{
+		if (!It->bDead) Living.Add(*It);
+	}
+	const FBox Start = L.StartBox.ExpandBy(FVector(200.f, 200.f, 0.f));
+	const FBox End = L.EndBox.ExpandBy(FVector(200.f, 200.f, 0.f));
+	for (int32 Attempt = 0; Attempt < 3; ++Attempt)
+	{
+		const FVector XY = P + Perp * FMath::FRandRange(-Spread, Spread) + D * FMath::FRandRange(-250.f, 250.f);
+		if (Start.IsInsideXY(XY) || (!L.bFinale && End.IsInsideXY(XY)))
+		{
+			continue;
+		}
+		FVector Loc;
+		if (!FindGround(XY, Loc))
+		{
+			continue;
+		}
+		// out of sight: nobody closer than 18 m, nobody who sees the spot from closer than 35 m
+		bool bSeen = false;
+		for (const ADHCharacter* C : Living)
+		{
+			const float Dist = FVector::Dist(C->GetActorLocation(), Loc);
+			if (Dist < 1800.f)
+			{
+				bSeen = true;
+				break;
+			}
+			if (Dist < 3500.f)
+			{
+				FHitResult Hit;
+				FCollisionQueryParams Q(SCENE_QUERY_STAT(DHCampaignSpawn), false, C);
+				if (!GetWorld()->LineTraceSingleByChannel(Hit, C->GetActorLocation() + FVector(0.f, 0.f, 60.f), Loc + FVector(0.f, 0.f, 40.f), ECC_Visibility, Q))
+				{
+					bSeen = true;
+					break;
+				}
+			}
+		}
+		if (bSeen)
+		{
+			continue;
+		}
+		if (ADHZombie* Z = SpawnZombie(Loc, bHorde, Type))
+		{
+			return Z;
+		}
+	}
+	return nullptr;
+}
+
+void ADHHordeDirector::CampaignGo()
+{
+	if (bCampaignGo || !CampaignCity.IsValid())
+	{
+		return;
+	}
+	bCampaignGo = true;
+	// the first stretch is not empty: wanderers spread over the next 25 to 90 m
+	float Lead = 0.f, Rear = 0.f;
+	SurvivorSpan(Lead, Rear);
+	const int32 Want = FMath::RoundToInt((CampaignMaxAlive * 0.4f) * ADHGameState::DifficultyOf(this).Count);
+	for (int32 n = 0; n < Want; )
+	{
+		const float S = FMath::Max(Lead, 0.f) + FMath::FRandRange(2500.f, 9000.f);
+		const int32 Group = FMath::RandRange(1, 3);
+		for (int32 g = 0; g < Group; ++g, ++n)
+		{
+			SpawnOnRoute(S + g * 80.f, CommonType(false), false, 550.f);
+		}
+	}
+	CommonTimer = 4.f;
+	UE_LOG(LogTemp, Log, TEXT("Campaign: the director starts (%d infected about)"), Zombies.Num());
+}
+
+void ADHHordeDirector::StartCrescendo()
+{
+	bCrescendo = true;
+	StreamTimer = 0.f;
+	if (ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>())
+	{
+		GS->MulticastHordeStart();
+	}
+}
+
+void ADHHordeDirector::EndCrescendo()
+{
+	bCrescendo = false;
+	MobTimer = FMath::FRandRange(60.f, 100.f);
+}
+
+void ADHHordeDirector::StartFinale(float Seconds)
+{
+	bFinale = true;
+	bCrescendo = false;
+	FinaleStart = GetWorld()->GetTimeSeconds();
+	FinaleLength = FMath::Max(30.f, Seconds);
+	FinaleTanks = 0;
+	StreamTimer = 0.f;
+	SpecialTimer = 8.f;
+	if (ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>())
+	{
+		GS->MulticastHordeStart();
+	}
+}
+
+void ADHHordeDirector::CampaignMob(int32 Count)
+{
+	float Lead = 0.f, Rear = 0.f;
+	SurvivorSpan(Lead, Rear);
+	MobLeft = Count;
+	MobS = Rear - FMath::FRandRange(2500.f, 3500.f);
+	if (MobS < 400.f)
+	{
+		MobS = Lead + FMath::FRandRange(2800.f, 3800.f);
+	}
+	StreamTimer = 0.f;
+	if (ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>())
+	{
+		GS->MulticastHordeStart();
+	}
+	UE_LOG(LogTemp, Log, TEXT("Campaign: a mob of %d at %.0f m"), Count, MobS / 100.f);
+}
+
+FVector ADHHordeDirector::CampaignWaypoint(const FVector& From, const FVector& To) const
+{
+	const ADHCityGenerator* City = CampaignCity.Get();
+	if (!City || FVector::DistSquared2D(From, To) < FMath::Square(1500.f))
+	{
+		return To;
+	}
+	const ADHCityGenerator::FCampaignLayout& L = City->GetCampaign();
+	if (L.Route.Num() < 2)
+	{
+		return To;
+	}
+	float OffFrom = 0.f;
+	const float SFrom = L.Project(From, nullptr, &OffFrom);
+	const float STo = L.Project(To);
+	// off the route (down a side street, round a corner): back onto it first
+	if (OffFrom > 800.f)
+	{
+		return L.PointAt(SFrom);
+	}
+	if (FMath::Abs(STo - SFrom) < 900.f)
+	{
+		return To;
+	}
+	// along the streets, a few metres ahead (round the corners, not into the houses)
+	return L.PointAt(SFrom + FMath::Sign(STo - SFrom) * 700.f);
+}
+
+void ADHHordeDirector::TickCampaign(float DeltaSeconds)
+{
+	ADHCityGenerator* City = CampaignCity.Get();
+	ADHGameState* GS = GetWorld()->GetGameState<ADHGameState>();
+	if (!City || !GS || !bCampaignGo || bCampaignStopped)
+	{
+		return;
+	}
+	const ADHCityGenerator::FCampaignLayout& L = City->GetCampaign();
+	const DHCampaign::FChapter& Def = DHCampaign::GetChapter(L.Campaign, L.Chapter);
+	float Lead = 0.f, Rear = 0.f;
+	SurvivorSpan(Lead, Rear);
+	if (Lead < 0.f)
+	{
+		return;
+	}
+	TArray<FVector> Living;
+	for (TActorIterator<ADHCharacter> It(GetWorld()); It; ++It)
+	{
+		if (!It->bDead) Living.Add(It->GetActorLocation());
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	// more of them with more survivors and on the harder settings
+	const float Scale = ADHGameState::DifficultyOf(this).Count * (1.f + 0.3f * FMath::Max(0, Living.Num() - 1));
+	auto Behind = [&](float Min, float Max)
+	{
+		const float S = Rear - FMath::FRandRange(Min, Max);
+		return S >= 400.f ? S : Lead + FMath::FRandRange(Min, Max);
+	};
+
+	// the ones left far behind (or fallen through the world) go
+	CampaignWatch -= DeltaSeconds;
+	if (CampaignWatch <= 0.f)
+	{
+		CampaignWatch = 2.f;
+		TArray<TWeakObjectPtr<ADHZombie>> Copy = Zombies;
+		for (const TWeakObjectPtr<ADHZombie>& W : Copy)
+		{
+			ADHZombie* Z = W.Get();
+			if (!Z || Z->bDead || IsBigOne(Z->Type)) continue;
+			const FVector P = Z->GetActorLocation();
+			float Near = 1e9f;
+			for (const FVector& C : Living) Near = FMath::Min(Near, FVector::Dist(C, P));
+			const float ZS = L.Project(P);
+			if (Near > 9000.f || (ZS < Rear - 4500.f && Near > 4000.f) || P.Z < -1000.f)
+			{
+				UnregisterZombie(Z);
+				Z->Destroy();
+			}
+		}
+	}
+
+	// wanderers on the way ahead
+	CommonTimer -= DeltaSeconds;
+	if (CommonTimer <= 0.f)
+	{
+		CommonTimer = 1.5f;
+		int32 Wanderers = 0;
+		for (const TWeakObjectPtr<ADHZombie>& W : Zombies)
+		{
+			Wanderers += W.IsValid() && !W->IsHorde() ? 1 : 0;
+		}
+		const int32 Want = FMath::RoundToInt(CampaignMaxAlive * 0.4f * Scale);
+		const float S = Lead + FMath::FRandRange(2500.f, 5500.f);
+		if (Wanderers < Want && Zombies.Num() < CampaignMaxAlive && S < L.Length - 500.f && !bFinale)
+		{
+			const int32 Group = FMath::RandRange(2, 4);
+			for (int32 g = 0; g < Group; ++g)
+			{
+				SpawnOnRoute(S + g * 70.f, CommonType(false), false, 550.f);
+			}
+		}
+	}
+
+	// now and then a mob comes running from behind (not while the alarm or the finale sends them anyway)
+	if (!bCrescendo && !bFinale)
+	{
+		MobTimer -= DeltaSeconds;
+		if (MobTimer <= 0.f && MobLeft <= 0)
+		{
+			MobTimer = FMath::FRandRange(90.f, 150.f);
+			CampaignMob(FMath::RoundToInt(FMath::FRandRange(10.f, 16.f) * Scale));
+		}
+	}
+	if (MobLeft > 0)
+	{
+		StreamTimer -= DeltaSeconds;
+		while (StreamTimer <= 0.f && MobLeft > 0 && Zombies.Num() < CampaignMaxAlive)
+		{
+			StreamTimer += 0.25f;
+			SpawnOnRoute(MobS + FMath::FRandRange(-300.f, 300.f), CommonType(true), true, 550.f);
+			--MobLeft;
+		}
+		StreamTimer = FMath::Max(StreamTimer, -0.5f);
+	}
+	// the alarm and the finale: a steady stream
+	else if (bCrescendo || bFinale)
+	{
+		StreamTimer -= DeltaSeconds;
+		const float Every = (bFinale ? 0.4f : 0.5f) / FMath::Max(0.6f, Scale);
+		while (StreamTimer <= 0.f && Zombies.Num() < CampaignMaxAlive)
+		{
+			StreamTimer += Every;
+			if (bFinale && FinaleEntries.Num() > 0 && FMath::FRand() < 0.7f)
+			{
+				const FVector E = FinaleEntries[FMath::RandRange(0, FinaleEntries.Num() - 1)];
+				FVector Loc;
+				if (FindGround(E + FVector(FMath::FRandRange(-400.f, 400.f), FMath::FRandRange(-400.f, 400.f), 0.f), Loc))
+				{
+					SpawnZombie(Loc, true, CommonType(true));
+				}
+			}
+			else
+			{
+				SpawnOnRoute(FMath::FRand() < 0.65f ? Behind(2500.f, 3500.f) : Lead + FMath::FRandRange(2200.f, 3200.f), CommonType(true), true, 550.f);
+			}
+		}
+		StreamTimer = FMath::Max(StreamTimer, -0.5f);
+	}
+
+	// the specials, a few at a time
+	SpecialTimer -= DeltaSeconds;
+	if (SpecialTimer <= 0.f)
+	{
+		SpecialTimer = FMath::FRandRange(20.f, 38.f) / (bFinale || bCrescendo ? 1.6f : 1.f);
+		int32 Specials = 0;
+		for (const TWeakObjectPtr<ADHZombie>& W : Zombies)
+		{
+			Specials += W.IsValid() && !IsCommon(W->Type) && !IsBigOne(W->Type) ? 1 : 0;
+		}
+		TArray<EDHZombieType> Pool;
+		for (int32 i = 0; i < (int32)EDHZombieType::MAX; ++i)
+		{
+			if (Def.Specials & (1u << i)) Pool.Add((EDHZombieType)i);
+		}
+		const int32 MaxSpecials = 2 + (Living.Num() >= 3 ? 1 : 0) + (bFinale ? 1 : 0);
+		if (Specials < MaxSpecials && Pool.Num() > 0)
+		{
+			const EDHZombieType T = Pool[FMath::RandRange(0, Pool.Num() - 1)];
+			const float S = FMath::FRand() < 0.6f ? Lead + FMath::FRandRange(1800.f, 3200.f) : Behind(2000.f, 3000.f);
+			if (SpawnOnRoute(S, T, true, 500.f))
+			{
+				UE_LOG(LogTemp, Log, TEXT("Campaign: special %s"), DHData::GetZombie(T).Name);
+			}
+		}
+	}
+
+	// the big one, once on the way (from behind)
+	auto TankBanner = [GS](EDHZombieType T)
+	{
+		if (T == EDHZombieType::Boss)
+		{
+			GS->MulticastBanner(TEXT("DER BEHEMOTH"), TEXT("Er stuermt auf euch zu. Auseinander - und aus allen Rohren!"), FLinearColor(1.f, 0.1f, 0.05f));
+		}
+		else if (T == EDHZombieType::Matriarch)
+		{
+			GS->MulticastBanner(TEXT("DIE MATRIARCHIN"), TEXT("Sie spuckt Saeure und ruft ihre Brut. Rein in den Nahkampf!"), FLinearColor(0.75f, 0.25f, 1.f));
+		}
+		else
+		{
+			GS->MulticastBanner(TEXT("EIN BRUTE"), TEXT("Er walzt alles nieder. Zusammenbleiben und feuern!"), FLinearColor(1.f, 0.3f, 0.1f));
+		}
+		GS->MulticastHordeStart();
+	};
+	if (!bTankSent && !bFinale && Lead >= L.TankS)
+	{
+		if (ADHZombie* Tank = SpawnOnRoute(Behind(2600.f, 3400.f), Def.Tank, true, 300.f))
+		{
+			bTankSent = true;
+			TankBanner(Def.Tank);
+			UE_LOG(LogTemp, Log, TEXT("Campaign: the tank (%s) at %.0f m"), DHData::GetZombie(Def.Tank).Name, L.Project(Tank->GetActorLocation()) / 100.f);
+		}
+	}
+	// the finale: the big one twice
+	if (bFinale && FinaleEntries.Num() > 0)
+	{
+		const float T = (Now - FinaleStart) / FinaleLength;
+		if ((FinaleTanks == 0 && T > 0.3f) || (FinaleTanks == 1 && T > 0.7f))
+		{
+			const FVector E = FinaleEntries[FMath::RandRange(0, FinaleEntries.Num() - 1)];
+			FVector Loc;
+			if (FindGround(E, Loc) && SpawnZombie(Loc + FVector(0.f, 0.f, 120.f), true, Def.Tank))
+			{
+				++FinaleTanks;
+				TankBanner(Def.Tank);
+				UE_LOG(LogTemp, Log, TEXT("Campaign: finale tank %d"), FinaleTanks);
+			}
 		}
 	}
 }

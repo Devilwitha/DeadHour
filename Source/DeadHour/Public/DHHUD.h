@@ -66,6 +66,12 @@ protected:
 	void DrawTopBar(ADHGameState* GS, float W, float S);
 	/** Last Stand together: everyone's points under the wave, and the host's LAN address for friends to join. */
 	void DrawWaveTeam(ADHGameState* GS, float W, float Y, float S);
+	/** Campaign: the chapter, what to do and how far it is, the team with their health. */
+	void DrawCampaignBar(ADHGameState* GS, float W, float S);
+	/** The campaign is won: the whole screen says so, with everyone's kills, until the menu comes. */
+	void DrawCampaignEnd(ADHGameState* GS, float W, float H, float S);
+	/** Campaign: down on the ground (bleeding out, being helped up), or helping someone up. */
+	void DrawDowned(ADHCharacter* C, float W, float H, float S);
 	/** This machine's address in the home network (192.168..., 10..., 172.16-31...), read once; empty if none. */
 	const FString& GetLanAddress();
 	FString LanAddress;
